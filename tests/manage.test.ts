@@ -1,0 +1,108 @@
+/**
+ * آزمون قابلیت‌های «تنظیمات»: اتمام عضویت و تسویه، تغییر مقادیر مالی، ویرایش داده‌ها.
+ * اجرا: npx tsx tests/manage.test.ts
+ */
+
+import assert from 'node:assert/strict';
+
+import { fundBalanceReport, memberActiveInMonth, monthlyReport, overdueDeposits, dueOfMember } from '../src/shared/domain/calc';
+import { seedData } from '../src/shared/domain/seed';
+import { sanitizeAppData } from '../src/shared/domain/storage';
+import { isoToJalali } from '../src/shared/utils/jalali';
+
+const data = seedData();
+
+// ————— پیش‌فرض تاریخ‌ها —————
+// 2026-12-22 = ۱۴۰۵/۱۰/۰۱ (اول دی) — ماه تسویهٔ N008 در این آزمون
+{
+  const t = isoToJalali('2026-12-22');
+  assert.equal(t.jy, 1405);
+  assert.equal(t.jm, 10);
+  const t2 = isoToJalali('2027-01-22');
+  assert.equal(t2.jm, 11, '2027-01-22 must be Bahman 1405');
+}
+
+// ————— memberActiveInMonth —————
+{
+  const n008 = data.members.find((m) => m.username === 'N008')!;
+  assert.equal(memberActiveInMonth(n008, 1405, 9), true, 'active member always active');
+  const closed = { ...n008, status: 'closed' as const, closedAt: '2026-12-22' }; // تسویه ۱۴۰۵/۱۰
+  assert.equal(memberActiveInMonth(closed, 1405, 9), true, 'آذر (before closure) still due');
+  assert.equal(memberActiveInMonth(closed, 1405, 10), true, 'closure month still due');
+  assert.equal(memberActiveInMonth(closed, 1405, 11), false, 'after closure: no due');
+}
+
+// ————— اثر تسویه روی گزارش ماهانه —————
+{
+  const d = seedData();
+  d.members = d.members.map((m) => (m.username === 'N008' ? { ...m, status: 'closed' as const, closedAt: '2026-12-22' } : m));
+
+  const dec = monthlyReport(d, 1405, 10);
+  assert.equal(dec.rows.length, 18, 'closure month still lists all 18');
+  assert.ok(dec.rows.some((r) => r.member.username === 'N008'));
+
+  const bahman = monthlyReport(d, 1405, 11);
+  assert.equal(bahman.rows.length, 17, 'next month excludes closed member');
+  assert.ok(!bahman.rows.some((r) => r.member.username === 'N008'));
+  assert.equal(bahman.shareCount, 21, 'shares 22 − 1');
+  assert.equal(bahman.totalDue, 21 * 40_000_000);
+}
+
+// ————— اثر تسویه روی واریزی‌های عقب‌افتاده —————
+{
+  const d = seedData();
+  d.members = d.members.map((m) => (m.username === 'N008' ? { ...m, status: 'closed' as const, closedAt: '2026-12-22' } : m));
+  // در بهمن ۱۴۰۵: آذر و دی گذشته‌اند — N008 تا پایان دی مقرر داشته (ماه تسویه)
+  const rows = overdueDeposits(d, '2027-01-22');
+  const n008Rows = rows.filter((r) => r.member.username === 'N008');
+  assert.equal(n008Rows.length, 2, 'Azar + Dey shortages remain (closure month counted)');
+  // اما از بهمن به بعد دیگر مقرری ندارد
+  const later = overdueDeposits(d, '2027-02-22');
+  const months = later.filter((r) => r.member.username === 'N008').map((r) => r.month);
+  assert.ok(!months.includes(11), 'no Bahman due for closed member');
+}
+
+// ————— اثر تسویه روی برنامهٔ ماه بعد (موجودی) —————
+{
+  const d = seedData();
+  const before = fundBalanceReport(d, 1405, 10, '2026-12-22');
+  assert.equal(before.nextMonthDepositsExpected, 22 * 40_000_000, 'all active: 22 shares');
+
+  d.members = d.members.map((m) => (m.username === 'N008' ? { ...m, status: 'closed' as const, closedAt: '2026-12-22' } : m));
+  const after = fundBalanceReport(d, 1405, 10, '2026-12-22');
+  assert.equal(after.nextMonthDepositsExpected, 21 * 40_000_000, 'closed member excluded from next month');
+}
+
+// ————— تغییر نرخ ماهانه (تنظیمات) —————
+{
+  const d = seedData();
+  const m = d.members[0];
+  assert.equal(dueOfMember(d.settings, m, 1405, 9), m.shares * 40_000_000);
+  d.settings = { ...d.settings, monthlyRatePerShare: 50_000_000 };
+  assert.equal(dueOfMember(d.settings, m, 1405, 9), m.shares * 50_000_000, 'rate change flows to dues');
+  const rep = monthlyReport(d, 1405, 9);
+  assert.equal(rep.totalDue, 22 * 50_000_000);
+}
+
+// ————— رفت‌وبرگشت ذخیره‌سازی: وضعیت عضو + درصد وام —————
+{
+  const d = seedData();
+  d.members = d.members.map((m) => (m.username === 'N008' ? { ...m, status: 'closed' as const, closedAt: '2026-12-22' } : m));
+  d.settings = { ...d.settings, defaultLoanProfitRate: 25 };
+  d.payments[0].notes = 'ویرایش‌شده';
+  const restored = sanitizeAppData(JSON.parse(JSON.stringify(d)));
+  assert.ok(restored);
+  const r008 = restored!.members.find((m) => m.username === 'N008')!;
+  assert.equal(r008.status, 'closed');
+  assert.equal(r008.closedAt, '2026-12-22');
+  assert.equal(restored!.settings.defaultLoanProfitRate, 25);
+  assert.equal(restored!.payments[0].notes, 'ویرایش‌شده');
+
+  // دادهٔ قدیمی بدون فیلدهای جدید → پیش‌فرض‌های سالم
+  const legacy = sanitizeAppData({ members: [{ id: 'X', fullName: 'قدیمی', shares: 1 }], payments: [] });
+  assert.ok(legacy);
+  assert.equal(legacy!.members[0].status, 'active');
+  assert.equal(legacy!.members[0].closedAt, null);
+}
+
+console.log('manage tests passed ✓');

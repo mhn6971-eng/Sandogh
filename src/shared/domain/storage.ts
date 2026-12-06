@@ -40,6 +40,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       nationalId: str(m.nationalId),
       joinedAt: typeof m.joinedAt === 'string' && m.joinedAt ? m.joinedAt : null,
       baseUntilAban: base > 0 ? base : shares * SETTINGS.basePerShareUntilAban1405,
+      status: m.status === 'closed' ? 'closed' : 'active',
+      closedAt: typeof m.closedAt === 'string' && m.closedAt ? m.closedAt : null,
     });
   }
 
@@ -172,6 +174,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       totalContractualProfit: num(saved.totalContractualProfit, SETTINGS.totalContractualProfit),
       announcedAccountBalance: num(saved.announcedAccountBalance, SETTINGS.announcedAccountBalance),
       plannedExpenseNextMonth: num(saved.plannedExpenseNextMonth, SETTINGS.plannedExpenseNextMonth),
+      defaultLoanProfitRate: num(saved.defaultLoanProfitRate, SETTINGS.defaultLoanProfitRate),
       baleBotToken: str(saved.baleBotToken),
       baleChannelId: str(saved.baleChannelId),
     },

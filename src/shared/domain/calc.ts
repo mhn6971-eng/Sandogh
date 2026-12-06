@@ -44,6 +44,16 @@ export function dueOfMember(settings: AppData['settings'], member: Member, year:
   return member.shares * settings.monthlyRatePerShare;
 }
 
+/**
+ * آیا عضو در این ماه هنوز مقرر ماهانه دارد؟
+ * بعد از ماه «اتمام عضویت و تسویه» (closedAt) دیگر مقرری برای او نیست؛ ماه تسویه هنوز حساب می‌شود.
+ */
+export function memberActiveInMonth(member: Member, year: number, month: number): boolean {
+  if (member.status !== 'closed' || !member.closedAt) return true;
+  const c = isoToJalali(member.closedAt);
+  return compareYearMonth(year, month, c.jy, c.jm) <= 0;
+}
+
 /** مجموع واریزی‌های «تأییدشده»ٔ عضو در یک ماه — فقط تأییدشده‌ها روی موجودی صندوق می‌نشینند */
 export function paidOfMember(payments: Payment[], memberId: string, year: number, month: number): number {
   let sum = 0;
@@ -148,6 +158,7 @@ export function monthlyReport(data: AppData, year: number, month: number, today:
   let totalShortage = 0;
 
   for (const member of [...data.members].sort((a, b) => a.code.localeCompare(b.code))) {
+    if (!memberActiveInMonth(member, year, month)) continue; // عضو تسویه‌شده در ماه‌های بعد مقرر ندارد
     const due = dueOfMember(data.settings, member, year, month);
     const paid = paidOfMember(data.payments, member.id, year, month);
     const pending = pendingOfMember(data.payments, member.id, year, month);
@@ -171,7 +182,7 @@ export function monthlyReport(data: AppData, year: number, month: number, today:
     year,
     month,
     ratePerShare: data.settings.monthlyRatePerShare,
-    memberCount: data.members.length,
+    memberCount: rows.length,
     shareCount,
     totalDue,
     totalPaid,
@@ -491,6 +502,7 @@ export function overdueDeposits(data: AppData, today: ISODate = todayISO()): Ove
   let m: number = ERA_START.month;
   while (compareYearMonth(y, m, t.jy, t.jm) < 0) {
     for (const member of data.members) {
+      if (!memberActiveInMonth(member, y, m)) continue;
       const due = dueOfMember(data.settings, member, y, m);
       const paid = paidOfMember(data.payments, member.id, y, m);
       const shortage = shortageOf(due, paid);
@@ -549,8 +561,8 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
   // ماه بعد (شمسی)
   const nm = addJalaliMonths({ jy: year, jm: month, jd: 1 }, 1);
   const nextMonthDue = data.loans.reduce((s, l) => s + loanSchedule(l, nm.jy, nm.jm, today).dueInMonth, 0);
-  const totalShares = data.members.reduce((s, m) => s + m.shares, 0);
-  const nextMonthDepositsExpected = totalShares * data.settings.monthlyRatePerShare;
+  const nextMonthShares = data.members.filter((m) => memberActiveInMonth(m, nm.jy, nm.jm)).reduce((s, m) => s + m.shares, 0);
+  const nextMonthDepositsExpected = nextMonthShares * data.settings.monthlyRatePerShare;
   const plannedExpenseNextMonth = data.settings.plannedExpenseNextMonth;
 
   return {

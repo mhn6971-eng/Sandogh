@@ -76,8 +76,15 @@ export interface AppApi {
   hydrated: boolean;
   addMember: (input: MemberInput) => Member;
   updateMember: (id: string, patch: Partial<MemberInput>) => void;
+  /** اتمام عضویت و تسویه (closed) یا فعال‌سازی دوباره (active) */
+  setMemberStatus: (id: string, status: Member['status']) => void;
   deleteMember: (id: string) => void;
   addPayment: (input: PaymentInput) => AddPaymentResult;
+  /** ویرایش واریز (مبلغ/تاریخ/روش/پیگیری/فیش/توضیحات) — ماه و عضو تغییر نمی‌کنند */
+  updatePayment: (
+    id: string,
+    patch: Partial<Pick<Payment, 'amount' | 'depositDate' | 'method' | 'trackingNumber' | 'receiptImage' | 'notes'>>,
+  ) => void;
   deletePayment: (id: string) => void;
   /** تغییر وضعیت تأیید واریز توسط حسابدار/مدیر */
   setPaymentReview: (id: string, review: PaymentReview) => void;
@@ -93,6 +100,8 @@ export interface AppApi {
   setAnnouncedBalance: (amount: number) => void;
   /** ویرایش هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) */
   setPlannedExpense: (amount: number) => void;
+  /** ویرایش مقادیر مالی تنظیمات (نرخ ماهانه، پایه، سود قراردادی، درصد سود وام و…) */
+  updateSettings: (patch: Partial<AppData['settings']>) => void;
   /** بازیابی داده‌ها از فایل پشتیبان (JSON) */
   restoreBackup: (text: string) => { ok: true } | { ok: false; error: string };
   /** ذخیرهٔ تنظیمات بله (توکن + کانال) — فقط حسابدار */
@@ -155,6 +164,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           nationalId: input.nationalId,
           joinedAt: input.joinedAt,
           baseUntilAban: input.baseUntilAban,
+          status: 'active',
+          closedAt: null,
         };
         setData((prev) => ({ ...prev, members: [...prev.members, member] }));
         return member;
@@ -167,11 +178,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       },
 
+      setMemberStatus: (id, status) => {
+        setData((prev) => ({
+          ...prev,
+          members: prev.members.map((m) =>
+            m.id === id ? { ...m, status, closedAt: status === 'closed' ? todayISO() : null } : m,
+          ),
+        }));
+      },
+
       deleteMember: (id) => {
         setData((prev) => ({
           ...prev,
           members: prev.members.filter((m) => m.id !== id),
           payments: prev.payments.filter((p) => p.memberId !== id),
+          notifications: prev.notifications.filter((n) => n.memberId !== id),
         }));
       },
 
@@ -233,6 +254,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
           payments: prev.payments.filter((p) => p.id !== id),
           // پیام مربوط به این واریز هم حذف می‌شود تا پیام یتیم نماند
           notifications: prev.notifications.filter((n) => n.paymentId !== id),
+        }));
+      },
+
+      updatePayment: (id, patch) => {
+        setData((prev) => ({
+          ...prev,
+          payments: prev.payments.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+          // مبلغ/توضیحات پیام مرتبط هم به‌روز می‌شود
+          notifications: prev.notifications.map((n) =>
+            n.paymentId === id
+              ? {
+                  ...n,
+                  amount: patch.amount ?? n.amount,
+                  notes: patch.notes ?? n.notes,
+                  receiptImage: patch.receiptImage !== undefined ? patch.receiptImage : n.receiptImage,
+                }
+              : n,
+          ),
         }));
       },
 
@@ -311,6 +350,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       setPlannedExpense: (amount) => {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, plannedExpenseNextMonth: amount } }));
+      },
+
+      updateSettings: (patch) => {
+        setData((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
       },
 
       setBaleSettings: ({ token, channelId }) => {

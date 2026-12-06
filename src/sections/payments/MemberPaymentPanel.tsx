@@ -30,7 +30,7 @@ const REVIEW_META: Record<PaymentReview, { label: string; tone: 'success' | 'war
 };
 
 export function MemberPaymentPanel({ member }: { member: Member }) {
-  const { data, addPayment, deletePayment, setPaymentReview } = useApp();
+  const { data, addPayment, updatePayment, deletePayment, setPaymentReview } = useApp();
   const theme = useTheme();
 
   const [year, setYear] = useState<number>(ERA_START.year);
@@ -43,6 +43,13 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
   const [notes, setNotes] = useState('');
   const [review, setReview] = useState<PaymentReview>('pending');
   const [errors, setErrors] = useState<{ amount?: string }>({});
+
+  // ویرایش واریز ثبت‌شده (مبلغ/تاریخ/پیگیری/توضیحات)
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editAmountText, setEditAmountText] = useState('');
+  const [editDate, setEditDate] = useState<ISODate | null>(null);
+  const [editTracking, setEditTracking] = useState('');
+  const [editNotes, setEditNotes] = useState('');
 
   const payments = [...data.payments]
     .filter((p) => p.memberId === member.id)
@@ -90,6 +97,30 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
     setNotes('');
     setReview('pending');
     setErrors({});
+  };
+
+  const openEditPayment = (p: (typeof payments)[number]) => {
+    setEditId(p.id);
+    setEditAmountText(String(p.amount));
+    setEditDate(p.depositDate);
+    setEditTracking(p.trackingNumber ?? '');
+    setEditNotes(p.notes);
+  };
+
+  const handleUpdatePayment = () => {
+    if (!editId) return;
+    const amount = parseAmount(editAmountText);
+    if (amount === null || amount <= 0) {
+      alertDialog('مبلغ نامعتبر', 'مبلغ ریالی معتبر وارد کنید.');
+      return;
+    }
+    updatePayment(editId, {
+      amount,
+      depositDate: editDate,
+      trackingNumber: editTracking.trim() || null,
+      notes: editNotes.trim(),
+    });
+    setEditId(null);
   };
 
   const handleSubmit = () => {
@@ -317,6 +348,27 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
                 {p.receiptImage ? (
                   <Image source={{ uri: p.receiptImage }} style={styles.receiptThumbSmall} resizeMode="cover" />
                 ) : null}
+                {editId === p.id ? (
+                  <View style={{ gap: Spacing.one, width: '100%' }}>
+                    <TextField label="مبلغ (ریال)" value={editAmountText} onChangeText={setEditAmountText} keyboardType="numeric" />
+                    <JalaliDatePicker label="تاریخ واریز" value={editDate} onChange={setEditDate} />
+                    <TextField label="شمارهٔ پیگیری" value={editTracking} onChangeText={setEditTracking} placeholder="اختیاری" />
+                    <TextField label="توضیحات" value={editNotes} onChangeText={setEditNotes} multiline />
+                    <View style={styles.reviewActions}>
+                      <AppButton label="ذخیرهٔ ویرایش" onPress={handleUpdatePayment} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
+                      <AppButton label="انصراف" variant="ghost" onPress={() => setEditId(null)} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.reviewActions}>
+                    <AppButton
+                      label="✏️ ویرایش"
+                      variant="ghost"
+                      onPress={() => openEditPayment(p)}
+                      style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
+                    />
+                  </View>
+                )}
                 {p.review === 'pending' ? (
                   <View style={styles.reviewActions}>
                     <AppButton

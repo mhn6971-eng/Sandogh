@@ -24,6 +24,10 @@ export interface Member {
   joinedAt: ISODate | null; // تاریخ عضویت (شمسی)
   /** ماندهٔ پایه تا پایان آبان ۱۴۰۵ (ریال) — جدا از واریزی‌های ماهانه؛ برای تطبیق دقیق با اکسل */
   baseUntilAban: number;
+  /** وضعیت عضویت: فعال | اتمام عضویت و تسویه */
+  status: 'active' | 'closed';
+  /** تاریخ اتمام عضویت/تسویه (شمسی) — بعد از ماه تسویه، مقرر ماهانه‌ای برای عضو نیست */
+  closedAt: ISODate | null;
 }
 
 export type PaymentMethod = 'card' | 'sheba' | 'hesab';
@@ -114,6 +118,8 @@ export interface FundSettings {
   announcedAccountBalance: number;
   /** هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) — از «پول احتمالیِ آخر ماه بعد» کم می‌شود */
   plannedExpenseNextMonth: number;
+  /** درصد پیش‌فرض سود وام (کمکی برای محاسبهٔ سود هنگام ثبت وام جدید) */
+  defaultLoanProfitRate: number;
   /** توکن ربات بله (فقط حسابدار) — برای ارسال خروجی‌ها به کانال صندوق */
   baleBotToken: string;
   /** شناسهٔ کانال بله (مثلاً @channel یا عدد) */

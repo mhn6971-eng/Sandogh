@@ -279,6 +279,7 @@ export default function MembersScreen() {
                       <ThemedText type="smallBold" numberOfLines={1}>
                         {m.fullName}
                       </ThemedText>
+                      {m.status === 'closed' ? <Pill label="تسویه شد" tone="neutral" /> : null}
                     </View>
                     <View style={{ flex: 1.3 }}>
                       <ThemedText type="small">{m.fatherName || '—'}</ThemedText>
@@ -441,6 +442,10 @@ export default function MembersScreen() {
                   <View style={styles.detailRow}>
                     <ThemedText type="small" themeColor="textSecondary">تاریخ عضویت</ThemedText>
                     <ThemedText type="smallBold">{m.joinedAt ? formatJalaliShort(m.joinedAt) : '—'}</ThemedText>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <ThemedText type="small" themeColor="textSecondary">وضعیت عضویت</ThemedText>
+                    <Pill label={m.status === 'closed' ? `تسویه شد${m.closedAt ? ` (${formatJalaliShort(m.closedAt)})` : ''}` : 'فعال'} tone={m.status === 'closed' ? 'neutral' : 'success'} />
                   </View>
                   <View style={styles.formActions}>
                     <AppButton

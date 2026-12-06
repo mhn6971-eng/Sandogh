@@ -20,6 +20,7 @@ export const SETTINGS: AppData['settings'] = {
   totalContractualProfit: 9_438_000_000, // سود کل قراردادهای وام (شیت ۰۵)
   announcedAccountBalance: 6_770_439_000, // ماندهٔ اعلامی حساب‌ها (شیت ۰۵ — مبنای ثابت)
   plannedExpenseNextMonth: 0, // هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵)
+  defaultLoanProfitRate: 30, // درصد پیش‌فرض سود وام (کمکی — قابل تنظیم در «تنظیمات»)
   baleBotToken: '', // توکن ربات بله — در «تنظیمات» توسط حسابدار وارد می‌شود
   baleChannelId: '', // شناسهٔ کانال بلهٔ صندوق
 };
@@ -57,6 +58,8 @@ export function seedMembers(): Member[] {
     nationalId: '',
     joinedAt: null,
     baseUntilAban: shares * SETTINGS.basePerShareUntilAban1405,
+    status: 'active',
+    closedAt: null,
   }));
 }
 

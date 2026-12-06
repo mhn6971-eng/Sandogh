@@ -1,32 +1,32 @@
 /**
  * «تنظیمات» — فقط برای حسابدار (نقش «مدیر»).
- * توکن ربات بله و شناسهٔ کانال صندوق + دکمهٔ تست ارسال.
+ * ۱) موجودی صندوق (مهم) · ۲) مقادیر مالی قابل ویرایش · ۳) مدیریت اعضا (افزودن/ویرایش/حذف/اتمام عضویت و تسویه)
+ * ۴) مدیریت وام‌ها (چک و ویرایش مبلغ‌ها، درصد سود، اقساط) · ۵) بله (ارسال خروجی‌ها)
  */
 
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
+import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, SectionTitle, TextField } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
+import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
+import type { Loan, Member } from '@/shared/domain/types';
 import { baleConfigured, sendBaleText } from '@/shared/utils/bale';
-import { alertDialog } from '@/shared/utils/dialog';
+import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
+import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export default function SettingsScreen() {
-  const { data, setBaleSettings } = useApp();
   const { user } = useAuth();
   const theme = useTheme();
-
-  const [token, setToken] = useState(data.settings.baleBotToken);
-  const [channelId, setChannelId] = useState(data.settings.baleChannelId);
-  const [saved, setSaved] = useState(false);
-  const [testing, setTesting] = useState(false);
 
   if (user?.role !== 'manager') {
     return (
@@ -42,60 +42,15 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHeader title="تنظیمات" subtitle="ارسال خروجی‌ها به کانال بلهٔ صندوق">
+        <ScreenHeader title="تنظیمات" subtitle="موجودی، مقادیر مالی، اعضا، وام‌ها و بله">
           <SyncButton />
         </ScreenHeader>
 
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>بله (Bale)</SectionTitle>
-          <ThemedText type="small" themeColor="textSecondary">
-            توکن ربات و شناسهٔ کانال را از «@BotBale» بگیرید. با دکمهٔ «ارسال» کنار هر خروجی، PDF در همان کانال قرار می‌گیرد؛
-            فیش‌های اعضا هم (همراه توضیحاتشان) برای شما ارسال می‌شود.
-          </ThemedText>
-          <TextField label="توکن ربات بله" value={token} onChangeText={(t) => { setToken(t); setSaved(false); }} placeholder="مثال: 123456789:ABCdef…" />
-          <TextField label="شناسهٔ کانال بله" value={channelId} onChangeText={(t) => { setChannelId(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
-          <View style={styles.actions}>
-            <AppButton
-              label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
-              variant="primary"
-              onPress={() => {
-                setBaleSettings({ token, channelId });
-                setSaved(true);
-              }}
-              style={{ flex: 1 }}
-            />
-            <AppButton
-              label={testing ? 'در حال تست…' : 'تست ارسال'}
-              variant="secondary"
-              disabled={testing}
-              onPress={async () => {
-                setTesting(true);
-                try {
-                  const result = await sendBaleText({ token, channelId }, '✅ تست ارسال از صندوق شب‌زنده‌داران');
-                  if (result.ok && result.confirmed) {
-                    alertDialog('موفق ✓', 'پیام تست در کانال بله قرار گرفت.');
-                  } else if (result.ok) {
-                    alertDialog('ارسال شد', 'درخواست ارسال شد؛ اگر پیام در کانال نیامد، توکن/کانال را بررسی کنید.');
-                  } else {
-                    alertDialog('ناموفق', result.error ?? 'ارسال ممکن نشد.');
-                  }
-                } finally {
-                  setTesting(false);
-                }
-              }}
-              style={{ flex: 1 }}
-            />
-          </View>
-          {baleConfigured({ token: data.settings.baleBotToken, channelId: data.settings.baleChannelId }) ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              وضعیت فعلی: تنظیمات بله ذخیره شده است.
-            </ThemedText>
-          ) : (
-            <ThemedText type="small" style={{ color: theme.warning }}>
-              هنوز توکن/کانال ذخیره نشده است؛ ارسال‌ها غیرفعال‌اند.
-            </ThemedText>
-          )}
-        </Card>
+        <BalanceCard />
+        <FinancialValuesCard />
+        <MembersManager />
+        <LoansManager />
+        <BaleCard />
 
         <Card style={{ gap: Spacing.one }}>
           <SectionTitle>درباره</SectionTitle>
@@ -109,6 +64,571 @@ export default function SettingsScreen() {
   );
 }
 
+/* --------------------------------------------------- ۱) موجودی صندوق */
+
+function BalanceCard() {
+  const { data, setAnnouncedBalance } = useApp();
+  const [text, setText] = useState(String(data.settings.announcedAccountBalance));
+  const [saved, setSaved] = useState(false);
+
+  return (
+    <Card style={{ gap: Spacing.two, borderWidth: 2, borderColor: '#0F766E33' }}>
+      <SectionTitle>💰 موجودی صندوق (مهم)</SectionTitle>
+      <ThemedText type="title" style={{ textAlign: 'center' }}>
+        {formatRial(data.settings.announcedAccountBalance)}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        ماندهٔ اعلامی حساب‌ها — مبنای گزارش‌های «موجودی» و «پول ماه». این مبلغ ثابت است و واریز/اقساط ماه دوباره به آن
+        اضافه نمی‌شود.
+      </ThemedText>
+      <TextField
+        label="مبلغ جدید (ریال)"
+        value={text}
+        onChangeText={(t) => {
+          setText(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+        placeholder="مثلاً ۶٬۷۷۰٬۴۳۹٬۰۰۰"
+      />
+      <AppButton
+        label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ موجودی'}
+        variant="primary"
+        onPress={() => {
+          const v = parseAmount(text);
+          if (v === null || v < 0) {
+            alertDialog('مبلغ نامعتبر', 'یک مبلغ ریالی معتبر وارد کنید.');
+            return;
+          }
+          setAnnouncedBalance(v);
+          setSaved(true);
+        }}
+      />
+    </Card>
+  );
+}
+
+/* --------------------------------------------------- ۲) مقادیر مالی */
+
+function FinancialValuesCard() {
+  const { data, updateSettings } = useApp();
+  const s = data.settings;
+  const [rate, setRate] = useState(String(s.monthlyRatePerShare));
+  const [base, setBase] = useState(String(s.basePerShareUntilAban1405));
+  const [profit, setProfit] = useState(String(s.totalContractualProfit));
+  const [planned, setPlanned] = useState(String(s.plannedExpenseNextMonth));
+  const [pct, setPct] = useState(String(s.defaultLoanProfitRate));
+  const [saved, setSaved] = useState(false);
+
+  const save = () => {
+    const monthlyRatePerShare = parseAmount(rate);
+    const basePerShareUntilAban1405 = parseAmount(base);
+    const totalContractualProfit = parseAmount(profit);
+    const plannedExpenseNextMonth = parseAmount(planned);
+    const defaultLoanProfitRate = parseAmount(pct);
+    if (
+      monthlyRatePerShare === null ||
+      basePerShareUntilAban1405 === null ||
+      totalContractualProfit === null ||
+      plannedExpenseNextMonth === null ||
+      defaultLoanProfitRate === null
+    ) {
+      alertDialog('مبلغ نامعتبر', 'همهٔ مقادیر باید عدد معتبر باشند.');
+      return;
+    }
+    updateSettings({ monthlyRatePerShare, basePerShareUntilAban1405, totalContractualProfit, plannedExpenseNextMonth, defaultLoanProfitRate });
+    setSaved(true);
+  };
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>💲 مقادیر مالی</SectionTitle>
+      <TextField
+        label="واریز مقرر هر ماه — هر سهم (ریال)"
+        value={rate}
+        onChangeText={(t) => {
+          setRate(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+      />
+      <TextField
+        label="ماندهٔ پایهٔ هر سهم تا پایان آبان (ریال)"
+        value={base}
+        onChangeText={(t) => {
+          setBase(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+        hint="پیش‌فرض محاسبهٔ ماندهٔ پایهٔ عضوهای جدید"
+      />
+      <TextField
+        label="سود قراردادی کل صندوق (ریال)"
+        value={profit}
+        onChangeText={(t) => {
+          setProfit(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+        hint="سرانهٔ هر سهم از همین مبلغ حساب می‌شود"
+      />
+      <TextField
+        label="هزینهٔ برنامه‌ایِ ماه بعد (ریال)"
+        value={planned}
+        onChangeText={(t) => {
+          setPlanned(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+      />
+      <TextField
+        label="درصد پیش‌فرض سود وام"
+        value={pct}
+        onChangeText={(t) => {
+          setPct(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+        hint="هنگام ثبت وام جدید، سود از این درصد پیشنهاد می‌شود"
+      />
+      <View style={styles.row}>
+        <AppButton label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ مقادیر'} variant="primary" onPress={save} style={{ flex: 1 }} />
+        <AppButton
+          label="بازگردانی مقادیر اکسل"
+          variant="ghost"
+          onPress={() => {
+            setRate(String(SETTINGS.monthlyRatePerShare));
+            setBase(String(SETTINGS.basePerShareUntilAban1405));
+            setProfit(String(SETTINGS.totalContractualProfit));
+            setPlanned(String(SETTINGS.plannedExpenseNextMonth));
+            setPct(String(SETTINGS.defaultLoanProfitRate));
+            setSaved(false);
+          }}
+          style={{ flex: 1 }}
+        />
+      </View>
+    </Card>
+  );
+}
+
+/* --------------------------------------------------- ۳) مدیریت اعضا */
+
+function MembersManager() {
+  const { data, addMember, updateMember, deleteMember, setMemberStatus } = useApp();
+  const theme = useTheme();
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [fullName, setFullName] = useState('');
+  const [fatherName, setFatherName] = useState('');
+  const [sharesText, setSharesText] = useState('1');
+  const [phone, setPhone] = useState('');
+  const [nationalId, setNationalId] = useState('');
+  const [baseText, setBaseText] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const openAdd = () => {
+    setEditingId(null);
+    setFullName('');
+    setFatherName('');
+    setSharesText('1');
+    setPhone('');
+    setNationalId('');
+    setBaseText('');
+    setFormError(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (m: Member) => {
+    setEditingId(m.id);
+    setFullName(m.fullName);
+    setFatherName(m.fatherName);
+    setSharesText(String(m.shares));
+    setPhone(m.phone);
+    setNationalId(m.nationalId);
+    setBaseText(String(m.baseUntilAban));
+    setFormError(null);
+    setFormOpen(true);
+  };
+
+  const handleSave = () => {
+    const shares = parsePositiveInt(sharesText);
+    const name = fullName.trim();
+    if (!name) return setFormError('نام و نام خانوادگی الزامی است.');
+    if (shares === null || shares > 10) return setFormError('تعداد سهم باید عددی صحیح بین ۱ تا ۱۰ باشد.');
+    const nid = nationalId.trim();
+    if (nid && !/^\d{5,15}$/.test(normalizeDigits(nid))) return setFormError('کد ملی باید فقط عدد باشد.');
+    const base = baseText.trim() === '' ? shares * data.settings.basePerShareUntilAban1405 : parseAmount(baseText);
+    if (base === null) return setFormError('ماندهٔ پایه باید مبلغی معتبر باشد (یا خالی بگذارید).');
+
+    const input = {
+      username: editingId ?? '',
+      fullName: name,
+      fatherName: fatherName.trim(),
+      shares,
+      phone: phone.trim(),
+      nationalId: nid,
+      joinedAt: null,
+      baseUntilAban: base,
+    };
+    if (editingId) {
+      updateMember(editingId, input);
+    } else {
+      const m = addMember(input);
+      alertDialog('عضو اضافه شد ✓', `${m.fullName} با کد ${m.code} ثبت شد.`);
+    }
+    setFormOpen(false);
+  };
+
+  const closeMembership = (m: Member) => {
+    const openLoans = data.loans.filter((l) => l.memberUsername === m.username && l.paidInstallments < l.installments);
+    confirmDialog(
+      'اتمام عضویت و تسویه',
+      `${m.fullName} تسویه می‌شود و از ماه بعد مقرر ماهانه ندارد.${openLoans.length ? `\n⚠️ ${toFaDigits(openLoans.length)} وام باز دارد (${openLoans.map((l) => l.id).join('، ')}).` : ''}`,
+      () => setMemberStatus(m.id, 'closed'),
+      { confirmLabel: 'تسویه شد', destructive: true },
+    );
+  };
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle
+        right={<AppButton label="＋ عضو جدید" variant="secondary" onPress={openAdd} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.two }} />}>
+        👥 مدیریت اعضا
+      </SectionTitle>
+
+      {formOpen ? (
+        <View style={{ gap: Spacing.two, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: Spacing.two }}>
+          <ThemedText type="smallBold">{editingId ? `ویرایش عضو ${editingId}` : 'عضو جدید'}</ThemedText>
+          <TextField label="نام و نام خانوادگی *" value={fullName} onChangeText={setFullName} />
+          <TextField label="نام پدر" value={fatherName} onChangeText={setFatherName} />
+          <TextField label="تعداد سهم (۱ تا ۱۰) *" value={sharesText} onChangeText={setSharesText} keyboardType="numeric" />
+          <TextField label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          <TextField label="کد ملی" value={nationalId} onChangeText={setNationalId} keyboardType="numeric" />
+          <TextField
+            label="ماندهٔ پایه تا پایان آبان (ریال)"
+            value={baseText}
+            onChangeText={setBaseText}
+            keyboardType="numeric"
+            hint="خالی = سهم × مبلغ پایه"
+          />
+          {formError ? (
+            <ThemedText type="small" style={{ color: theme.danger }}>
+              {formError}
+            </ThemedText>
+          ) : null}
+          <View style={styles.row}>
+            <AppButton label="ذخیره" variant="primary" onPress={handleSave} style={{ flex: 1 }} />
+            <AppButton label="انصراف" variant="ghost" onPress={() => setFormOpen(false)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : null}
+
+      {data.members.length === 0 ? (
+        <EmptyState title="عضوی نیست" message="با دکمهٔ «＋ عضو جدید» اضافه کنید." />
+      ) : (
+        [...data.members]
+          .sort((a, b) => a.code.localeCompare(b.code))
+          .map((m) => (
+            <View key={m.id} style={[styles.manageRow, { borderColor: theme.border }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <View style={styles.row}>
+                  <ThemedText type="smallBold" style={{ flex: 1 }}>
+                    {m.fullName} ({m.code})
+                  </ThemedText>
+                  {m.status === 'closed' ? <Pill label="تسویه شد" tone="neutral" /> : null}
+                </View>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {formatNumberFa(m.shares)} سهم
+                </ThemedText>
+              </View>
+              <View style={styles.actionsCol}>
+                <AppButton label="ویرایش" variant="ghost" onPress={() => openEdit(m)} style={styles.smallBtn} />
+                {m.status === 'active' ? (
+                  <AppButton label="اتمام عضویت و تسویه" variant="ghost" onPress={() => closeMembership(m)} style={styles.smallBtn} />
+                ) : (
+                  <AppButton label="فعال‌سازی دوباره" variant="ghost" onPress={() => setMemberStatus(m.id, 'active')} style={styles.smallBtn} />
+                )}
+                <AppButton
+                  label="✕ حذف"
+                  variant="ghost"
+                  onPress={() =>
+                    confirmDialog('حذف عضو', `${m.fullName} و همهٔ واریزی‌هایش حذف می‌شوند. مطمئن هستید؟`, () => deleteMember(m.id), {
+                      confirmLabel: 'حذف',
+                      destructive: true,
+                    })
+                  }
+                  style={styles.smallBtn}
+                />
+              </View>
+            </View>
+          ))
+      )}
+    </Card>
+  );
+}
+
+/* --------------------------------------------------- ۴) مدیریت وام‌ها */
+
+function LoansManager() {
+  const { data, addLoan, updateLoan, deleteLoan } = useApp();
+  const theme = useTheme();
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [loanId, setLoanId] = useState('');
+  const [borrowerName, setBorrowerName] = useState('');
+  const [memberKey, setMemberKey] = useState<string | null>(null);
+  const [principalText, setPrincipalText] = useState('');
+  const [profitText, setProfitText] = useState('');
+  const [pctText, setPctText] = useState(String(data.settings.defaultLoanProfitRate));
+  const [installmentsText, setInstallmentsText] = useState('10');
+  const [paidText, setPaidText] = useState('0');
+  const [disbursedAt, setDisbursedAt] = useState<string | null>(null);
+  const [notes, setNotes] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const memberOptions = [
+    { key: '', label: 'غیرعضو (خارج از اعضا)' },
+    ...[...data.members]
+      .sort((a, b) => a.code.localeCompare(b.code))
+      .map((m) => ({ key: m.username, label: `${m.fullName} (${m.code})` })),
+  ];
+
+  const openAdd = () => {
+    setEditingId(null);
+    setLoanId('');
+    setBorrowerName('');
+    setMemberKey(null);
+    setPrincipalText('');
+    setProfitText('');
+    setPctText(String(data.settings.defaultLoanProfitRate));
+    setInstallmentsText('10');
+    setPaidText('0');
+    setDisbursedAt(null);
+    setNotes('');
+    setFormError(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (l: Loan) => {
+    setEditingId(l.id);
+    setLoanId(l.id);
+    setBorrowerName(l.borrowerName);
+    setMemberKey(l.memberUsername);
+    setPrincipalText(String(l.principal));
+    setProfitText(String(l.profit));
+    setPctText(l.principal > 0 ? String(Math.round((l.profit / l.principal) * 1000) / 10) : '0');
+    setInstallmentsText(String(l.installments));
+    setPaidText(String(l.paidInstallments));
+    setDisbursedAt(l.disbursedAt);
+    setNotes(l.notes);
+    setFormError(null);
+    setFormOpen(true);
+  };
+
+  const applyPercent = () => {
+    const principal = parseAmount(principalText);
+    const pct = parseAmount(pctText);
+    if (principal === null || pct === null) {
+      setFormError('ابتدا اصل وام و درصد را درست وارد کنید.');
+      return;
+    }
+    setProfitText(String(Math.round((principal * pct) / 100)));
+    setFormError(null);
+  };
+
+  const handleSave = () => {
+    const principal = parseAmount(normalizeDigits(principalText));
+    const profit = parseAmount(normalizeDigits(profitText));
+    const installments = parsePositiveInt(normalizeDigits(installmentsText));
+    const paid = parsePositiveInt(normalizeDigits(paidText)) ?? 0;
+    if (!editingId && !loanId.trim()) return setFormError('شماره وام لازم است.');
+    if (!borrowerName.trim()) return setFormError('نام وام‌گیرنده لازم است.');
+    if (principal === null || principal <= 0) return setFormError('اصل وام را درست وارد کنید.');
+    if (profit === null || profit < 0) return setFormError('سود قرارداد را درست وارد کنید.');
+    if (!installments || installments <= 0) return setFormError('تعداد اقساط را درست وارد کنید.');
+    if (paid > installments) return setFormError('اقساط پرداخت‌شده نمی‌تواند بیشتر از تعداد اقساط باشد.');
+
+    const payload = {
+      id: loanId.trim(),
+      borrowerName: borrowerName.trim(),
+      memberUsername: memberKey || null,
+      borrowerType: (memberKey ? 'member' : 'other') as Loan['borrowerType'],
+      principal,
+      profit,
+      installments,
+      disbursedAt,
+      paidInstallments: paid,
+      notes: notes.trim(),
+    };
+    if (editingId) {
+      updateLoan(editingId, payload);
+    } else {
+      const result = addLoan(payload);
+      if (!result.ok) {
+        setFormError(result.error);
+        return;
+      }
+    }
+    setFormOpen(false);
+  };
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle
+        right={<AppButton label="＋ وام جدید" variant="secondary" onPress={openAdd} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.two }} />}>
+        🏦 مدیریت وام‌ها
+      </SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        مبلغ‌ها، درصد سود و اقساط هر وام را چک و ویرایش کنید. «اقساط پرداخت‌شده» طبق شمار اعلامی است.
+      </ThemedText>
+
+      {formOpen ? (
+        <View style={{ gap: Spacing.two, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: Spacing.two }}>
+          <ThemedText type="smallBold">{editingId ? `ویرایش ${editingId}` : 'وام جدید'}</ThemedText>
+          <TextField label="شماره وام *" value={loanId} onChangeText={setLoanId} placeholder="مثلاً وام-19" />
+          <TextField label="نام وام‌گیرنده *" value={borrowerName} onChangeText={setBorrowerName} />
+          <SelectField label="وام‌گیرنده عضو صندوق است؟" value={memberKey ?? ''} options={memberOptions} onSelect={(k) => setMemberKey(k || null)} />
+          <TextField label="اصل وام (ریال) *" value={principalText} onChangeText={setPrincipalText} keyboardType="numeric" />
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <TextField label="سود قرارداد (ریال) *" value={profitText} onChangeText={setProfitText} keyboardType="numeric" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <TextField label="درصد سود" value={pctText} onChangeText={setPctText} keyboardType="numeric" />
+            </View>
+          </View>
+          <AppButton label="٪ محاسبهٔ سود از درصد" variant="ghost" onPress={applyPercent} />
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <TextField label="تعداد اقساط *" value={installmentsText} onChangeText={setInstallmentsText} keyboardType="numeric" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <TextField label="اقساط پرداخت‌شده" value={paidText} onChangeText={setPaidText} keyboardType="numeric" />
+            </View>
+          </View>
+          <JalaliDatePicker label="تاریخ واریز وام (در صورت داشتن سند)" value={disbursedAt} onChange={setDisbursedAt} />
+          <TextField label="توضیحات" value={notes} onChangeText={setNotes} multiline />
+          {formError ? (
+            <ThemedText type="small" style={{ color: theme.danger }}>
+              {formError}
+            </ThemedText>
+          ) : null}
+          <View style={styles.row}>
+            <AppButton label="ذخیره" variant="primary" onPress={handleSave} style={{ flex: 1 }} />
+            <AppButton label="انصراف" variant="ghost" onPress={() => setFormOpen(false)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : null}
+
+      {data.loans.length === 0 ? (
+        <EmptyState title="وامی نیست" message="با دکمهٔ «＋ وام جدید» اضافه کنید." />
+      ) : (
+        [...data.loans]
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .map((l) => (
+            <View key={l.id} style={[styles.manageRow, { borderColor: theme.border }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <ThemedText type="smallBold">
+                  {l.id} — {l.borrowerName}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  اصل {formatRial(l.principal)} · سود {formatRial(l.profit)} (
+                  {l.principal > 0 ? toFaDigits(Math.round((l.profit / l.principal) * 1000) / 10) : '۰'}٪) ·{' '}
+                  {formatNumberFa(l.paidInstallments)}/{formatNumberFa(l.installments)} قسط
+                </ThemedText>
+              </View>
+              <View style={styles.actionsCol}>
+                <AppButton label="ویرایش" variant="ghost" onPress={() => openEdit(l)} style={styles.smallBtn} />
+                <AppButton
+                  label="✕ حذف"
+                  variant="ghost"
+                  onPress={() =>
+                    confirmDialog('حذف وام', `${l.id} (${l.borrowerName}) حذف شود؟ رسیدهای آن هم حذف می‌شوند.`, () => deleteLoan(l.id), {
+                      confirmLabel: 'حذف',
+                      destructive: true,
+                    })
+                  }
+                  style={styles.smallBtn}
+                />
+              </View>
+            </View>
+          ))
+      )}
+    </Card>
+  );
+}
+
+/* --------------------------------------------------- ۵) بله */
+
+function BaleCard() {
+  const { data, setBaleSettings } = useApp();
+  const theme = useTheme();
+
+  const [token, setToken] = useState(data.settings.baleBotToken);
+  const [channelId, setChannelId] = useState(data.settings.baleChannelId);
+  const [saved, setSaved] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>🔗 بله (Bale)</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        توکن ربات و شناسهٔ کانال را از «@BotBale» بگیرید. با دکمهٔ «ارسال» کنار هر خروجی، PDF در همان کانال قرار می‌گیرد؛
+        فیش‌های اعضا هم (همراه توضیحاتشان) برای شما ارسال می‌شود.
+      </ThemedText>
+      <TextField label="توکن ربات بله" value={token} onChangeText={(t) => { setToken(t); setSaved(false); }} placeholder="مثال: 123456789:ABCdef…" />
+      <TextField label="شناسهٔ کانال بله" value={channelId} onChangeText={(t) => { setChannelId(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
+      <View style={styles.row}>
+        <AppButton
+          label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
+          variant="primary"
+          onPress={() => {
+            setBaleSettings({ token, channelId });
+            setSaved(true);
+          }}
+          style={{ flex: 1 }}
+        />
+        <AppButton
+          label={testing ? 'در حال تست…' : 'تست ارسال'}
+          variant="secondary"
+          disabled={testing}
+          onPress={async () => {
+            setTesting(true);
+            try {
+              const result = await sendBaleText({ token, channelId }, '✅ تست ارسال از صندوق شب‌زنده‌داران');
+              if (result.ok && result.confirmed) {
+                alertDialog('موفق ✓', 'پیام تست در کانال بله قرار گرفت.');
+              } else if (result.ok) {
+                alertDialog('ارسال شد', 'درخواست ارسال شد؛ اگر پیام در کانال نیامد، توکن/کانال را بررسی کنید.');
+              } else {
+                alertDialog('ناموفق', result.error ?? 'ارسال ممکن نشد.');
+              }
+            } finally {
+              setTesting(false);
+            }
+          }}
+          style={{ flex: 1 }}
+        />
+      </View>
+      {baleConfigured({ token: data.settings.baleBotToken, channelId: data.settings.baleChannelId }) ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          وضعیت فعلی: تنظیمات بله ذخیره شده است.
+        </ThemedText>
+      ) : (
+        <ThemedText type="small" style={{ color: theme.warning }}>
+          هنوز توکن/کانال ذخیره نشده است؛ ارسال‌ها غیرفعال‌اند.
+        </ThemedText>
+      )}
+    </Card>
+  );
+}
+
+function formatNumberFa(n: number): string {
+  return toFaDigits(n);
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: {
@@ -119,5 +639,15 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingBottom: Spacing.six,
   },
-  actions: { flexDirection: 'row-reverse', gap: Spacing.two },
+  row: { flexDirection: 'row-reverse', gap: Spacing.two },
+  manageRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    padding: Spacing.two,
+  },
+  actionsCol: { gap: 2 },
+  smallBtn: { paddingVertical: Spacing.one, paddingHorizontal: Spacing.two },
 });
