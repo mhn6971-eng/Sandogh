@@ -31,7 +31,7 @@ function sanitize(parsed: unknown): AppData | null {
     members.push({
       id: m.id,
       code: str(m.code) || m.id,
-      username: str(m.username),
+      username: str(m.username) || str(m.code) || m.id, // نام کاربری = کد عضو (مثل N001)
       fullName: m.fullName,
       fatherName: str(m.fatherName),
       shares,

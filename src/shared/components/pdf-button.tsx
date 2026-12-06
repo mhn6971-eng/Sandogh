@@ -1,23 +1,69 @@
 /**
  * دکمهٔ «خروجی PDF» + سربرگ و استایل ناحیهٔ خروجی.
  * ناحیهٔ خروجی بیرون از صفحه رندر می‌شود ولی در PDF ثبت می‌شود.
+ * خروجی در «پیش‌نمایش داخل برنامه» (تمام‌صفحه) نشان داده می‌شود + دکمهٔ دانلود —
+ * تا در همهٔ مرورگرها (حتی مرورگرهای داخلی که تب/دانلود را مسدود می‌کنند) حتماً دیده شود.
  */
 
 import { useRef, useState, type ElementRef, type RefObject } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton } from '@/shared/components/ui';
 import { FUND_NAME } from '@/shared/domain/seed';
 import { alertDialog } from '@/shared/utils/dialog';
-import { exportElementToPdf } from '@/shared/utils/pdf';
+import { exportElementToPdf, type PdfResult } from '@/shared/utils/pdf';
 import { formatJalaliLong, todayISO } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
 type ViewElement = ElementRef<typeof View>;
 
 export function useExportRef(): RefObject<ViewElement | null> {
   return useRef<ViewElement>(null);
+}
+
+/** پیش‌نمایش PDF داخل برنامه (وب) */
+function PdfPreviewModal({ result, onClose }: { result: PdfResult | null; onClose: () => void }) {
+  const theme = useTheme();
+
+  return (
+    <Modal visible={result !== null} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView edges={['top', 'bottom']} style={[styles.previewContainer, { backgroundColor: theme.background }]}>
+        <View style={styles.previewHeader}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <ThemedText type="subtitle" style={{ fontSize: 18 }}>خروجی PDF آماده شد ✓</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+              {result?.filename}
+            </ThemedText>
+          </View>
+          <AppButton
+            label="⬇ دانلود"
+            variant="secondary"
+            onPress={() => {
+              if (!result) return;
+              const a = document.createElement('a');
+              a.href = result.url;
+              a.download = result.filename;
+              a.rel = 'noopener';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            }}
+          />
+          <AppButton label="بستن ✕" onPress={onClose} />
+        </View>
+        {result && Platform.OS === 'web' ? (
+          <iframe
+            src={result.url}
+            title={result.filename}
+            style={{ flex: 1, width: '100%', border: 'none', backgroundColor: '#ffffff' }}
+          />
+        ) : null}
+      </SafeAreaView>
+    </Modal>
+  );
 }
 
 export function PdfButton({
@@ -30,28 +76,36 @@ export function PdfButton({
   label?: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<PdfResult | null>(null);
 
   const handle = async () => {
     if (Platform.OS !== 'web') {
       alertDialog('خروجی PDF', 'خروجی PDF در نسخهٔ وب/PWA در دسترس است.');
       return;
     }
-    const element = captureRef.current as unknown as HTMLElement | null;
+    const element = captureRef.current as unknown;
     if (!element) {
-      alertDialog('خطا', 'محتوایی برای خروجی پیدا نشد.');
+      alertDialog('خطا', 'محتوایی برای خروجی پیدا نشد. صفحه را باز و دوباره تلاش کنید.');
       return;
     }
     setBusy(true);
     try {
-      await exportElementToPdf(element, filename);
-    } catch {
-      alertDialog('خطا', 'ساخت PDF ممکن نشد؛ دوباره تلاش کنید.');
+      const res = await exportElementToPdf(element, filename);
+      setResult(res);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      alertDialog('خطا در ساخت PDF', `${message}\n\nاگر این پیام را می‌بینید، متن دقیق آن را برای پشتیبانی بفرستید.`);
     } finally {
       setBusy(false);
     }
   };
 
-  return <AppButton label={busy ? 'در حال ساخت…' : `⬇ ${label}`} variant="secondary" onPress={handle} />;
+  return (
+    <>
+      <AppButton label={busy ? 'در حال ساخت…' : `⬇ ${label}`} variant="secondary" onPress={handle} disabled={busy} />
+      <PdfPreviewModal result={result} onClose={() => setResult(null)} />
+    </>
+  );
 }
 
 /** سربرگ خروجی: نام صندوق، عنوان گزارش و تاریخ */
@@ -82,5 +136,16 @@ export const exportAreaStyle = StyleSheet.create({
     backgroundColor: '#ffffff',
     padding: Spacing.four,
     gap: Spacing.two,
+  },
+});
+
+const styles = StyleSheet.create({
+  previewContainer: { flex: 1 },
+  previewHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    padding: Spacing.three,
   },
 });

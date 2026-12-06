@@ -100,20 +100,11 @@ export default function MembersScreen() {
 
   const handleSave = () => {
     const shares = parsePositiveInt(sharesText);
-    const username = form.username.trim();
     const fullName = form.fullName.trim();
 
-    if (!username) {
-      setFormError('نام کاربری الزامی است.');
-      return;
-    }
-    const duplicate = data.members.some(
-      (m) => m.id !== editingId && m.username.trim().toLowerCase() === username.toLowerCase(),
-    );
-    if (duplicate) {
-      setFormError('این نام کاربری قبلاً ثبت شده است.');
-      return;
-    }
+    // نام کاربری همیشه = کد عضو (طبق اکسل)
+    const username = editingId ?? '';
+
     if (!fullName) {
       setFormError('نام و نام خانوادگی الزامی است.');
       return;
@@ -174,16 +165,11 @@ export default function MembersScreen() {
         {formOpen ? (
           <Card style={{ gap: Spacing.three }}>
             <SectionTitle>{editingId ? 'ویرایش عضو' : 'افزودن عضو جدید'}</SectionTitle>
-            <TextField
-              label="نام کاربری *"
-              value={form.username}
-              onChangeText={(t) => {
-                setForm((f) => ({ ...f, username: t }));
-                if (formError) setFormError(null);
-              }}
-              placeholder="مثلاً mhn"
-              autoCapitalize="none"
-            />
+            {/* نام کاربری = کد عضو (N001…) — طبق اکسل، جدا نیست */}
+            <View style={styles.detailRow}>
+              <ThemedText type="small" themeColor="textSecondary">نام کاربری (= کد عضو)</ThemedText>
+              <ThemedText type="smallBold">{editingId ?? 'خودکار — مثل N019'}</ThemedText>
+            </View>
             <TextField
               label="نام و نام خانوادگی *"
               value={form.fullName}

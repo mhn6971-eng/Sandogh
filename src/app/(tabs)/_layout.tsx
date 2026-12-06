@@ -16,9 +16,11 @@ export default function TabsLayout() {
     <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <AppTabBar {...props} />}>
       <Tabs.Screen name="home" />
       <Tabs.Screen name="payments" />
-      <Tabs.Screen name="monthly-report" />
       <Tabs.Screen name="member-report" />
-      <Tabs.Screen name="more" />
+      <Tabs.Screen name="loans" />
+      <Tabs.Screen name="expenses" />
+      <Tabs.Screen name="balance" />
+      <Tabs.Screen name="cash" />
     </Tabs>
   );
 }
