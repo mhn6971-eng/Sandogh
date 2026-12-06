@@ -20,6 +20,7 @@
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
+    "html-to-image": "^1.11.13",
     "html2canvas": "^1.4.1",
     "jalaali-js": "^2.0.1",
     "jspdf": "^4.2.1",
