@@ -81,7 +81,7 @@ export default function CashScreen() {
           />
           <InfoRow label="وام‌های پرداختی همین ماه" value={formatRial(report.loansDisbursedThisMonth)} />
           <InfoRow label="اقساط سررسید همین ماه (نه وصول واقعی)" value={formatRial(report.installmentsDueThisMonth)} />
-          <InfoRow label="هزینه‌های ثبت‌شدهٔ خارج از مانده" value={formatRial(report.expensesThisMonth)} />
+          <InfoRow label="هزینه‌های ثبت‌شدهٔ خارج از مانده" value={formatRial(report.expensesTotal)} />
           <ThemedText type="small" themeColor="textSecondary">
             اعداد واریزی، وصول فیش‌دار و وامِ ماه فقط برای نمایش‌اند و در ماندهٔ اعلامی حساب دوباره شمرده نمی‌شوند. برای وصول بدون
             فیش، مبلغ ماهانه را حدس نمی‌زنیم.
@@ -108,7 +108,7 @@ export default function CashScreen() {
           <InfoRow label="وصول واقعی اقساط با فیش" value={report.collectedWithReceipt === null ? 'ثبت نشده' : formatRial(report.collectedWithReceipt)} />
           <InfoRow label="وام‌های پرداختی همین ماه" value={formatRial(report.loansDisbursedThisMonth)} />
           <InfoRow label="اقساط سررسید همین ماه" value={formatRial(report.installmentsDueThisMonth)} />
-          <InfoRow label="هزینه‌های ثبت‌شده" value={formatRial(report.expensesThisMonth)} />
+          <InfoRow label="هزینه‌های ثبت‌شده" value={formatRial(report.expensesTotal)} />
           <InfoRow label="اصل طلبِ بازپرداخت‌نشده" value={formatRial(report.unpaidPrincipalTotal)} />
           <InfoRow label="حساب + اصل طلب − هزینه" value={formatRial(report.balancePlusReceivables)} />
           <InfoRow label="حساب احتمالی اگر همه اقساط مانده برسند (برآورد)" value={formatRial(report.accountIfAllRemainingArrive)} />

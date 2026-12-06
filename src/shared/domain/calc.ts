@@ -66,6 +66,21 @@ export function pendingOfMember(payments: Payment[], memberId: string, year: num
   return sum;
 }
 
+/**
+ * SUMIFS اکسل (شیت ۰۶، خانهٔ B4): مجموع واریزی‌های عضو با ماهِ ≤ ماهِ هدف — از هر ماهی.
+ * `review` نوع شمردن را مشخص می‌کند: تأییدشده یا در حال بررسی.
+ */
+function sumPaymentsUpTo(payments: Payment[], memberId: string, year: number, month: number, review: Payment['review']): number {
+  const target = year * 12 + month;
+  let sum = 0;
+  for (const p of payments) {
+    if (p.memberId === memberId && p.review === review && p.year * 12 + p.month <= target) {
+      sum += p.amount;
+    }
+  }
+  return sum;
+}
+
 export function shortageOf(due: number, paid: number): number {
   return Math.max(0, due - paid);
 }
@@ -223,8 +238,6 @@ export function memberReport(
   if (!member) return null;
 
   const rows: MemberMonthRow[] = [];
-  let monthlyPaidTotal = 0;
-  let pendingTotal = 0;
 
   const baseUntilAban =
     member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
@@ -235,8 +248,6 @@ export function memberReport(
     const due = dueOfMember(data.settings, member, y, m);
     const paid = paidOfMember(data.payments, member.id, y, m);
     const pending = pendingOfMember(data.payments, member.id, y, m);
-    monthlyPaidTotal += paid;
-    pendingTotal += pending;
     const status = dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year: y, month: m, today });
     rows.push({
       year: y,
@@ -245,7 +256,8 @@ export function memberReport(
       paid,
       pending,
       shortage: status === 'future' ? null : shortageOf(due, paid),
-      cumulative: baseUntilAban + monthlyPaidTotal,
+      // «جمع واریزی از پایه» = پایه + SUMIFS واریزی‌های تأییدشده با ماه ≤ همین ردیف (مثل اکسل)
+      cumulative: baseUntilAban + sumPaymentsUpTo(data.payments, member.id, y, m, 'confirmed'),
       status,
     });
     m += 1;
@@ -255,6 +267,9 @@ export function memberReport(
     }
   }
 
+  // طبق فرمول اکسل (B4): پایه + SUMIFS همهٔ واریزی‌های تأییدشده تا ماه انتخابی
+  const monthlyPaidTotal = sumPaymentsUpTo(data.payments, member.id, year, month, 'confirmed');
+  const pendingTotal = sumPaymentsUpTo(data.payments, member.id, year, month, 'pending');
   const totalContributions = baseUntilAban + monthlyPaidTotal;
 
   const totalShares = data.members.reduce((sum, m) => sum + m.shares, 0);
@@ -322,7 +337,7 @@ export interface LoanScheduleSummary {
   paidProfitPortion: number;
   /** معوق تا روز بررسی ماه گزارش (اقساط سررسیدگذشتهٔ فراتر از شمار اعلامی) */
   overdueAmount: number;
-  /** قسطِ سررسیدِ ماه گزارش (نه وصول واقعی) */
+  /** قسطِ سررسیدِ ماه گزارش (نه وصول واقعی) — مثل ستون K شیت ۰۹ و ستون F شیت ۰۴ اکسل */
   dueInMonth: number;
   /** سررسید قسط آخر */
   lastDue: { jy: number; jm: number; jd: number } | null;
@@ -512,10 +527,10 @@ export interface CashThisMonthReport {
   collectedWithReceipt: number | null;
   /** وام‌های پرداختی همین ماه (تاریخ واریز در همین ماه) */
   loansDisbursedThisMonth: number;
-  /** اقساط سررسید همین ماه (نه وصول واقعی) */
+  /** اقساط سررسید همین ماه (نه وصول واقعی) — جمع K شیت ۰۹ اکسل */
   installmentsDueThisMonth: number;
-  /** هزینه‌های ثبت‌شدهٔ خارج از مانده */
-  expensesThisMonth: number;
+  /** هزینه‌های ثبت‌شدهٔ خارج از ماندهٔ اعلامی (همهٔ هزینه‌های شیت ۰۸ — طبق فرمول اکسل) */
+  expensesTotal: number;
   /** اصل طلبِ هنوز بازپرداخت‌نشده (جدا از نقد) */
   unpaidPrincipalTotal: number;
   /** حساب + اصل طلب − هزینه جدید */
@@ -534,9 +549,8 @@ export function cashThisMonthReport(data: AppData, year: number, month: number, 
   const loansDisbursedThisMonth = data.loans
     .filter((l) => l.disbursedAt && inJalaliMonth(l.disbursedAt, year, month))
     .reduce((s, l) => s + l.principal, 0);
-  const expensesThisMonth = data.expenses
-    .filter((e) => e.date && inJalaliMonth(e.date, year, month))
-    .reduce((s, e) => s + e.amount, 0);
+  // طبق شیت ۰۹ اکسل (F6): همهٔ هزینه‌های ثبت‌شده، خارج از ماندهٔ اعلامی
+  const expensesTotal = data.expenses.reduce((s, e) => s + e.amount, 0);
 
   return {
     announcedBalance: balance.announcedBalance,
@@ -545,7 +559,7 @@ export function cashThisMonthReport(data: AppData, year: number, month: number, 
     collectedWithReceipt: loans.collectedThisMonth,
     loansDisbursedThisMonth,
     installmentsDueThisMonth: loans.dueInMonthTotal,
-    expensesThisMonth,
+    expensesTotal,
     unpaidPrincipalTotal: balance.unpaidPrincipalTotal,
     balancePlusReceivables: balance.balancePlusReceivables,
     remainingInstallmentsTotal: balance.remainingInstallmentsTotal,
