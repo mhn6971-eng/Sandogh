@@ -21,11 +21,11 @@ export const SETTINGS: AppData['settings'] = {
   announcedAccountBalance: 6_770_439_000, // ماندهٔ اعلامی حساب‌ها (شیت ۰۵ — مبنای ثابت)
   plannedExpenseNextMonth: 0, // هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵)
   defaultLoanProfitRate: 30, // درصد پیش‌فرض سود وام (کمکی — قابل تنظیم در «تنظیمات»)
-  // وامی که خود صندوق گرفته (بدهی صندوق): ماهانه ۱۵ میلیون تومان = ۱۵۰٬۰۰۰٬۰۰۰ ریال تا ۳۶ ماه
+  // وامی که خود صندوق گرفته (بدهی صندوق): ماهانه ۱۵ میلیون تومان = ۱۵۰٬۰۰۰٬۰۰۰ ریال تا ۳۶ ماه — شروع اقساط: دی ۱۴۰۵
   fundLoanMonthlyInstallment: 150000000,
   fundLoanMonths: 36,
   fundLoanStartYear: 1405,
-  fundLoanStartMonth: 9,
+  fundLoanStartMonth: 10,
   fundLoanPaidMonths: 0,
   baleBotToken: '', // توکن ربات بله — در «تنظیمات» توسط حسابدار وارد می‌شود
   baleChannelId: '', // شناسهٔ کانال بلهٔ صندوق

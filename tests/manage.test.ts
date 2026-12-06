@@ -114,15 +114,15 @@ const data = seedData();
   assert.equal(legacy!.members[0].closedAt, null);
 }
 
-// ————— وام صندوق (بدهی خود صندوق) — ماهانه ۱۵۰M ریال × ۳۶ ماه از آذر ۱۴۰۵ —————
+// ————— وام صندوق (بدهی خود صندوق) — ماهانه ۱۵۰M ریال × ۳۶ ماه از دی ۱۴۰۵ —————
 {
   const d = seedData();
   assert.equal(d.settings.fundLoanMonthlyInstallment, 150_000_000);
   assert.equal(d.settings.fundLoanMonths, 36);
-  assert.equal(fundLoanDueInMonth(d.settings, 1405, 9), 150_000_000, 'first installment Azar 1405');
-  assert.equal(fundLoanDueInMonth(d.settings, 1405, 8), 0, 'before start');
-  assert.equal(fundLoanDueInMonth(d.settings, 1408, 8), 150_000_000, '36th installment (k=35)');
-  assert.equal(fundLoanDueInMonth(d.settings, 1408, 9), 0, 'after the 36-month window');
+  assert.equal(fundLoanDueInMonth(d.settings, 1405, 9), 0, 'before start (Azar)');
+  assert.equal(fundLoanDueInMonth(d.settings, 1405, 10), 150_000_000, 'first installment Dey 1405');
+  assert.equal(fundLoanDueInMonth(d.settings, 1408, 9), 150_000_000, '36th installment (k=35)');
+  assert.equal(fundLoanDueInMonth(d.settings, 1408, 10), 0, 'after the 36-month window');
   assert.equal(fundLoanRemainingTotal(d.settings), 36 * 150_000_000, 'total remaining = 36 × 150M');
   d.settings = { ...d.settings, fundLoanPaidMonths: 5 };
   assert.equal(fundLoanRemainingTotal(d.settings), 31 * 150_000_000, 'after 5 paid: 31 left');
