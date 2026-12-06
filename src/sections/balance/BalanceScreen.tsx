@@ -83,6 +83,7 @@ export default function BalanceScreen() {
           <InfoRow label="سود متناظر اقساط پرداخت‌شدهٔ اعلامی" value={formatRial(report.paidProfitPortionTotal)} />
           <InfoRow label="اصل طلبِ هنوز بازپرداخت‌نشده" value={formatRial(report.unpaidPrincipalTotal)} />
           <InfoRow label="جمع هزینه‌های ثبت‌شده" value={formatRial(report.expensesTotal)} />
+          <InfoRow label="بدهی باقیماندهٔ وام صندوق (اقساط ماهانه)" value={formatRial(report.fundLoanRemainingTotal)} tone={theme.danger} />
           <InfoRow label="حساب + اصل طلب − هزینهٔ جدید" value={formatRial(report.balancePlusReceivables)} strong tone={theme.primary} />
         </Card>
 
@@ -121,7 +122,12 @@ export default function BalanceScreen() {
               keyboardType="number-pad"
             />
           ) : null}
-          <InfoRow label="پول احتمالیِ آخر ماه (پس از هزینهٔ برنامه‌ای)" value={formatRial(report.nextMonthExpectedEnd)} strong tone={theme.primary} />
+          <InfoRow
+            label="اقساط وام صندوق (ماهانه)"
+            value={report.fundLoanInstallmentNextMonth > 0 ? formatRial(report.fundLoanInstallmentNextMonth) : '—'}
+            tone={report.fundLoanInstallmentNextMonth > 0 ? theme.danger : undefined}
+          />
+          <InfoRow label="پول احتمالیِ آخر ماه (پس از هزینه‌ها و اقساط وام صندوق)" value={formatRial(report.nextMonthExpectedEnd)} strong tone={theme.primary} />
           <ThemedText type="small" themeColor="textSecondary">
             «پیش‌بینی» است، نه وصول قطعی. ماندهٔ اعلامی مبنای ثابت است و واریزی/اقساط/وامِ ماه دوباره به آن اضافه نمی‌شود.
           </ThemedText>
@@ -144,10 +150,12 @@ export default function BalanceScreen() {
           <InfoRow label="سود متناظر اقساط پرداخت‌شدهٔ اعلامی" value={formatRial(report.paidProfitPortionTotal)} />
           <InfoRow label="اصل طلبِ بازپرداخت‌نشده" value={formatRial(report.unpaidPrincipalTotal)} />
           <InfoRow label="جمع هزینه‌ها" value={formatRial(report.expensesTotal)} />
+          <InfoRow label="بدهی باقیماندهٔ وام صندوق" value={formatRial(report.fundLoanRemainingTotal)} />
           <InfoRow label="حساب + اصل طلب − هزینه" value={formatRial(report.balancePlusReceivables)} />
           <InfoRow label={`پیش‌بینی ${nextMonthName}: واریز + اقساط`} value={formatRial(report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue)} />
           <InfoRow label="هزینهٔ برنامه‌ایِ ثبت‌نشده" value={formatRial(report.plannedExpenseNextMonth)} />
-          <InfoRow label="پول احتمالیِ آخر ماه بعد (پس از هزینهٔ برنامه‌ای)" value={formatRial(report.nextMonthExpectedEnd)} />
+          <InfoRow label="اقساط وام صندوق (ماه بعد)" value={report.fundLoanInstallmentNextMonth > 0 ? formatRial(report.fundLoanInstallmentNextMonth) : '—'} />
+          <InfoRow label="پول احتمالیِ آخر ماه بعد (پس از هزینه‌ها و اقساط وام صندوق)" value={formatRial(report.nextMonthExpectedEnd)} />
           <InfoRow label="حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد)" value={formatRial(report.accountIfAllRemainingArrive)} />
         </View>
       </ScrollView>

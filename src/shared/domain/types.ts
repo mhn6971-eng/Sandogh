@@ -120,6 +120,15 @@ export interface FundSettings {
   plannedExpenseNextMonth: number;
   /** درصد پیش‌فرض سود وام (کمکی برای محاسبهٔ سود هنگام ثبت وام جدید) */
   defaultLoanProfitRate: number;
+  /** قسط ماهانهٔ وامی که خود صندوق گرفته (ریال) — 0 = ندارد */
+  fundLoanMonthlyInstallment: number;
+  /** تعداد اقساط وام صندوق (مثلاً ۳۶ ماه) */
+  fundLoanMonths: number;
+  /** ماه شروع اقساط وام صندوق (شمسی) */
+  fundLoanStartYear: number;
+  fundLoanStartMonth: number;
+  /** اقساط پرداخت‌شدهٔ وام صندوق تا امروز */
+  fundLoanPaidMonths: number;
   /** توکن ربات بله (فقط حسابدار) — برای ارسال خروجی‌ها به کانال صندوق */
   baleBotToken: string;
   /** شناسهٔ کانال بله (مثلاً @channel یا عدد) */

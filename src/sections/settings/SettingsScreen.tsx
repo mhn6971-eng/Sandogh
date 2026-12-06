@@ -9,6 +9,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
+import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
@@ -48,6 +49,7 @@ export default function SettingsScreen() {
 
         <BalanceCard />
         <FinancialValuesCard />
+        <FundLoanCard />
         <MembersManager />
         <LoansManager />
         <BaleCard />
@@ -207,6 +209,107 @@ function FinancialValuesCard() {
           style={{ flex: 1 }}
         />
       </View>
+    </Card>
+  );
+}
+
+/* --------------------------------------------------- ۲.۵) وام صندوق (بدهی خود صندوق) */
+
+function FundLoanCard() {
+  const { data, updateSettings } = useApp();
+  const s = data.settings;
+  const [monthlyText, setMonthlyText] = useState(String(s.fundLoanMonthlyInstallment));
+  const [monthsText, setMonthsText] = useState(String(s.fundLoanMonths));
+  const [paidText, setPaidText] = useState(String(s.fundLoanPaidMonths));
+  const [startY, setStartY] = useState<number>(s.fundLoanStartYear);
+  const [startM, setStartM] = useState<number>(s.fundLoanStartMonth);
+  const [saved, setSaved] = useState(false);
+
+  const remaining =
+    s.fundLoanMonthlyInstallment > 0 ? s.fundLoanMonthlyInstallment * Math.max(0, s.fundLoanMonths - s.fundLoanPaidMonths) : 0;
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>💳 وام صندوق (بدهی خود صندوق)</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        وامی که خود صندوق گرفته و مبلغش به موجودی اضافه شده است. قسط ماهانه‌اش به‌صورت خودکار در «هزینه‌های ماهانه» و پیش‌بینی
+        ماه بعد کم می‌شود.
+      </ThemedText>
+      <TextField
+        label="قسط ماهانه (ریال)"
+        value={monthlyText}
+        onChangeText={(t) => {
+          setMonthlyText(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+        hint="۱۵ میلیون تومان = ۱۵۰٬۰۰۰٬۰۰۰ ریال"
+      />
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          <TextField
+            label="تعداد اقساط (ماه)"
+            value={monthsText}
+            onChangeText={(t) => {
+              setMonthsText(t);
+              setSaved(false);
+            }}
+            keyboardType="numeric"
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <TextField
+            label="اقساط پرداخت‌شده تا امروز"
+            value={paidText}
+            onChangeText={(t) => {
+              setPaidText(t);
+              setSaved(false);
+            }}
+            keyboardType="numeric"
+          />
+        </View>
+      </View>
+      <MonthYearPicker
+        year={startY}
+        month={startM}
+        onChange={(y, m) => {
+          setStartY(y);
+          setStartM(m);
+          setSaved(false);
+        }}
+      />
+      <ThemedText type="smallBold">
+        باقیماندهٔ بدهی وام صندوق: {formatRial(remaining)} ({formatNumberFa(Math.max(0, s.fundLoanMonths - s.fundLoanPaidMonths))} قسط)
+      </ThemedText>
+      <AppButton
+        label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ وام صندوق'}
+        variant="primary"
+        onPress={() => {
+          const monthly = parseAmount(monthlyText);
+          const months = parsePositiveInt(monthsText);
+          const paid = parsePositiveInt(paidText) ?? 0;
+          if (monthly === null || monthly < 0) {
+            alertDialog('مبلغ نامعتبر', 'قسط ماهانه را درست وارد کنید.');
+            return;
+          }
+          if (months === null || months <= 0) {
+            alertDialog('تعداد نامعتبر', 'تعداد اقساط را درست وارد کنید.');
+            return;
+          }
+          if (paid > months) {
+            alertDialog('تعداد نامعتبر', 'اقساط پرداخت‌شده نمی‌تواند بیشتر از تعداد اقساط باشد.');
+            return;
+          }
+          updateSettings({
+            fundLoanMonthlyInstallment: monthly,
+            fundLoanMonths: months,
+            fundLoanPaidMonths: paid,
+            fundLoanStartYear: startY,
+            fundLoanStartMonth: startM,
+          });
+          setSaved(true);
+        }}
+      />
     </Card>
   );
 }

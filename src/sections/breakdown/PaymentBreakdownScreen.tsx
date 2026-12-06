@@ -16,7 +16,7 @@ import { Card, EmptyState, TableHead, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
-import { ERA_START, monthlyReport, overdueDeposits } from '@/shared/domain/calc';
+import { ERA_START, isPaymentLate, monthlyReport, overdueDeposits } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, formatJalaliShort, isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -180,6 +180,7 @@ export default function PaymentBreakdownScreen() {
                   <ThemedText type="small" themeColor="textSecondary">
                     {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)} · واریز: {p.depositDate ? formatJalaliShort(p.depositDate) : '—'} ·{' '}
                     {p.review === 'confirmed' ? 'تأیید شد' : p.review === 'pending' ? 'در حال بررسی' : 'برگشت خورد'}
+                    {isPaymentLate(p) ? ' · با تأخیر' : ''}
                   </ThemedText>
                   {p.notes ? <ThemedText type="small">توضیحات: {p.notes}</ThemedText> : null}
                 </Card>
@@ -275,6 +276,7 @@ export default function PaymentBreakdownScreen() {
                   <View style={{ flex: 1 }}>
                     <ThemedText type="small">
                       {p.review === 'confirmed' ? 'تأیید شد' : p.review === 'pending' ? 'در حال بررسی' : 'برگشت خورد'}
+                      {isPaymentLate(p) ? ' · با تأخیر' : ''}
                     </ThemedText>
                   </View>
                 </ZebraRow>

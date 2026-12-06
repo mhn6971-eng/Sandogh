@@ -19,7 +19,7 @@ import { fundBalanceReport } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { formatRial, normalizeDigits, parseAmount } from '@/shared/utils/format';
+import { formatRial, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
 
 /** سقف اندازهٔ عکس فیش (کاراکتر data URL) — مثل فرم واریز */
@@ -113,6 +113,31 @@ export default function ExpensesScreen() {
             <SendPdfButton captureRef={exportRef} filename="sandogh-expenses.pdf" />
           </View>
         </ScreenHeader>
+
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>هزینهٔ ماهانهٔ ثابت</SectionTitle>
+          <View style={styles.infoRow}>
+            <ThemedText type="small" themeColor="textSecondary">قسط ماهانهٔ وام صندوق</ThemedText>
+            <ThemedText type="smallBold">
+              {data.settings.fundLoanMonthlyInstallment > 0 ? formatRial(data.settings.fundLoanMonthlyInstallment) : '—'}
+            </ThemedText>
+          </View>
+          <View style={styles.infoRow}>
+            <ThemedText type="small" themeColor="textSecondary">اقساط پرداخت‌شده</ThemedText>
+            <ThemedText type="smallBold">
+              {toFaDigits(data.settings.fundLoanPaidMonths)} از {toFaDigits(data.settings.fundLoanMonths)} ماه
+            </ThemedText>
+          </View>
+          <View style={styles.infoRow}>
+            <ThemedText type="small" themeColor="textSecondary">باقیماندهٔ بدهی وام صندوق</ThemedText>
+            <ThemedText type="smallBold" style={{ color: theme.danger }}>
+              {formatRial(balance.fundLoanRemainingTotal)}
+            </ThemedText>
+          </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            این قسط به‌صورت خودکار در پیش‌بینی ماه بعد («موجودی») کم می‌شود. ویرایش مقادیر در «تنظیمات».
+          </ThemedText>
+        </Card>
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>خلاصه</SectionTitle>

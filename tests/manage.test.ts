@@ -5,7 +5,16 @@
 
 import assert from 'node:assert/strict';
 
-import { fundBalanceReport, memberActiveInMonth, monthlyReport, overdueDeposits, dueOfMember } from '../src/shared/domain/calc';
+import {
+  fundBalanceReport,
+  fundLoanDueInMonth,
+  fundLoanRemainingTotal,
+  isPaymentLate,
+  memberActiveInMonth,
+  monthlyReport,
+  overdueDeposits,
+  dueOfMember,
+} from '../src/shared/domain/calc';
 import { seedData } from '../src/shared/domain/seed';
 import { sanitizeAppData } from '../src/shared/domain/storage';
 import { isoToJalali } from '../src/shared/utils/jalali';
@@ -103,6 +112,53 @@ const data = seedData();
   assert.ok(legacy);
   assert.equal(legacy!.members[0].status, 'active');
   assert.equal(legacy!.members[0].closedAt, null);
+}
+
+// ————— وام صندوق (بدهی خود صندوق) — ماهانه ۱۵۰M ریال × ۳۶ ماه از آذر ۱۴۰۵ —————
+{
+  const d = seedData();
+  assert.equal(d.settings.fundLoanMonthlyInstallment, 150_000_000);
+  assert.equal(d.settings.fundLoanMonths, 36);
+  assert.equal(fundLoanDueInMonth(d.settings, 1405, 9), 150_000_000, 'first installment Azar 1405');
+  assert.equal(fundLoanDueInMonth(d.settings, 1405, 8), 0, 'before start');
+  assert.equal(fundLoanDueInMonth(d.settings, 1408, 8), 150_000_000, '36th installment (k=35)');
+  assert.equal(fundLoanDueInMonth(d.settings, 1408, 9), 0, 'after the 36-month window');
+  assert.equal(fundLoanRemainingTotal(d.settings), 36 * 150_000_000, 'total remaining = 36 × 150M');
+  d.settings = { ...d.settings, fundLoanPaidMonths: 5 };
+  assert.equal(fundLoanRemainingTotal(d.settings), 31 * 150_000_000, 'after 5 paid: 31 left');
+
+  // اثر روی پیش‌بینی ماه بعد (F10): قسط ماه بعد کم می‌شود
+  const withLoan = fundBalanceReport(seedData(), 1405, 9);
+  const d0 = seedData();
+  d0.settings = { ...d0.settings, fundLoanMonthlyInstallment: 0 };
+  const withoutLoan = fundBalanceReport(d0, 1405, 9);
+  assert.equal(
+    withLoan.nextMonthExpectedEnd,
+    withoutLoan.nextMonthExpectedEnd - 150_000_000,
+    'next-month prediction subtracts the fund-loan installment',
+  );
+  assert.equal(withLoan.fundLoanInstallmentNextMonth, 150_000_000);
+  assert.equal(withoutLoan.fundLoanInstallmentNextMonth, 0);
+}
+
+// ————— پرداخت با تأخیر (واریز ماه خودش را در ماه بعد ریخته) —————
+{
+  const base = {
+    id: 'p1',
+    memberId: 'N001',
+    year: 1405,
+    month: 9,
+    amount: 1,
+    method: null,
+    trackingNumber: null,
+    receiptImage: null,
+    notes: '',
+    review: 'confirmed' as const,
+    reviewedAt: null,
+  };
+  assert.equal(isPaymentLate({ ...base, depositDate: '2026-12-25' }), true, 'paid in Dey for Azar = late');
+  assert.equal(isPaymentLate({ ...base, depositDate: '2026-12-06' }), false, 'paid within Azar = on time');
+  assert.equal(isPaymentLate({ ...base, depositDate: null }), false, 'no date = not judged');
 }
 
 console.log('manage tests passed ✓');

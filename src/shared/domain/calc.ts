@@ -518,6 +518,34 @@ export function overdueDeposits(data: AppData, today: ISODate = todayISO()): Ove
 }
 
 /* ============================================================
+ * وام صندوق (بدهی خود صندوق) — قسط ماهانهٔ ثابت تا تعداد اقساط
+ * ============================================================ */
+
+/** قسط ماهانهٔ وام صندوق در یک ماه — 0 اگر ماه خارج از بازهٔ اقساط باشد */
+export function fundLoanDueInMonth(settings: AppData['settings'], year: number, month: number): number {
+  const m = settings.fundLoanMonthlyInstallment;
+  const n = settings.fundLoanMonths;
+  if (m <= 0 || n <= 0) return 0;
+  const k = compareYearMonth(year, month, settings.fundLoanStartYear, settings.fundLoanStartMonth);
+  return k >= 0 && k < n ? m : 0;
+}
+
+/** باقیماندهٔ کل اقساط وام صندوق تا پایان ۳۶ ماه (بدهی صندوق) */
+export function fundLoanRemainingTotal(settings: AppData['settings']): number {
+  const m = settings.fundLoanMonthlyInstallment;
+  const n = settings.fundLoanMonths;
+  if (m <= 0 || n <= 0) return 0;
+  return m * Math.max(0, n - settings.fundLoanPaidMonths);
+}
+
+/** آیا واریز «با تأخیر» (در ماهی بعد از ماهِ خودش) واریز شده است؟ */
+export function isPaymentLate(p: Payment): boolean {
+  if (!p.depositDate) return false;
+  const d = isoToJalali(p.depositDate);
+  return compareYearMonth(d.jy, d.jm, p.year, p.month) > 0;
+}
+
+/* ============================================================
  * موجودی ماه بعد (شیت «۰۵») و پول همین ماه (شیت «۰۹»)
  * قاعدهٔ ضد دوباره‌شماری: ماندهٔ اعلامی حساب مبنای ثابت است؛
  * واریزی/اقساط/وامِ ماه دوباره به آن اضافه نمی‌شود.
@@ -546,7 +574,11 @@ export interface FundBalanceReport {
   nextMonthInstallmentsDue: number;
   /** هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) */
   plannedExpenseNextMonth: number;
-  /** پول احتمالیِ آخر ماه بعد (برآورد — پس از کسر هزینهٔ برنامه‌ای) */
+  /** قسط ماهانهٔ وام صندوق در ماه بعد (0 اگر خارج از بازه باشد) */
+  fundLoanInstallmentNextMonth: number;
+  /** باقیماندهٔ کل اقساط وام صندوق (بدهی صندوق) */
+  fundLoanRemainingTotal: number;
+  /** پول احتمالیِ آخر ماه بعد (برآورد — پس از کسر هزینهٔ برنامه‌ای و اقساط وام صندوق) */
   nextMonthExpectedEnd: number;
 }
 
@@ -564,6 +596,7 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
   const nextMonthShares = data.members.filter((m) => memberActiveInMonth(m, nm.jy, nm.jm)).reduce((s, m) => s + m.shares, 0);
   const nextMonthDepositsExpected = nextMonthShares * data.settings.monthlyRatePerShare;
   const plannedExpenseNextMonth = data.settings.plannedExpenseNextMonth;
+  const fundLoanInstallmentNextMonth = fundLoanDueInMonth(data.settings, nm.jy, nm.jm);
 
   return {
     announcedBalance,
@@ -577,9 +610,11 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
     nextMonthDepositsExpected,
     nextMonthInstallmentsDue: nextMonthDue,
     plannedExpenseNextMonth,
-    // طبق F10 شیت ۰۵: مانده − هزینه‌ها + واریز اعضا + اقساط سررسید − هزینهٔ برنامه‌ای
+    fundLoanInstallmentNextMonth,
+    fundLoanRemainingTotal: fundLoanRemainingTotal(data.settings),
+    // طبق F10 شیت ۰۵ (+ اقساط وام صندوق): مانده − هزینه‌ها + واریز اعضا + اقساط سررسید − هزینهٔ برنامه‌ای − قسط وام صندوق
     nextMonthExpectedEnd:
-      announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth,
+      announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth - fundLoanInstallmentNextMonth,
   };
 }
 
@@ -598,6 +633,8 @@ export interface CashThisMonthReport {
   installmentsDueThisMonth: number;
   /** هزینه‌های ثبت‌شدهٔ خارج از ماندهٔ اعلامی (همهٔ هزینه‌های شیت ۰۸ — طبق فرمول اکسل) */
   expensesTotal: number;
+  /** قسط ماهانهٔ وام صندوق در همین ماه (0 اگر خارج از بازه باشد) */
+  fundLoanInstallmentThisMonth: number;
   /** اصل طلبِ هنوز بازپرداخت‌نشده (جدا از نقد) */
   unpaidPrincipalTotal: number;
   /** حساب + اصل طلب − هزینه جدید */
@@ -627,6 +664,7 @@ export function cashThisMonthReport(data: AppData, year: number, month: number, 
     loansDisbursedThisMonth,
     installmentsDueThisMonth: loans.dueInMonthTotal,
     expensesTotal,
+    fundLoanInstallmentThisMonth: fundLoanDueInMonth(data.settings, year, month),
     unpaidPrincipalTotal: balance.unpaidPrincipalTotal,
     balancePlusReceivables: balance.balancePlusReceivables,
     remainingInstallmentsTotal: balance.remainingInstallmentsTotal,

@@ -11,7 +11,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { StatusPill } from '@/shared/components/status-pill';
-import { ERA_START, dueStatusFor, paidOfMember, pendingOfMember } from '@/shared/domain/calc';
+import { ERA_START, dueStatusFor, isPaymentLate, paidOfMember, pendingOfMember } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { PAYMENT_METHODS, isAnnounced, type Member, type PaymentMethod, type PaymentReview } from '@/shared/domain/types';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
@@ -331,6 +331,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
                   </ThemedText>
                   <Pill label={REVIEW_META[p.review].label} tone={REVIEW_META[p.review].tone} />
                   <Pill label={isAnnounced(p) ? 'اعلامی' : 'دارای سند'} tone={isAnnounced(p) ? 'warning' : 'success'} />
+                  {isPaymentLate(p) ? <Pill label="با تأخیر" tone="warning" /> : null}
                 </View>
                 <ThemedText type="smallBold" style={{ color: theme.primary }}>
                   {formatRial(p.amount)}

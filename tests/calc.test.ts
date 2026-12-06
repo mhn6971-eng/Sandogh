@@ -13,6 +13,8 @@ import { seedData } from '../src/shared/domain/seed';
 import type { Payment } from '../src/shared/domain/types';
 
 const data = seedData();
+// طبق اکسل: وام صندوق (بدهی خود صندوق) در شیت‌های اکسل نیست — برای تطبیق صفر می‌شود
+data.settings.fundLoanMonthlyInstallment = 0;
 let failures = 0;
 
 function fmt(n: number): string {
@@ -92,6 +94,8 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 console.log('آزمون ۴ — چرخهٔ تأیید واریز (در حال بررسی → تأیید شد)');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 const data2 = seedData();
+// طبق اکسل: وام صندوق (بدهی خود صندوق) در شیت‌های اکسل نیست — برای تطبیق صفر می‌شود
+data2.settings.fundLoanMonthlyInstallment = 0;
 const pendingPay: Payment = {
   id: 'pay-test-pending',
   memberId: 'N008',
@@ -159,6 +163,8 @@ if (!labelsOk) failures += 1;
 
 // ناقص: واریز تأییدشدهٔ کمتر از مبلغ مقرر
 const data3 = seedData();
+// طبق اکسل: وام صندوق (بدهی خود صندوق) در شیت‌های اکسل نیست — برای تطبیق صفر می‌شود
+data3.settings.fundLoanMonthlyInstallment = 0;
 const n008Payment = data3.payments.find((p) => p.memberId === 'N008' && p.year === 1405 && p.month === 9);
 if (!n008Payment) {
   data3.payments.push({

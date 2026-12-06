@@ -21,6 +21,8 @@ import { seedData } from '../src/shared/domain/seed';
 import type { Payment } from '../src/shared/domain/types';
 
 const data = seedData();
+// طبق اکسل: وام صندوق (بدهی خود صندوق) در شیت‌های اکسل نیست — برای تطبیق صفر می‌شود
+data.settings.fundLoanMonthlyInstallment = 0;
 let failures = 0;
 
 function fmt(n: number): string {
@@ -176,6 +178,8 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 
 // ستون K شیت ۰۹ / ستون F شیت ۰۴: قسط مقرر ماه فقط به سررسید ماه مربوط است؛ به شمار اقساط پرداخت‌شده کاری ندارد
 const dataK = seedData();
+// طبق اکسل: وام صندوق (بدهی خود صندوق) در شیت‌های اکسل نیست — برای تطبیق صفر می‌شود
+dataK.settings.fundLoanMonthlyInstallment = 0;
 dataK.loans.find((l) => l.id === 'وام-18')!.paidInstallments = 5;
 const loansK = loanReport(dataK, 1405, 9, '2026-12-21');
 const loan18K = loansK.rows.find((r) => r.loan.id === 'وام-18')!;
@@ -188,6 +192,8 @@ check('وام-01 در دی (پایان اقساط ۱۴۰۵/۰۹) — قسط مق
 
 // خانهٔ زرد (E10 شیت ۰۵): هزینهٔ برنامه‌ایِ ثبت‌نشده از «پول احتمالیِ آخر ماه» کم می‌شود
 const dataP = seedData();
+// طبق اکسل: وام صندوق (بدهی خود صندوق) در شیت‌های اکسل نیست — برای تطبیق صفر می‌شود
+dataP.settings.fundLoanMonthlyInstallment = 0;
 check('E10: هزینهٔ برنامه‌ای پیش‌فرض', dataP.settings.plannedExpenseNextMonth, 0);
 dataP.settings.plannedExpenseNextMonth = 200_000_000;
 const balP = fundBalanceReport(dataP, 1405, 9, '2026-12-21');
@@ -195,6 +201,8 @@ check('F10 با هزینهٔ برنامه‌ای ۲۰۰M = 12,670.239M − 200M'
 
 // SUMIFS اکسل (B4 شیت ۰۶): واریزی هر ماهی با شمارهٔ ماه ≤ ماه انتخابی شمرده می‌شود
 const dataS = seedData();
+// طبق اکسل: وام صندوق (بدهی خود صندوق) در شیت‌های اکسل نیست — برای تطبیق صفر می‌شود
+dataS.settings.fundLoanMonthlyInstallment = 0;
 const oldPay: Payment = {
   id: 'pay-N014-1405-08',
   memberId: 'N014',
