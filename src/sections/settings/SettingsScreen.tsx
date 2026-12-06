@@ -186,6 +186,8 @@ function FinancialValuesCard() {
   const [planned, setPlanned] = useState(String(s.plannedExpenseNextMonth));
   const [pct, setPct] = useState(String(s.defaultLoanProfitRate));
   const [pctOther, setPctOther] = useState(String(s.defaultLoanProfitRateOther));
+  const [profitMonthsText, setProfitMonthsText] = useState(String(s.profitMonths));
+  const [penaltyText, setPenaltyText] = useState(String(s.latePenaltyRate));
   const [saved, setSaved] = useState(false);
 
   const save = () => {
@@ -195,18 +197,23 @@ function FinancialValuesCard() {
     const plannedExpenseNextMonth = parseAmount(planned);
     const defaultLoanProfitRate = parseAmount(pct);
     const defaultLoanProfitRateOther = parseAmount(pctOther);
+    const profitMonths = parseAmount(profitMonthsText);
+    const latePenaltyRate = parseAmount(penaltyText);
     if (
       monthlyRatePerShare === null ||
       basePerShareUntilAban1405 === null ||
       totalContractualProfit === null ||
       plannedExpenseNextMonth === null ||
       defaultLoanProfitRate === null ||
-      defaultLoanProfitRateOther === null
+      defaultLoanProfitRateOther === null ||
+      profitMonths === null ||
+      latePenaltyRate === null ||
+      profitMonths < 1
     ) {
-      alertDialog('مبلغ نامعتبر', 'همهٔ مقادیر باید عدد معتبر باشند.');
+      alertDialog('مقدار نامعتبر', 'همهٔ مقادیر باید عدد معتبر باشند (تعداد ماه‌های سود ≥ ۱).');
       return;
     }
-    updateSettings({ monthlyRatePerShare, basePerShareUntilAban1405, totalContractualProfit, plannedExpenseNextMonth, defaultLoanProfitRate, defaultLoanProfitRateOther });
+    updateSettings({ monthlyRatePerShare, basePerShareUntilAban1405, totalContractualProfit, plannedExpenseNextMonth, defaultLoanProfitRate, defaultLoanProfitRateOther, profitMonths, latePenaltyRate });
     setSaved(true);
   };
 
@@ -269,7 +276,27 @@ function FinancialValuesCard() {
           setSaved(false);
         }}
         keyboardType="numeric"
-        hint="وام به غیرعضو — سود می‌تواند متفاوت باشد"
+        hint="پیش‌فرض فرم وام — درصد هر وام جدا قابل انتخاب است"
+      />
+      <TextField
+        label="تعداد ماه‌های تقسیم سود قراردادی"
+        value={profitMonthsText}
+        onChangeText={(t) => {
+          setProfitMonthsText(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+        hint="سود ماهانهٔ هر سهم = سود قراردادی ÷ این عدد (پیش‌فرض ۱۲)"
+      />
+      <TextField
+        label="جریمهٔ دیرکرد اقساط (درصد در ماه از قسط معوق)"
+        value={penaltyText}
+        onChangeText={(t) => {
+          setPenaltyText(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+        hint="پیش‌فرض ۰ = بدون جریمه؛ مثلاً ۲ یعنی ۲٪ از قسط معوق به‌ازای هر ماه تأخیر"
       />
       <View style={styles.row}>
         <AppButton label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ مقادیر'} variant="primary" onPress={save} style={{ flex: 1 }} />

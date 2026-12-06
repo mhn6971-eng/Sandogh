@@ -120,8 +120,12 @@ export interface FundSettings {
   plannedExpenseNextMonth: number;
   /** درصد پیش‌فرض سود وام (کمکی برای محاسبهٔ سود هنگام ثبت وام جدید) */
   defaultLoanProfitRate: number;
-  /** درصد پیش‌فرض سود وام برای «افراد خارج از صندوق» (معمولاً متفاوت) */
+  /** درصد پیش‌فرض سود وام برای «افراد خارج از صندوق» (پیش‌فرض ثبت وام؛ هر وام جدا قابل انتخاب است) */
   defaultLoanProfitRateOther: number;
+  /** تعداد ماه‌های تقسیم سود قراردادی (پیش‌فرض ۱۲) — سود ماهانهٔ هر سهم = سود قراردادی ÷ این عدد */
+  profitMonths: number;
+  /** جریمهٔ دیرکرد اقساط: درصد از قسط معوق به‌ازای هر ماه تأخیر (پیش‌فرض ۰ = بدون جریمه) */
+  latePenaltyRate: number;
   /** قسط ماهانهٔ وامی که خود صندوق گرفته (ریال) — 0 = ندارد */
   fundLoanMonthlyInstallment: number;
   /** تعداد اقساط وام صندوق (مثلاً ۳۶ ماه) */
@@ -156,6 +160,38 @@ export interface AppNotification {
 /** نقش کاربر: حسابدار (همه‌چیز) · مدیر (گزارش‌ها + تأیید واریز) · عضو (فقط اطلاعات خودش) */
 export type UserRole = 'accountant' | 'manager' | 'member';
 
+/** پیام کاربران به مدیر/حسابدار — انتقاد، پیشنهاد یا پیام عمومی */
+export interface UserMessage {
+  id: string;
+  fromUsername: string;
+  fromRole: UserRole;
+  fromMemberId: string | null;
+  fromName: string;
+  to: 'manager' | 'accountant';
+  kind: 'complaint' | 'suggestion' | 'other';
+  body: string;
+  createdAt: string;
+  read: boolean;
+  /** پاسخ مدیر/حسابدار */
+  reply: string | null;
+}
+
+export type LoanRequestStatus = 'pending' | 'approved' | 'rejected';
+
+/** درخواست وام توسط عضو — تأیید/رد با دلیل توسط مدیر یا حسابدار */
+export interface LoanRequest {
+  id: string;
+  memberId: string;
+  memberName: string;
+  amount: number;
+  installments: number;
+  purpose: string;
+  createdAt: string;
+  status: LoanRequestStatus;
+  /** دلیل رد (برای عضو) */
+  reason: string | null;
+}
+
 /** حساب کاربری ورود — رمز به‌صورت هش ذخیره می‌شود */
 export interface AppAccount {
   username: string;
@@ -179,6 +215,8 @@ export interface AppData {
   installmentReceipts: InstallmentReceipt[];
   notifications: AppNotification[];
   accounts: AppAccount[];
+  messages: UserMessage[];
+  loanRequests: LoanRequest[];
 }
 
 /** آیا این رکورد «اعلامی» است (بدون فیش/سند)؟ */

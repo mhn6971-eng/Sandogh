@@ -115,6 +115,24 @@ export interface AppApi {
   resetAccountPassword: (username: string) => void;
   /** خواندن همهٔ پیام‌ها (حذف نشان «پیغام جدید») */
   markNotificationsRead: () => void;
+  /** پیام انتقاد/پیشنهاد کاربر به مدیر یا حسابدار */
+  addUserMessage: (input: {
+    fromUsername: string;
+    fromRole: 'accountant' | 'manager' | 'member';
+    fromMemberId: string | null;
+    fromName: string;
+    to: 'manager' | 'accountant';
+    kind: 'complaint' | 'suggestion' | 'other';
+    body: string;
+  }) => void;
+  /** خواندن یک پیام توسط گیرنده */
+  markMessageRead: (id: string) => void;
+  /** پاسخ مدیر/حسابدار به پیام */
+  replyUserMessage: (id: string, reply: string) => void;
+  /** ثبت درخواست وام توسط عضو */
+  addLoanRequest: (input: { memberId: string; memberName: string; amount: number; installments: number; purpose: string }) => void;
+  /** تأیید/رد درخواست وام — دلیل رد برای عضو نمایش داده می‌شود */
+  decideLoanRequest: (id: string, status: 'approved' | 'rejected', reason: string | null) => void;
   /** بروزرسانی و همگام‌سازی داده‌ها با نسخهٔ اصلی (فعلاً: بازخوانی از ذخیرهٔ دستگاه؛ بعداً با سرور) */
   syncData: () => Promise<void>;
 }
@@ -410,6 +428,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setData((prev) => ({
           ...prev,
           notifications: prev.notifications.map((n) => (n.read ? n : { ...n, read: true })),
+        }));
+      },
+
+      addUserMessage: (input) => {
+        setData((prev) => ({
+          ...prev,
+          messages: [
+            {
+              id: `msg-${Date.now()}`,
+              fromUsername: input.fromUsername,
+              fromRole: input.fromRole,
+              fromMemberId: input.fromMemberId,
+              fromName: input.fromName,
+              to: input.to,
+              kind: input.kind,
+              body: input.body,
+              createdAt: new Date().toISOString(),
+              read: false,
+              reply: null,
+            },
+            ...prev.messages,
+          ],
+        }));
+      },
+
+      markMessageRead: (id) => {
+        setData((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) => (m.id === id ? { ...m, read: true } : m)),
+        }));
+      },
+
+      replyUserMessage: (id, reply) => {
+        setData((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) => (m.id === id ? { ...m, reply, read: true } : m)),
+        }));
+      },
+
+      addLoanRequest: (input) => {
+        setData((prev) => ({
+          ...prev,
+          loanRequests: [
+            {
+              id: `req-${Date.now()}`,
+              memberId: input.memberId,
+              memberName: input.memberName,
+              amount: input.amount,
+              installments: input.installments,
+              purpose: input.purpose,
+              createdAt: new Date().toISOString(),
+              status: 'pending' as const,
+              reason: null,
+            },
+            ...prev.loanRequests,
+          ],
+        }));
+      },
+
+      decideLoanRequest: (id, status, reason) => {
+        setData((prev) => ({
+          ...prev,
+          loanRequests: prev.loanRequests.map((r) => (r.id === id ? { ...r, status, reason } : r)),
         }));
       },
 

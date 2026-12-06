@@ -274,7 +274,8 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
         />
 
         <ThemedText type="small" themeColor="textSecondary">
-          برای واریزِ «اعلامی» بدون فیش، فیلدهای سند را خالی بگذارید.
+          برای واریزِ «اعلامی» بدون فیش، فیلدهای سند را خالی بگذارید. پرداخت در چند نوبت در ماه مانعی ندارد — جمع واریزی‌های
+          ماه مبناست.
         </ThemedText>
 
         {canEdit ? (

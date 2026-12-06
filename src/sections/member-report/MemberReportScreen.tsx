@@ -20,7 +20,7 @@ import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanSchedule, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, loanPenalty, loanSchedule, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
@@ -102,6 +102,15 @@ export default function MemberReportScreen() {
     [data, selectedId, year, month],
   );
 
+  /** جریمهٔ دیرکرد اقساط این عضو — اطلاع به عضو */
+  const memberPenalty = useMemo(() => {
+    if (!report) return 0;
+    return memberLoans(data, report.member.username).reduce(
+      (s, l) => s + loanPenalty(l, data.settings.latePenaltyRate, todayISO(), data.installmentReceipts),
+      0,
+    );
+  }, [data, report]);
+
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -152,11 +161,49 @@ export default function MemberReportScreen() {
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>سود قراردادی (جدا از واریزی)</SectionTitle>
               <InfoRow label="سود قراردادی هر سهم" value={formatRial(report.profitPerShare)} />
+              <InfoRow label="سود ماهانهٔ هر سهم" value={formatRial(report.monthlyProfitPerShare)} />
+              {report.forfeitedMonths > 0 ? (
+                <InfoRow
+                  label={`ماه‌های بدون سود (صفر) — ${toFaDigits(report.forfeitedMonths)} ماه`}
+                  value={`− ${formatRial(report.forfeitedProfit)}`}
+                  tone={theme.danger}
+                />
+              ) : null}
               <InfoRow
-                label={`سود قراردادی ${toFaDigits(report.member.shares)} سهم عضو`}
+                label={`سود قراردادی ${toFaDigits(report.member.shares)} سهم عضو (خالص)`}
                 value={formatRial(report.memberProfit)}
+                strong
               />
             </Card>
+
+            {report.forfeitedMonths > 0 ? (
+              <Card style={{ gap: Spacing.one, borderWidth: 2, borderColor: theme.danger }}>
+                <SectionTitle>⚠ اطلاع مهم — سود برخی ماه‌ها صفر شد</SectionTitle>
+                <ThemedText type="small">
+                  چون مبلغ مقرر برخی ماه‌ها تا پایان همان ماه (با جمع همهٔ نوبت‌های واریز) واریز نشده، سود ماهانهٔ فقط همان ماه‌ها
+                  صفر شده است ({toFaDigits(report.forfeitedMonths)} ماه). برای ماه‌های بدون تأخیر، سود کامل است.
+                </ThemedText>
+                {report.rows.some((r) => r.profitForfeited) ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    ماه‌ها:{' '}
+                    {report.rows
+                      .filter((r) => r.profitForfeited)
+                      .map((r) => `${JALALI_MONTHS[r.month - 1]} ${toFaDigits(r.year)}`)
+                      .join('، ')}
+                  </ThemedText>
+                ) : null}
+              </Card>
+            ) : null}
+
+            {memberPenalty > 0 ? (
+              <Card style={{ gap: Spacing.one, borderWidth: 2, borderColor: theme.warning }}>
+                <SectionTitle>⚠ جریمهٔ دیرکرد اقساط</SectionTitle>
+                <ThemedText type="small">
+                  به‌دلیل تأخیر در پرداخت اقساط، جریمهٔ دیرکرد {formatRial(memberPenalty)} محاسبه شده است. برای جلوگیری از افزایش
+                  جریمه، اقساط معوق را پرداخت کنید.
+                </ThemedText>
+              </Card>
+            ) : null}
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>جمع محاسباتی (جدا نگه‌داشته)</SectionTitle>

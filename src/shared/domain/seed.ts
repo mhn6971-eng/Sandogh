@@ -22,7 +22,9 @@ export const SETTINGS: AppData['settings'] = {
   announcedAccountBalance: 6_770_439_000, // ماندهٔ اعلامی حساب‌ها (شیت ۰۵ — مبنای ثابت)
   plannedExpenseNextMonth: 0, // هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵)
   defaultLoanProfitRate: 30, // درصد پیش‌فرض سود وام (کمکی — قابل تنظیم در «تنظیمات»)
-  defaultLoanProfitRateOther: 40, // درصد سود وام «افراد خارج از صندوق» (معمولاً متفاوت)
+  defaultLoanProfitRateOther: 30, // پیش‌فرض درصد سود وام «افراد خارج از صندوق» — هر وام جدا قابل انتخاب است
+  profitMonths: 12, // سود ماهانهٔ هر سهم = سود قراردادی هر سهم ÷ ۱۲
+  latePenaltyRate: 0, // جریمهٔ دیرکرد اقساط: درصد از قسط معوق در هر ماه تأخیر (پیش‌فرض صفر)
   // وامی که خود صندوق گرفته (بدهی صندوق): ماهانه ۱۵ میلیون تومان = ۱۵۰٬۰۰۰٬۰۰۰ ریال تا ۳۶ ماه — شروع اقساط: دی ۱۴۰۵
   fundLoanMonthlyInstallment: 150000000,
   fundLoanMonths: 36,
@@ -201,5 +203,7 @@ export function seedData(): AppData {
     installmentReceipts: [], // وصول فیش‌دار اقساط فعلاً ثبت نشده (شیت ۰۴: «ثبت نشده»)
     notifications: [], // پیام‌های «فیش جدید» — با ارسال فیش توسط اعضا ساخته می‌شود
     accounts: seedAccounts(members),
+    messages: [], // پیام‌های انتقاد/پیشنهاد کاربران به مدیر/حسابدار
+    loanRequests: [], // درخواست‌های وام اعضا
   };
 }

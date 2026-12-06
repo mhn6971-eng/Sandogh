@@ -6,7 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { seedAccounts, seedData, seedLoans, SETTINGS } from './seed';
-import type { AppAccount, AppData, AppNotification, Expense, InstallmentReceipt, Loan, Member, Payment } from './types';
+import type { AppAccount, AppData, AppNotification, Expense, InstallmentReceipt, Loan, LoanRequest, Member, Payment, UserMessage } from './types';
 
 const STORAGE_KEY = 'sandogh-shab:data:v1';
 
@@ -179,6 +179,44 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     }
   }
 
+  const messages: UserMessage[] = [];
+  if (Array.isArray(parsed.messages)) {
+    for (const m of parsed.messages) {
+      if (!isRecord(m) || typeof m.id !== 'string' || typeof m.body !== 'string') continue;
+      messages.push({
+        id: m.id,
+        fromUsername: str(m.fromUsername),
+        fromRole: m.fromRole === 'accountant' || m.fromRole === 'manager' ? m.fromRole : 'member',
+        fromMemberId: typeof m.fromMemberId === 'string' && m.fromMemberId ? m.fromMemberId : null,
+        fromName: str(m.fromName),
+        to: m.to === 'accountant' ? 'accountant' : 'manager',
+        kind: m.kind === 'complaint' || m.kind === 'suggestion' ? m.kind : 'other',
+        body: m.body,
+        createdAt: typeof m.createdAt === 'string' ? m.createdAt : new Date().toISOString(),
+        read: m.read === true,
+        reply: typeof m.reply === 'string' && m.reply ? m.reply : null,
+      });
+    }
+  }
+
+  const loanRequests: LoanRequest[] = [];
+  if (Array.isArray(parsed.loanRequests)) {
+    for (const r of parsed.loanRequests) {
+      if (!isRecord(r) || typeof r.id !== 'string') continue;
+      loanRequests.push({
+        id: r.id,
+        memberId: str(r.memberId),
+        memberName: str(r.memberName),
+        amount: Number(r.amount) || 0,
+        installments: Number(r.installments) || 0,
+        purpose: str(r.purpose),
+        createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
+        status: r.status === 'approved' || r.status === 'rejected' ? r.status : 'pending',
+        reason: typeof r.reason === 'string' && r.reason ? r.reason : null,
+      });
+    }
+  }
+
   // تنظیمات ذخیره‌شده روی پیش‌فرض‌ها (مثل ماندهٔ اعلامیِ قابل ویرایش) اولویت دارند
   const saved = isRecord(parsed.settings) ? parsed.settings : {};
   const num = (v: unknown, fallback: number): number => (Number(v) >= 0 ? Number(v) : fallback);
@@ -194,6 +232,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       plannedExpenseNextMonth: num(saved.plannedExpenseNextMonth, SETTINGS.plannedExpenseNextMonth),
       defaultLoanProfitRate: num(saved.defaultLoanProfitRate, SETTINGS.defaultLoanProfitRate),
       defaultLoanProfitRateOther: num(saved.defaultLoanProfitRateOther, SETTINGS.defaultLoanProfitRateOther),
+      profitMonths: num(saved.profitMonths, SETTINGS.profitMonths),
+      latePenaltyRate: num(saved.latePenaltyRate, SETTINGS.latePenaltyRate),
       fundLoanMonthlyInstallment: num(saved.fundLoanMonthlyInstallment, SETTINGS.fundLoanMonthlyInstallment),
       fundLoanMonths: num(saved.fundLoanMonths, SETTINGS.fundLoanMonths),
       fundLoanStartYear: num(saved.fundLoanStartYear, SETTINGS.fundLoanStartYear),
@@ -209,6 +249,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     installmentReceipts,
     notifications,
     accounts,
+    messages,
+    loanRequests,
   };
 }
 

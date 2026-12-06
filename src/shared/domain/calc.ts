@@ -205,6 +205,8 @@ export interface MemberMonthRow {
   /** جمع واریزی از پایه تا همین ماه (همان «جمع واریزی از پایه» اکسل) */
   cumulative: number;
   status: DueStatus;
+  /** سود صفرِ این ماه: ماه گذشته ولی مبلغ مقرر تا پایان ماه (با جمع همهٔ نوبت‌ها) واریز نشده */
+  profitForfeited: boolean;
 }
 
 export interface MemberReport {
@@ -232,7 +234,13 @@ export interface MemberReport {
   totalShares: number;
   /** سود قراردادی هر سهم */
   profitPerShare: number;
-  /** سود قراردادی سهم‌های این عضو */
+  /** سود ماهانهٔ هر سهم = سود قراردادی ÷ profitMonths */
+  monthlyProfitPerShare: number;
+  /** تعداد ماه‌هایی که سودشان صفر شده (عدم واریز تا پایان ماه) */
+  forfeitedMonths: number;
+  /** جمع سود صفرشدهٔ این عضو */
+  forfeitedProfit: number;
+  /** سود قراردادی سهم‌های این عضو (خالص — منهای ماه‌های صفرشده) */
   memberProfit: number;
   /** جمع محاسباتی: کل واریزی + سود قراردادی (نه موجودی نقدی) */
   combinedCalc: number;
@@ -260,6 +268,7 @@ export function memberReport(
     const paid = paidOfMember(data.payments, member.id, y, m);
     const pending = pendingOfMember(data.payments, member.id, y, m);
     const status = dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year: y, month: m, today });
+    const profitForfeited = isProfitForfeited(data, member, y, m, today);
     rows.push({
       year: y,
       month: m,
@@ -270,6 +279,7 @@ export function memberReport(
       // «جمع واریزی از پایه» = پایه + SUMIFS واریزی‌های تأییدشده با ماه ≤ همین ردیف (مثل اکسل)
       cumulative: baseUntilAban + sumPaymentsUpTo(data.payments, member.id, y, m, 'confirmed'),
       status,
+      profitForfeited,
     });
     m += 1;
     if (m > 12) {
@@ -285,7 +295,10 @@ export function memberReport(
 
   const totalShares = data.members.reduce((sum, m) => sum + m.shares, 0);
   const profitPerShare = totalShares > 0 ? Math.round(data.settings.totalContractualProfit / totalShares) : 0;
-  const memberProfit = member.shares * profitPerShare;
+  const monthlyProfitPerShare = data.settings.profitMonths > 0 ? Math.round(profitPerShare / data.settings.profitMonths) : 0;
+  const forfeitedMonths = rows.filter((r) => r.profitForfeited).length;
+  const forfeitedProfit = forfeitedMonths * member.shares * monthlyProfitPerShare;
+  const memberProfit = Math.max(0, member.shares * profitPerShare - forfeitedProfit);
 
   const selectedDue = dueOfMember(data.settings, member, year, month);
   const selectedPaid = paidOfMember(data.payments, member.id, year, month);
@@ -316,9 +329,42 @@ export function memberReport(
     totalContributions,
     totalShares,
     profitPerShare,
+    monthlyProfitPerShare,
+    forfeitedMonths,
+    forfeitedProfit,
     memberProfit,
     combinedCalc: totalContributions + memberProfit,
   };
+}
+
+/* ============================================================
+ * قانون «سود صفرِ ماه» — پرداخت چندنوبتی در ماه مبناست (جمع واریزی‌ها)
+ * ============================================================ */
+
+/** جمع واریزی‌های ماه (همهٔ نوبت‌های پرداخت، چند نوبتی هم جمع می‌شود) که «با تأخیر» نیستند */
+export function inTimePaidOfMember(payments: Payment[], memberId: string, year: number, month: number): number {
+  return payments
+    .filter((p) => p.memberId === memberId && p.year === year && p.month === month && p.review !== 'rejected' && !isPaymentLate(p))
+    .reduce((s, p) => s + p.amount, 0);
+}
+
+/**
+ * قانون «سود صفرِ ماه»: اگر ماه گذشته باشد و مبلغ مقرر آن ماه
+ * (با جمع همهٔ نوبت‌های واریزِ همان ماه) تا پایان ماه واریز نشده باشد،
+ * سود ماهانهٔ همان ماه عضو صفر می‌شود — فقط همان ماه، نه همهٔ سودها.
+ */
+export function isProfitForfeited(
+  data: AppData,
+  member: Member,
+  year: number,
+  month: number,
+  today: ISODate = todayISO(),
+): boolean {
+  const t = isoToJalali(today);
+  if (compareYearMonth(year, month, t.jy, t.jm) >= 0) return false; // ماه هنوز تمام نشده
+  if (!memberActiveInMonth(member, year, month)) return false;
+  const due = dueOfMember(data.settings, member, year, month);
+  return inTimePaidOfMember(data.payments, member.id, year, month) < due;
 }
 
 /* ============================================================
@@ -328,6 +374,41 @@ export function memberReport(
 /** مبلغ هر قسط = (اصل + سود) ÷ تعداد اقساط */
 export function loanInstallment(loan: Loan): number {
   return loan.installments > 0 ? (loan.principal + loan.profit) / loan.installments : 0;
+}
+
+/**
+ * شمار اقساطِ پوشش‌داده‌شده — پرداخت چندنوبتی (چند رسید/فیش در یک ماه) هم جمع می‌شود
+ * و هر وقت جمع رسیدها از مبلغ قسط بگذرد، آن قسط پرداخت‌شده حساب می‌شود.
+ */
+export function effectivePaidInstallments(loan: Loan, receipts: InstallmentReceipt[]): number {
+  const installment = loanInstallment(loan);
+  if (installment <= 0) return loan.paidInstallments;
+  const total = receipts.filter((rc) => rc.loanId === loan.id).reduce((s, rc) => s + rc.amount, 0);
+  return Math.min(loan.installments, Math.max(loan.paidInstallments, Math.floor(total / installment)));
+}
+
+/**
+ * جریمهٔ دیرکرد اقساط = درصد از قسطِ معوق × تعداد ماه‌های تأخیر هر قسط.
+ * نرخ در «تنظیمات» قابل انتخاب است؛ پیش‌فرض ۰ = بدون جریمه.
+ */
+export function loanPenalty(
+  loan: Loan,
+  latePenaltyRate: number,
+  today: ISODate = todayISO(),
+  receipts: InstallmentReceipt[] = [],
+): number {
+  if (latePenaltyRate <= 0) return 0;
+  const installment = loanInstallment(loan);
+  const paidCount = effectivePaidInstallments(loan, receipts);
+  const t = isoToJalali(today);
+  let penalty = 0;
+  for (let n = paidCount + 1; n <= loan.installments; n += 1) {
+    const due = installmentDueJalali(loan, n);
+    if (!due) continue;
+    const monthsLate = (t.jy - due.jy) * 12 + (t.jm - due.jm);
+    if (monthsLate > 0) penalty += installment * (latePenaltyRate / 100) * monthsLate;
+  }
+  return Math.round(penalty);
 }
 
 /** سررسید قسط n (۱ تا تعداد اقساط) = یک ماه شمسی پس از تاریخ واریز، به‌ازای هر قسط */
@@ -407,6 +488,8 @@ export interface LoanReportRow {
   collectedWithReceipt: number | null;
   /** تاریخ واقعی وصولِ ثبت‌شدهٔ ماه */
   collectedDate: ISODate | null;
+  /** جریمهٔ دیرکرد اقساط تا امروز (طبق نرخ تنظیمات) */
+  penalty: number;
 }
 
 export interface LoanReport {
@@ -421,6 +504,8 @@ export interface LoanReport {
   dueInMonthTotal: number;
   /** معوق تا روز بررسی */
   overdueTotal: number;
+  /** جمع جریمهٔ دیرکرد اقساط */
+  penaltyTotal: number;
   /** وصول تاریخ‌دار ماه (فقط فیش)؛ null = «ثبت نشده» */
   collectedThisMonth: number | null;
 }
@@ -433,6 +518,7 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
       schedule: loanSchedule(loan, year, month, today),
       collectedWithReceipt: collected.total > 0 ? collected.total : null,
       collectedDate: collected.dates[0] ?? null,
+      penalty: loanPenalty(loan, data.settings.latePenaltyRate, today, data.installmentReceipts),
     };
   });
 
@@ -448,6 +534,7 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
     remainingTotal: sum((r) => r.schedule.remainingTotal),
     dueInMonthTotal: sum((r) => r.schedule.dueInMonth),
     overdueTotal: sum((r) => r.schedule.overdueAmount),
+    penaltyTotal: sum((r) => r.penalty),
     collectedThisMonth: collectedThisMonth > 0 ? collectedThisMonth : null,
   };
 }
@@ -555,9 +642,14 @@ export interface InstallmentRow {
   status: InstallmentStatus;
 }
 
-/** جدول اقساط وام — «لیست اقساط» برای عضو و حسابدار */
-export function installmentSchedule(loan: Loan, today: ISODate = todayISO()): InstallmentRow[] {
+/** جدول اقساط وام — «لیست اقساط» برای عضو و حسابدار (پرداخت چندنوبتی هم جمع می‌شود) */
+export function installmentSchedule(
+  loan: Loan,
+  today: ISODate = todayISO(),
+  receipts: InstallmentReceipt[] = [],
+): InstallmentRow[] {
   const amount = loanInstallment(loan);
+  const paidCount = effectivePaidInstallments(loan, receipts);
   const t = isoToJalali(today);
   const rows: InstallmentRow[] = [];
   for (let n = 1; n <= loan.installments; n += 1) {
@@ -569,7 +661,7 @@ export function installmentSchedule(loan: Loan, today: ISODate = todayISO()): In
       n,
       due,
       amount,
-      status: n <= loan.paidInstallments ? 'paid' : isPast ? 'due' : 'upcoming',
+      status: n <= paidCount ? 'paid' : isPast ? 'due' : 'upcoming',
     });
   }
   return rows;

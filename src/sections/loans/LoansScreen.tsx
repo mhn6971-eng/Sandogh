@@ -17,14 +17,14 @@ import { AppButton, Card, EmptyState, SectionTitle, TextField } from '@/shared/c
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanReport } from '@/shared/domain/calc';
+import { ERA_START, loanPenalty, loanReport } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useAuth } from '@/shared/domain/auth';
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
-import { formatJalaliShort, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
+import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 const EMPTY_LOAN: LoanInput = {
   id: '',
@@ -66,6 +66,8 @@ export default function LoansScreen() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<LoanInput>(EMPTY_LOAN);
+  /** درصد سود — برای همهٔ وام‌ها دستی قابل انتخاب (سود = اصل × درصد ÷ ۱۰۰) */
+  const [pctText, setPctText] = useState('30');
   const [formError, setFormError] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptLoanId, setReceiptLoanId] = useState<string | null>(null);
@@ -92,12 +94,29 @@ export default function LoansScreen() {
     );
   }, [report, loanQuery, role, user?.memberId]);
 
+  /** اطلاع به عضو: جریمه و معوقِ وام‌های خودش */
+  const myPenalty = useMemo(
+    () =>
+      role === 'member'
+        ? visibleLoans.reduce(
+            (s, { loan }) => s + loanPenalty(loan, data.settings.latePenaltyRate, todayISO(), data.installmentReceipts),
+            0,
+          )
+        : 0,
+    [visibleLoans, data, role],
+  );
+  const myOverdue = useMemo(
+    () => (role === 'member' ? visibleLoans.reduce((s, { schedule }) => s + schedule.overdueAmount, 0) : 0),
+    [visibleLoans, role],
+  );
+
   const loanOptions = data.loans.map((l) => ({ key: l.id, label: `${l.id} — ${l.borrowerName}` }));
 
   const openAdd = () => {
     setEditingId(null);
     const next = String(data.loans.length + 1).padStart(2, '0');
     setForm({ ...EMPTY_LOAN, id: `وام-${next}` });
+    setPctText(String(data.settings.defaultLoanProfitRate));
     setFormError(null);
     setFormOpen(true);
   };
@@ -118,6 +137,7 @@ export default function LoansScreen() {
       paidInstallments: l.paidInstallments,
       notes: l.notes,
     });
+    setPctText(l.principal > 0 ? String(Math.round((l.profit / l.principal) * 1000) / 10) : '0');
     setFormError(null);
     setFormOpen(true);
   };
@@ -192,6 +212,18 @@ export default function LoansScreen() {
           }}
         />
 
+        {role === 'member' ? (
+          myPenalty > 0 || myOverdue > 0 ? (
+            <Card style={{ gap: Spacing.one, borderWidth: 2, borderColor: theme.warning }}>
+              <SectionTitle>⚠ اطلاع دربارهٔ اقساط شما</SectionTitle>
+              <ThemedText type="small">
+                {myOverdue > 0 ? `اقساط عقب‌افتاده: ${formatRial(myOverdue)} — لطفاً پرداخت کنید. ` : ''}
+                {myPenalty > 0 ? `جریمهٔ دیرکرد: ${formatRial(myPenalty)}.` : ''}
+                {' '}پرداخت در چند نوبت در ماه مانعی ندارد؛ جمع واریزی‌های ماه مبناست.
+              </ThemedText>
+            </Card>
+          ) : null
+        ) : (
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>خلاصهٔ ماه {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</SectionTitle>
           <View style={styles.summaryGrid}>
@@ -200,12 +232,14 @@ export default function LoansScreen() {
             <SummaryBox label="مانده تا پایان اقساط" value={formatRial(report.remainingTotal)} />
             <SummaryBox label="قسط مقرر این ماه" value={formatRial(report.dueInMonthTotal)} />
             <SummaryBox label="معوق تا امروز" value={formatRial(report.overdueTotal)} tone={theme.danger} />
+            <SummaryBox label="جریمهٔ دیرکرد" value={formatRial(report.penaltyTotal)} tone={report.penaltyTotal > 0 ? theme.warning : undefined} />
             <SummaryBox
               label="وصول با فیش تاریخ‌دار"
               value={report.collectedThisMonth === null ? 'ثبت نشده' : formatRial(report.collectedThisMonth)}
             />
           </View>
         </Card>
+        )}
 
         {canEdit ? (
         <View style={styles.headerButtons}>
@@ -233,7 +267,12 @@ export default function LoansScreen() {
                 { key: 'member', label: 'عضو صندوق' },
                 { key: 'other', label: 'خارج از اعضا' },
               ]}
-              onSelect={(key) => setForm({ ...form, borrowerType: key as 'member' | 'other' })}
+              onSelect={(key) => {
+                const t = key as 'member' | 'other';
+                const rate = t === 'other' ? data.settings.defaultLoanProfitRateOther : data.settings.defaultLoanProfitRate;
+                setPctText(String(rate));
+                setForm({ ...form, borrowerType: t, profit: Math.round((form.principal * rate) / 100) });
+              }}
             />
             {form.borrowerType === 'member' ? (
               <MemberPicker
@@ -250,26 +289,26 @@ export default function LoansScreen() {
               keyboardType="number-pad"
             />
             <TextField
+              label="درصد سود (برای همهٔ وام‌ها قابل انتخاب)"
+              value={pctText}
+              onChangeText={(t) => {
+                setPctText(t);
+                const pct = parseAmount(normalizeDigits(t)) ?? 0;
+                setForm((f) => ({ ...f, profit: Math.round((f.principal * pct) / 100) }));
+              }}
+              keyboardType="numeric"
+              hint="سود = اصل × درصد ÷ ۱۰۰ — درصد هر وام را خودتان انتخاب می‌کنید"
+            />
+            <TextField
               label="سود قرارداد (ریال)"
               value={form.profit ? toFaDigits(form.profit) : ''}
-              onChangeText={(t) => setForm({ ...form, profit: parseAmount(normalizeDigits(t)) ?? 0 })}
+              onChangeText={(t) => {
+                const profit = parseAmount(normalizeDigits(t)) ?? 0;
+                setForm({ ...form, profit });
+                setPctText(form.principal > 0 ? String(Math.round((profit / form.principal) * 1000) / 10) : '0');
+              }}
               keyboardType="number-pad"
             />
-            {form.borrowerType === 'other' ? (
-              <View style={{ gap: Spacing.one }}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  نرخ پیش‌فرض سود وام‌های بیرون از صندوق: {toFaDigits(data.settings.defaultLoanProfitRateOther)}٪ مبلغ اصل (قابل تغییر در
-                  تنظیمات).
-                </ThemedText>
-                <AppButton
-                  label={`محاسبهٔ سود با نرخ ${toFaDigits(data.settings.defaultLoanProfitRateOther)}٪`}
-                  variant="ghost"
-                  onPress={() =>
-                    setForm({ ...form, profit: Math.round((form.principal * data.settings.defaultLoanProfitRateOther) / 100) })
-                  }
-                />
-              </View>
-            ) : null}
             <TextField
               label="تعداد اقساط"
               value={String(form.installments)}
@@ -419,7 +458,7 @@ export default function LoansScreen() {
             title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
             subtitle={`اصل: ${formatRial(report.principalTotal)} · قراردادها: ${formatRial(report.contractsTotal)} · مانده: ${formatRial(report.remainingTotal)} · معوق: ${formatRial(report.overdueTotal)}`}
           />
-          {report.rows.map(({ loan, schedule }) => (
+          {visibleLoans.map(({ loan, schedule }) => (
             <View key={`x${loan.id}`} style={styles.exportRow}>
               <ThemedText type="small" style={{ width: '18%' }}>
                 {loan.id}
