@@ -1,0 +1,85 @@
+/**
+ * بررسی تفکیک وام‌ها، واریزی‌های عقب‌افتاده و منطق بله.
+ * بردارهای مرجع: معوق ۳۰ آذر ۱۴۰۵ (وام‌های جاری ۰۹..۱۲،۱۴،۱۵) و کسری واریز N008 آذر.
+ */
+
+import assert from 'node:assert/strict';
+
+import {
+  ERA_START,
+  LOAN_STATE_LABELS,
+  loanSchedule,
+  loanStateFor,
+  overdueDeposits,
+  type LoanState,
+} from '../src/shared/domain/calc';
+import { seedData } from '../src/shared/domain/seed';
+import { baleConfigured, baleMessage } from '../src/shared/utils/bale';
+import { toFaDigits, formatRial } from '../src/shared/utils/format';
+
+// روز بررسی ۳۰ آذر ۱۴۰۵ = 2026-12-21
+const TODAY = '2026-12-21';
+
+const data = seedData();
+const loans = data.loans;
+const byId = (id: string) => {
+  const loan = loans.find((l) => l.id === id);
+  assert.ok(loan, `missing ${id}`);
+  return loan;
+};
+
+// ————— تفکیک وضعیت وام‌ها —————
+// تسویه‌شده: قسط پرداخت‌شده ≥ تعداد اقساط
+// عقب‌افتاده: معوق روز بررسی > 0
+// جاری: باقی
+{
+  const count = (s: LoanState) => loans.filter((l) => loanStateFor(l, ERA_START.year, ERA_START.month, TODAY) === s).length;
+  // معوق صفر: وام-09..12،14،15 → جاری ۶؛ بقیه عقب‌افتاده ۱۲؛ تسویه‌شده ۰
+  assert.equal(count('settled'), 0, 'no settled loans yet');
+  assert.equal(count('active'), 6, 'active loans = 09..12,14,15');
+  assert.equal(count('overdue'), 12, 'overdue loans = 12');
+  assert.equal(LOAN_STATE_LABELS.settled, 'تسویه‌شده');
+
+  // وام جاری نمونه: وام-09 (پرداخت ۳ از ۱۰، معوق صفر)
+  assert.equal(loanStateFor(byId('وام-09'), ERA_START.year, ERA_START.month, TODAY), 'active');
+  // وام عقب‌افتاده نمونه: وام-01 (معوق ۳۶۰م)
+  assert.equal(loanStateFor(byId('وام-01'), ERA_START.year, ERA_START.month, TODAY), 'overdue');
+  assert.equal(loanSchedule(byId('وام-01'), ERA_START.year, ERA_START.month, TODAY).overdueAmount, 360_000_000);
+  // اگر وام-09 همهٔ اقساط را بدهد → تسویه‌شده
+  assert.equal(loanStateFor({ ...byId('وام-09'), paidInstallments: 10 }, ERA_START.year, ERA_START.month, TODAY), 'settled');
+  // ماندهٔ وام-09 بعد از ۳ قسط: ۷×۳۶۰م = ۲٬۵۲۰م
+  assert.equal(loanSchedule(byId('وام-09'), ERA_START.year, ERA_START.month).remainingTotal, 7 * 360_000_000);
+}
+
+// ————— واریزی‌های عقب‌افتاده (کسری تا روز بررسی) —————
+{
+  const rows = overdueDeposits(data, TODAY);
+  // در ۳۰ آذر: فقط آذر (دورهٔ نرخ جدید) مقرر دارد و فقط N008 کسری دارد
+  assert.equal(rows.length, 1, 'only N008 has a shortage at 30 Azar');
+  assert.equal(rows[0].member.username, 'N008');
+  assert.equal(rows[0].month, ERA_START.month);
+  // N008 یک سهم دارد: مقرر آذر ۴۰م، بدون واریز → کسری ۴۰م
+  assert.equal(rows[0].due, 40_000_000);
+  assert.equal(rows[0].paid, 0);
+  assert.equal(rows[0].shortage, 40_000_000);
+
+  // روز بعد (اول دی): آذر همچنان کسری‌اش هست
+  const rows2 = overdueDeposits(data, '2026-12-22');
+  assert.ok(rows2.some((r) => r.member.username === 'N008' && r.month === ERA_START.month));
+}
+
+// ————— پیام بله —————
+{
+  const msg = baleMessage({ memberName: 'رضا اکبری', username: 'N008', year: 1405, month: 9, amount: 880_000_000, notes: 'کارت به کارت' });
+  assert.ok(msg.includes('رضا اکبری'));
+  assert.ok(msg.includes('N008'));
+  assert.ok(msg.includes(formatRial(880_000_000).replace(' ریال', '')));
+  assert.ok(msg.includes(toFaDigits(1405)));
+  assert.ok(msg.includes('کارت به کارت'));
+
+  assert.equal(baleConfigured({ token: '', channelId: '' }), false);
+  assert.equal(baleConfigured({ token: '123:abc', channelId: '' }), false);
+  assert.equal(baleConfigured({ token: '123:abc', channelId: '@fund' }), true);
+}
+
+console.log('breakdown tests passed ✓');

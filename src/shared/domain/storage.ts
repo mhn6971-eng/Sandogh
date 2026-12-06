@@ -6,7 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { seedData, seedLoans, SETTINGS } from './seed';
-import type { AppData, Expense, InstallmentReceipt, Loan, Member, Payment } from './types';
+import type { AppData, AppNotification, Expense, InstallmentReceipt, Loan, Member, Payment } from './types';
 
 const STORAGE_KEY = 'sandogh-shab:data:v1';
 
@@ -61,6 +61,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       method: p.method === 'card' || p.method === 'sheba' || p.method === 'hesab' ? p.method : null,
       trackingNumber: typeof p.trackingNumber === 'string' && p.trackingNumber ? p.trackingNumber : null,
       receiptImage: typeof p.receiptImage === 'string' && p.receiptImage ? p.receiptImage : null,
+      notes: str(p.notes),
       // داده‌های قدیمی بدون وضعیت تأیید → «تأییدشده» (قبلاً در حساب‌ها لحاظ می‌شدند)
       review: p.review === 'pending' || p.review === 'confirmed' || p.review === 'rejected' ? p.review : 'confirmed',
       reviewedAt: typeof p.reviewedAt === 'string' && p.reviewedAt ? p.reviewedAt : null,
@@ -133,6 +134,31 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     }
   }
 
+  // پیام‌های «فیش جدید» — دادهٔ قدیمی بدون این فیلد → خالی
+  const notifications: AppNotification[] = [];
+  if (Array.isArray(parsed.notifications)) {
+    for (const n of parsed.notifications) {
+      if (!isRecord(n)) continue;
+      if (typeof n.id !== 'string' || typeof n.paymentId !== 'string') continue;
+      const amount = Number(n.amount);
+      if (!(amount >= 0)) continue;
+      notifications.push({
+        id: n.id,
+        kind: 'receipt',
+        paymentId: n.paymentId,
+        memberId: str(n.memberId),
+        memberName: str(n.memberName) || '—',
+        amount,
+        year: Number(n.year) || 0,
+        month: Number(n.month) || 0,
+        notes: str(n.notes),
+        receiptImage: typeof n.receiptImage === 'string' && n.receiptImage ? n.receiptImage : null,
+        createdAt: typeof n.createdAt === 'string' ? n.createdAt : new Date().toISOString(),
+        read: n.read === true,
+      });
+    }
+  }
+
   // تنظیمات ذخیره‌شده روی پیش‌فرض‌ها (مثل ماندهٔ اعلامیِ قابل ویرایش) اولویت دارند
   const saved = isRecord(parsed.settings) ? parsed.settings : {};
   const num = (v: unknown, fallback: number): number => (Number(v) >= 0 ? Number(v) : fallback);
@@ -146,12 +172,15 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       totalContractualProfit: num(saved.totalContractualProfit, SETTINGS.totalContractualProfit),
       announcedAccountBalance: num(saved.announcedAccountBalance, SETTINGS.announcedAccountBalance),
       plannedExpenseNextMonth: num(saved.plannedExpenseNextMonth, SETTINGS.plannedExpenseNextMonth),
+      baleBotToken: str(saved.baleBotToken),
+      baleChannelId: str(saved.baleChannelId),
     },
     members,
     payments,
     loans,
     expenses,
     installmentReceipts,
+    notifications,
   };
 }
 

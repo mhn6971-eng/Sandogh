@@ -457,6 +457,55 @@ export function memberLoans(data: AppData, memberUsername: string): Loan[] {
 }
 
 /* ============================================================
+ * تفکیک‌ها (درخواست حسابدار): وام تسویه‌شده/جاری/عقب‌افتاده + واریزی‌های عقب‌افتاده
+ * ============================================================ */
+
+export type LoanState = 'active' | 'settled' | 'overdue';
+
+export const LOAN_STATE_LABELS: Record<LoanState, string> = {
+  active: 'جاری',
+  settled: 'تسویه‌شده',
+  overdue: 'عقب‌افتاده',
+};
+
+/** وضعیت وام در ماه گزارش: تسویه‌شده (همهٔ اقساط) · عقب‌افتاده (معوق تا روز بررسی) · جاری */
+export function loanStateFor(loan: Loan, year: number, month: number, today: ISODate = todayISO()): LoanState {
+  if (loan.paidInstallments >= loan.installments) return 'settled';
+  return loanSchedule(loan, year, month, today).overdueAmount > 0 ? 'overdue' : 'active';
+}
+
+export interface OverdueDepositRow {
+  member: Member;
+  year: number;
+  month: number;
+  due: number;
+  paid: number;
+  shortage: number;
+}
+
+/** «واریزی‌های عقب‌افتاده»: همهٔ کسری‌های ماه‌های گذشته تا ماه جاری (مثل اکسل) */
+export function overdueDeposits(data: AppData, today: ISODate = todayISO()): OverdueDepositRow[] {
+  const t = isoToJalali(today);
+  const rows: OverdueDepositRow[] = [];
+  let y: number = ERA_START.year;
+  let m: number = ERA_START.month;
+  while (compareYearMonth(y, m, t.jy, t.jm) <= 0) {
+    for (const member of data.members) {
+      const due = dueOfMember(data.settings, member, y, m);
+      const paid = paidOfMember(data.payments, member.id, y, m);
+      const shortage = shortageOf(due, paid);
+      if (shortage > 0) rows.push({ member, year: y, month: m, due, paid, shortage });
+    }
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return rows;
+}
+
+/* ============================================================
  * موجودی ماه بعد (شیت «۰۵») و پول همین ماه (شیت «۰۹»)
  * قاعدهٔ ضد دوباره‌شماری: ماندهٔ اعلامی حساب مبنای ثابت است؛
  * واریزی/اقساط/وامِ ماه دوباره به آن اضافه نمی‌شود.

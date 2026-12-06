@@ -12,7 +12,7 @@ import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, SectionTitle, TextField } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { fundBalanceReport } from '@/shared/domain/calc';
@@ -110,6 +110,7 @@ export default function ExpensesScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <PdfButton captureRef={exportRef} filename="sandogh-expenses.pdf" />
+            <SendPdfButton captureRef={exportRef} filename="sandogh-expenses.pdf" />
           </View>
         </ScreenHeader>
 

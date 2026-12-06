@@ -15,6 +15,7 @@ import { ERA_START, dueStatusFor, paidOfMember, pendingOfMember } from '@/shared
 import { useApp } from '@/shared/domain/store';
 import { PAYMENT_METHODS, isAnnounced, type Member, type PaymentMethod, type PaymentReview } from '@/shared/domain/types';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
+import { baleConfigured, sendBaleDocument, sendBaleText } from '@/shared/utils/bale';
 import { formatNumber, formatRial, parseAmount, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, formatJalaliShort, todayISO, type ISODate } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
@@ -39,6 +40,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
   const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [tracking, setTracking] = useState('');
   const [receiptImage, setReceiptImage] = useState<string | null>(null);
+  const [notes, setNotes] = useState('');
   const [review, setReview] = useState<PaymentReview>('pending');
   const [errors, setErrors] = useState<{ amount?: string }>({});
 
@@ -85,6 +87,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
     setMethod(null);
     setTracking('');
     setReceiptImage(null);
+    setNotes('');
     setReview('pending');
     setErrors({});
   };
@@ -106,11 +109,34 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
       method,
       trackingNumber: tracking.trim() || null,
       receiptImage,
+      notes: notes.trim(),
       review,
     });
     if (!result.ok) {
       alertDialog('ثبت نشد', result.error);
       return;
+    }
+
+    // ارسال خودکار فیش و توضیحات برای حسابدار در بله (در صورت تنظیم بودن)
+    const baleTarget = { token: data.settings.baleBotToken, channelId: data.settings.baleChannelId };
+    if (baleConfigured(baleTarget) && (receiptImage || notes.trim())) {
+      const caption = `📩 فیش جدید — ${member.fullName} (${member.username})\nماه: ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}\nمبلغ: ${formatRial(amount)}\n${tracking.trim() ? `شماره پیگیری: ${toFaDigits(tracking.trim())}\n` : ''}${notes.trim() ? `توضیحات: ${notes.trim()}` : ''}`;
+      void (async () => {
+        try {
+          if (receiptImage) {
+            const blob = await (await fetch(receiptImage)).blob();
+            await sendBaleDocument(baleTarget, {
+              blob,
+              filename: `receipt-${member.username}-${year}-${month}.jpg`,
+              caption,
+            });
+          } else {
+            await sendBaleText(baleTarget, caption);
+          }
+        } catch {
+          /* بهترین تلاش — پیام داخل برنامه ثبت شده است */
+        }
+      })();
     }
 
     const announced = !receiptImage && !tracking.trim() && !depositDate;
@@ -199,6 +225,14 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
           )}
         </View>
 
+        <TextField
+          label="توضیحات (در صورت وجود)"
+          value={notes}
+          onChangeText={setNotes}
+          placeholder="توضیحی دربارهٔ این واریز — نزد حسابدار ارسال می‌شود"
+          multiline
+        />
+
         <ThemedText type="small" themeColor="textSecondary">
           برای واریزِ «اعلامی» بدون فیش، فیلدهای سند را خالی بگذارید.
         </ThemedText>
@@ -275,6 +309,11 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
                   {p.method ? `${PAYMENT_METHODS.find((m) => m.key === p.method)?.label} · ` : ''}
                   {p.trackingNumber ? `پیگیری ${p.trackingNumber}` : ''}
                 </ThemedText>
+                {p.notes ? (
+                  <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right', width: '100%' }}>
+                    توضیحات: {p.notes}
+                  </ThemedText>
+                ) : null}
                 {p.receiptImage ? (
                   <Image source={{ uri: p.receiptImage }} style={styles.receiptThumbSmall} resizeMode="cover" />
                 ) : null}

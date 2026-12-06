@@ -102,6 +102,7 @@ const pendingPay: Payment = {
   method: null,
   trackingNumber: null,
   receiptImage: null,
+      notes: '',
   review: 'pending',
   reviewedAt: null,
 };
@@ -170,6 +171,7 @@ if (!n008Payment) {
     method: null,
     trackingNumber: null,
     receiptImage: null,
+      notes: '',
     review: 'confirmed',
     reviewedAt: null,
   });

@@ -11,8 +11,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton } from '@/shared/components/ui';
+import { useAuth } from '@/shared/domain/auth';
 import { FUND_NAME } from '@/shared/domain/seed';
+import { useApp } from '@/shared/domain/store';
 import { alertDialog } from '@/shared/utils/dialog';
+import { baleConfigured, sendBaleDocument } from '@/shared/utils/bale';
 import { exportElementToPdf, type PdfResult } from '@/shared/utils/pdf';
 import { formatJalaliLong, todayISO } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
@@ -149,3 +152,56 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
 });
+
+/**
+ * دکمهٔ «ارسال به بله» — کنار هر خروجی PDF (فقط حسابدار/مدیر).
+ * PDF همان ناحیهٔ خروجی را می‌سازد و به کانال بلهٔ صندوق می‌فرستد.
+ */
+export function SendPdfButton({
+  captureRef,
+  filename,
+  caption,
+  label = 'ارسال',
+}: {
+  captureRef: RefObject<ViewElement | null>;
+  filename: string;
+  caption?: string;
+  label?: string;
+}) {
+  const { data } = useApp();
+  const { user } = useAuth();
+  const [busy, setBusy] = useState(false);
+
+  if (user?.role !== 'manager') return null;
+
+  const handleSend = async () => {
+    const target = { token: data.settings.baleBotToken, channelId: data.settings.baleChannelId };
+    if (!baleConfigured(target)) {
+      alertDialog('ارسال به بله', 'ابتدا در «تنظیمات» توکن ربات و شناسهٔ کانال بله را وارد کنید.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const pdf = await exportElementToPdf(captureRef.current, filename);
+      const blob = await (await fetch(pdf.url)).blob();
+      const result = await sendBaleDocument(target, {
+        blob,
+        filename,
+        caption: caption ?? `${FUND_NAME} — ${filename}`,
+      });
+      if (result.ok && result.confirmed) {
+        alertDialog('ارسال شد ✓', 'خروجی در کانال بلهٔ صندوق قرار گرفت.');
+      } else if (result.ok) {
+        alertDialog('ارسال شد', 'درخواست ارسال شد؛ اگر در کانال نیامد، تنظیمات بله و اینترنت را بررسی کنید.');
+      } else {
+        alertDialog('ارسال ناموفق', result.error ?? 'ارسال ممکن نشد.');
+      }
+    } catch {
+      alertDialog('خطا', 'ساخت یا ارسال خروجی ممکن نشد.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <AppButton label={busy ? 'در حال ارسال…' : `📤 ${label}`} variant="secondary" onPress={handleSend} disabled={busy} />;
+}

@@ -20,6 +20,8 @@ export const SETTINGS: AppData['settings'] = {
   totalContractualProfit: 9_438_000_000, // سود کل قراردادهای وام (شیت ۰۵)
   announcedAccountBalance: 6_770_439_000, // ماندهٔ اعلامی حساب‌ها (شیت ۰۵ — مبنای ثابت)
   plannedExpenseNextMonth: 0, // هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵)
+  baleBotToken: '', // توکن ربات بله — در «تنظیمات» توسط حسابدار وارد می‌شود
+  baleChannelId: '', // شناسهٔ کانال بلهٔ صندوق
 };
 
 const MEMBER_DEFS: [code: string, fullName: string, shares: number][] = [
@@ -76,6 +78,7 @@ export function seedPayments(): Payment[] {
       method: null,
       trackingNumber: null,
       receiptImage: null,
+      notes: '',
       // واریزی‌های اولیه قبلاً در حساب‌ها لحاظ شده‌اند → تأییدشده
       review: 'confirmed',
       reviewedAt: null,
@@ -144,5 +147,6 @@ export function seedData(): AppData {
     loans: seedLoans(),
     expenses: [], // شیت «۰۸-ثبت هزینه‌ها» فعلاً خالی است
     installmentReceipts: [], // وصول فیش‌دار اقساط فعلاً ثبت نشده (شیت ۰۴: «ثبت نشده»)
+    notifications: [], // پیام‌های «فیش جدید» — با ارسال فیش توسط اعضا ساخته می‌شود
   };
 }

@@ -12,7 +12,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Card, EmptyState, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ERA_START, monthlyReport } from '@/shared/domain/calc';
@@ -92,6 +92,7 @@ export default function PaymentsScreen() {
           subtitle="ثبت واریز + گزارش ماه — روی نام هر عضو بزنید تا پنل واریزش باز شود"
         >
           <PdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
+            <SendPdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
           <SyncButton />
         </ScreenHeader>
 

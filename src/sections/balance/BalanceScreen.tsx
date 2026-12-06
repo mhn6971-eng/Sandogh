@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, SectionTitle, TextField } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, fundBalanceReport } from '@/shared/domain/calc';
@@ -54,6 +54,7 @@ export default function BalanceScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <PdfButton captureRef={exportRef} filename="sandogh-balance.pdf" />
+            <SendPdfButton captureRef={exportRef} filename="sandogh-balance.pdf" />
           </View>
         </ScreenHeader>
 

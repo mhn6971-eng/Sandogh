@@ -14,7 +14,7 @@ import { SelectField } from '@/shared/components/select-field';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, SectionTitle, TextField } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanReport } from '@/shared/domain/calc';
@@ -171,6 +171,7 @@ export default function LoansScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <PdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
+            <SendPdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
           </View>
         </ScreenHeader>
 

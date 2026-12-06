@@ -32,6 +32,8 @@ export interface PaymentInput {
   method: PaymentMethod | null;
   trackingNumber: string | null;
   receiptImage: string | null;
+  /** توضیحات عضو هنگام ارسال فیش */
+  notes: string;
   /** وضعیت تأیید؛ پیش‌فرض «در حال بررسی» تا حسابدار تأیید کند */
   review?: PaymentReview;
 }
@@ -93,6 +95,10 @@ export interface AppApi {
   setPlannedExpense: (amount: number) => void;
   /** بازیابی داده‌ها از فایل پشتیبان (JSON) */
   restoreBackup: (text: string) => { ok: true } | { ok: false; error: string };
+  /** ذخیرهٔ تنظیمات بله (توکن + کانال) — فقط حسابدار */
+  setBaleSettings: (input: { token: string; channelId: string }) => void;
+  /** خواندن همهٔ پیام‌ها (حذف نشان «پیغام جدید») */
+  markNotificationsRead: () => void;
   /** بروزرسانی و همگام‌سازی داده‌ها با نسخهٔ اصلی (فعلاً: بازخوانی از ذخیرهٔ دستگاه؛ بعداً با سرور) */
   syncData: () => Promise<void>;
 }
@@ -188,11 +194,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const payment: Payment = {
           id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
           ...input,
+          notes: input.notes ?? '',
           trackingNumber: input.trackingNumber || null,
           review,
           reviewedAt: review === 'pending' ? null : todayISO(),
         };
-        setData((prev) => ({ ...prev, payments: [...prev.payments, payment] }));
+        setData((prev) => ({
+          ...prev,
+          payments: [...prev.payments, payment],
+          // «ارسال فیش» عضو → پیام جدید برای حسابدار
+          notifications:
+            payment.receiptImage || payment.notes.trim()
+              ? [
+                  {
+                    id: `notif-${payment.id}`,
+                    kind: 'receipt' as const,
+                    paymentId: payment.id,
+                    memberId: payment.memberId,
+                    memberName: prev.members.find((m) => m.id === payment.memberId)?.fullName ?? payment.memberId,
+                    amount: payment.amount,
+                    year: payment.year,
+                    month: payment.month,
+                    notes: payment.notes,
+                    receiptImage: payment.receiptImage,
+                    createdAt: new Date().toISOString(),
+                    read: false,
+                  },
+                  ...prev.notifications,
+                ]
+              : prev.notifications,
+        }));
         return { ok: true };
       },
 
@@ -275,6 +306,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       setPlannedExpense: (amount) => {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, plannedExpenseNextMonth: amount } }));
+      },
+
+      setBaleSettings: ({ token, channelId }) => {
+        setData((prev) => ({ ...prev, settings: { ...prev.settings, baleBotToken: token.trim(), baleChannelId: channelId.trim() } }));
+      },
+
+      markNotificationsRead: () => {
+        setData((prev) => ({
+          ...prev,
+          notifications: prev.notifications.map((n) => (n.read ? n : { ...n, read: true })),
+        }));
       },
 
       restoreBackup: (text) => {

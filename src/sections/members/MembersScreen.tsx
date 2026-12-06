@@ -13,7 +13,7 @@ import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
-import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { useApp, type MemberInput } from '@/shared/domain/store';
@@ -153,6 +153,7 @@ export default function MembersScreen() {
           subtitle={`${formatNumber(data.members.length)} عضو · ${formatNumber(totalShares)} سهم${user ? ` · کاربر: ${user.username} (${ROLE_LABELS[user.role]})` : ''}`}
         >
           <PdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
+          <SendPdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
           <SyncButton />
           <AppButton label={formOpen ? 'بستن فرم' : '＋ عضو جدید'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
           <AppButton

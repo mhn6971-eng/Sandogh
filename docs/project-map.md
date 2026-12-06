@@ -11,6 +11,8 @@
 | 🎨 ظاهر و رنگ | `src/theme/` |
 | 💾 ذخیرهٔ داده | `src/shared/domain/storage.ts` (localStorage در وب) |
 | 📄 خروجی PDF | `src/shared/utils/pdf-core.ts` + `pdf.ts` + `pdf-button.tsx` |
+| 📤 ارسال به بله | `src/shared/utils/bale.ts` + دکمهٔ «ارسال» در `pdf-button.tsx` (تنظیمات: صفحهٔ «تنظیمات» فقط حسابدار) |
+| 🗂 تفکیک‌ها و پیام‌ها | `src/sections/breakdown/` (تفکیک وام/واریز) + `src/sections/messages/` |
 | 🧪 آزمون‌ها | `tests/` (با `tsx` اجرا می‌شوند) |
 | 📱 PWA | `public/manifest.json` + `public/sw.js` |
 | ✅ نمای گوشی | `screen-header.tsx` + کارت‌های جمع‌وجور |

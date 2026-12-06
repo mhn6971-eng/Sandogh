@@ -15,7 +15,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -107,6 +107,7 @@ export default function MemberReportScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <PdfButton captureRef={exportRef} label="PDF گزارش عضو" filename={`sandogh-member-${memberId ?? 'none'}.pdf`} />
+            <SendPdfButton captureRef={exportRef} filename={`sandogh-member-${memberId ?? 'none'}.pdf`} />
           </View>
         </ScreenHeader>
 

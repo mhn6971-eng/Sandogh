@@ -12,7 +12,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Card, SectionTitle } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, cashThisMonthReport } from '@/shared/domain/calc';
@@ -54,6 +54,7 @@ export default function CashScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <PdfButton captureRef={exportRef} filename={`sandogh-cash-${year}-${String(month).padStart(2, '0')}.pdf`} />
+            <SendPdfButton captureRef={exportRef} filename={`sandogh-cash-${year}-${String(month).padStart(2, '0')}.pdf`} />
           </View>
         </ScreenHeader>
 

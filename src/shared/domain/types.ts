@@ -50,6 +50,8 @@ export interface Payment {
   method: PaymentMethod | null; // روش واریز — فقط با سند
   trackingNumber: string | null; // شمارهٔ پیگیری — فقط با سند
   receiptImage: string | null; // عکس فیش — در صورت وجود
+  /** توضیحات عضو هنگام ارسال فیش/واریز (برای حسابدار) */
+  notes: string;
   /** وضعیت تأیید حسابدار — فقط «confirmed» در موجودی صندوق لحاظ می‌شود */
   review: PaymentReview;
   /** تاریخ تأیید/برگشت — وقتی هنوز بررسی نشده باشد null */
@@ -112,6 +114,26 @@ export interface FundSettings {
   announcedAccountBalance: number;
   /** هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) — از «پول احتمالیِ آخر ماه بعد» کم می‌شود */
   plannedExpenseNextMonth: number;
+  /** توکن ربات بله (فقط حسابدار) — برای ارسال خروجی‌ها به کانال صندوق */
+  baleBotToken: string;
+  /** شناسهٔ کانال بله (مثلاً @channel یا عدد) */
+  baleChannelId: string;
+}
+
+/** پیام داخلی (مثلاً «فیش جدید» از طرف عضو) — نشان «پیغام جدید» برای حسابدار */
+export interface AppNotification {
+  id: string;
+  kind: 'receipt';
+  paymentId: string;
+  memberId: string;
+  memberName: string;
+  amount: number;
+  year: number;
+  month: number;
+  notes: string;
+  receiptImage: string | null;
+  createdAt: string;
+  read: boolean;
 }
 
 export interface AppData {
@@ -122,6 +144,7 @@ export interface AppData {
   loans: Loan[];
   expenses: Expense[];
   installmentReceipts: InstallmentReceipt[];
+  notifications: AppNotification[];
 }
 
 /** آیا این رکورد «اعلامی» است (بدون فیش/سند)؟ */

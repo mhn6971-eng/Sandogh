@@ -1,0 +1,201 @@
+/**
+ * «تفکیک وام‌ها» — درخواست حسابدار: وام‌های جاری · تسویه‌شده · عقب‌افتاده.
+ * هر تفکیک خروجی PDF + ارسال به کانال بله دارد.
+ */
+
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { MonthYearPicker } from '@/shared/components/month-year-picker';
+import { ScreenHeader } from '@/shared/components/screen-header';
+import { ThemedText } from '@/shared/components/themed-text';
+import { Card, EmptyState, TableHead, ZebraRow } from '@/shared/components/ui';
+import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { SyncButton } from '@/shared/components/sync-button';
+import { ERA_START, LOAN_STATE_LABELS, loanSchedule, loanStateFor, type LoanState } from '@/shared/domain/calc';
+import { useApp } from '@/shared/domain/store';
+import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
+import { JALALI_MONTHS, isoToJalali, todayISO } from '@/shared/utils/jalali';
+import { MaxContentWidth, Spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+const STATES: LoanState[] = ['active', 'overdue', 'settled'];
+
+export default function LoanBreakdownScreen() {
+  const { data } = useApp();
+  const theme = useTheme();
+  const exportRef = useExportRef();
+
+  const t0 = isoToJalali(todayISO());
+  const initial =
+    t0.jy > ERA_START.year || (t0.jy === ERA_START.year && t0.jm >= ERA_START.month)
+      ? { y: t0.jy, m: t0.jm }
+      : { y: ERA_START.year, m: ERA_START.month };
+  const [year, setYear] = useState(initial.y);
+  const [month, setMonth] = useState(initial.m);
+  const [state, setState] = useState<LoanState>('active');
+
+  const rows = useMemo(() => {
+    return data.loans
+      .map((loan) => ({ loan, schedule: loanSchedule(loan, year, month), state: loanStateFor(loan, year, month) }))
+      .filter((r) => r.state === state)
+      .sort((a, b) => a.loan.id.localeCompare(b.loan.id));
+  }, [data.loans, year, month, state]);
+
+  const countByState = (s: LoanState) => data.loans.filter((l) => loanStateFor(l, year, month) === s).length;
+  const totalRemaining = rows.reduce((s, r) => s + r.schedule.remainingTotal, 0);
+  const totalOverdue = rows.reduce((s, r) => s + r.schedule.overdueAmount, 0);
+  const title = `وام‌های ${LOAN_STATE_LABELS[state]}`;
+
+  return (
+    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <ScreenHeader title="تفکیک وام‌ها" subtitle="جاری · تسویه‌شده · عقب‌افتاده — با خروجی و ارسال">
+          <PdfButton captureRef={exportRef} filename={`sandogh-loans-${state}.pdf`} />
+          <SendPdfButton captureRef={exportRef} filename={`sandogh-loans-${state}.pdf`} caption={`صندوق شب‌زنده‌داران — ${title} ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`} />
+          <SyncButton />
+        </ScreenHeader>
+
+        <MonthYearPicker
+          year={year}
+          month={month}
+          onChange={(y, m) => {
+            setYear(y);
+            setMonth(m);
+          }}
+        />
+
+        <View style={styles.filterRow}>
+          {STATES.map((s) => (
+            <Pressable
+              key={s}
+              accessibilityRole="button"
+              onPress={() => setState(s)}
+              style={({ pressed }) => [
+                styles.filterChip,
+                {
+                  backgroundColor: state === s ? theme.primary : theme.backgroundElement,
+                  borderColor: state === s ? theme.primary : theme.border,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}>
+              <ThemedText type="smallBold" style={{ color: state === s ? '#fff' : theme.textSecondary }}>
+                {LOAN_STATE_LABELS[s]} ({formatNumber(countByState(s))})
+              </ThemedText>
+            </Pressable>
+          ))}
+        </View>
+
+        <Card style={{ gap: Spacing.two }}>
+          <ThemedText type="smallBold">
+            {title} — {JALALI_MONTHS[month - 1]} {toFaDigits(year)}
+          </ThemedText>
+          <View style={styles.summaryGrid}>
+            <View style={styles.summaryBox}>
+              <ThemedText type="small" themeColor="textSecondary">تعداد</ThemedText>
+              <ThemedText type="smallBold">{formatNumber(rows.length)}</ThemedText>
+            </View>
+            <View style={styles.summaryBox}>
+              <ThemedText type="small" themeColor="textSecondary">جمع مانده</ThemedText>
+              <ThemedText type="smallBold">{formatRial(totalRemaining)}</ThemedText>
+            </View>
+            <View style={styles.summaryBox}>
+              <ThemedText type="small" themeColor="textSecondary">جمع معوق</ThemedText>
+              <ThemedText type="smallBold" style={{ color: totalOverdue > 0 ? theme.danger : undefined }}>
+                {formatRial(totalOverdue)}
+              </ThemedText>
+            </View>
+          </View>
+        </Card>
+
+        {rows.length === 0 ? (
+          <EmptyState title="وامی در این تفکیک نیست" message="تفکیک دیگری را انتخاب کنید." />
+        ) : (
+          <View style={{ gap: Spacing.two }}>
+            {rows.map(({ loan, schedule }) => (
+              <Card key={loan.id} style={{ gap: 2 }}>
+                <ThemedText type="smallBold">
+                  {loan.id} — {loan.borrowerName}
+                  {loan.borrowerType === 'other' ? ' (غیرعضو)' : ''}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  اصل: {formatRial(loan.principal)} · مانده: {formatRial(schedule.remainingTotal)} · قسط:{' '}
+                  {formatRial(schedule.installment)}
+                </ThemedText>
+                <ThemedText type="small" style={{ color: schedule.overdueAmount > 0 ? theme.danger : theme.textSecondary }}>
+                  معوق تا روز بررسی: {formatRial(schedule.overdueAmount)} · اقساط پرداخت‌شده: {formatNumber(loan.paidInstallments)} از{' '}
+                  {formatNumber(loan.installments)}
+                </ThemedText>
+              </Card>
+            ))}
+          </View>
+        )}
+
+        {/* ناحیهٔ خروجی */}
+        <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
+          <ExportHeader
+            title={`${title} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+            subtitle={`تعداد: ${formatNumber(rows.length)} · جمع مانده: ${formatRial(totalRemaining)} · جمع معوق: ${formatRial(totalOverdue)}`}
+          />
+          <TableHead cells={['شماره وام', 'وام‌گیرنده', 'اصل', 'مانده', 'قسط', 'معوق', 'اقساط']} widths={[1.2, 2, 1.6, 1.6, 1.4, 1.4, 1]} />
+          {rows.map(({ loan, schedule }, i) => (
+            <ZebraRow key={`x${loan.id}`} index={i}>
+              <View style={{ flex: 1.2 }}>
+                <ThemedText type="smallBold">{loan.id}</ThemedText>
+              </View>
+              <View style={{ flex: 2 }}>
+                <ThemedText type="small">{loan.borrowerName}</ThemedText>
+              </View>
+              <View style={{ flex: 1.6 }}>
+                <ThemedText type="small">{formatRial(loan.principal)}</ThemedText>
+              </View>
+              <View style={{ flex: 1.6 }}>
+                <ThemedText type="small">{formatRial(schedule.remainingTotal)}</ThemedText>
+              </View>
+              <View style={{ flex: 1.4 }}>
+                <ThemedText type="small">{formatRial(schedule.installment)}</ThemedText>
+              </View>
+              <View style={{ flex: 1.4 }}>
+                <ThemedText type="small">{formatRial(schedule.overdueAmount)}</ThemedText>
+              </View>
+              <View style={{ flex: 1 }}>
+                <ThemedText type="small">
+                  {toFaDigits(loan.paidInstallments)}/{toFaDigits(loan.installments)}
+                </ThemedText>
+              </View>
+            </ZebraRow>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: {
+    padding: Spacing.three,
+    gap: Spacing.three,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    paddingBottom: Spacing.six,
+  },
+  filterRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one },
+  filterChip: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  summaryGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
+  summaryBox: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    gap: 2,
+    backgroundColor: 'rgba(127,127,127,0.06)',
+    borderRadius: 10,
+    padding: Spacing.two,
+  },
+});

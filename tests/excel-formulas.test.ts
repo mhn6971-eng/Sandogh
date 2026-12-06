@@ -205,6 +205,7 @@ const oldPay: Payment = {
   method: null,
   trackingNumber: null,
   receiptImage: null,
+      notes: '',
   review: 'confirmed',
   reviewedAt: null,
 };
