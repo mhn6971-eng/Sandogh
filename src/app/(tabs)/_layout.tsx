@@ -18,6 +18,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="payments" />
       <Tabs.Screen name="monthly-report" />
       <Tabs.Screen name="member-report" />
+      <Tabs.Screen name="more" />
     </Tabs>
   );
 }

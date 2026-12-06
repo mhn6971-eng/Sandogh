@@ -9,7 +9,7 @@ import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData } from './storage';
-import type { AppData, Member, Payment, PaymentMethod, PaymentReview } from './types';
+import type { AppData, Expense, InstallmentReceipt, Loan, Member, Payment, PaymentMethod, PaymentReview } from './types';
 
 export interface MemberInput {
   username: string;
@@ -37,6 +37,36 @@ export interface PaymentInput {
 
 export type AddPaymentResult = { ok: true } | { ok: false; error: string };
 
+export interface LoanInput {
+  id: string;
+  borrowerName: string;
+  memberUsername: string | null;
+  borrowerType: 'member' | 'other';
+  principal: number;
+  profit: number;
+  installments: number;
+  disbursedAt: ISODate | null;
+  paidInstallments: number;
+  notes: string;
+}
+
+export interface ExpenseInput {
+  date: ISODate | null;
+  title: string;
+  amount: number;
+  category: string;
+  trackingNumber: string | null;
+  notes: string;
+}
+
+export interface InstallmentReceiptInput {
+  loanId: string;
+  date: ISODate | null;
+  amount: number;
+  trackingNumber: string | null;
+  notes: string;
+}
+
 export interface AppApi {
   data: AppData;
   hydrated: boolean;
@@ -47,6 +77,16 @@ export interface AppApi {
   deletePayment: (id: string) => void;
   /** تغییر وضعیت تأیید واریز توسط حسابدار/مدیر */
   setPaymentReview: (id: string, review: PaymentReview) => void;
+  addLoan: (input: LoanInput) => { ok: true } | { ok: false; error: string };
+  updateLoan: (id: string, patch: Partial<LoanInput>) => void;
+  deleteLoan: (id: string) => void;
+  addExpense: (input: ExpenseInput) => Expense;
+  updateExpense: (id: string, patch: Partial<ExpenseInput>) => void;
+  deleteExpense: (id: string) => void;
+  addInstallmentReceipt: (input: InstallmentReceiptInput) => { ok: true } | { ok: false; error: string };
+  deleteInstallmentReceipt: (id: string) => void;
+  /** ویرایش ماندهٔ اعلامی حساب‌ها (شیت ۰۵) */
+  setAnnouncedBalance: (amount: number) => void;
   /** بروزرسانی و همگام‌سازی داده‌ها با نسخهٔ اصلی (فعلاً: بازخوانی از ذخیرهٔ دستگاه؛ بعداً با سرور) */
   syncData: () => Promise<void>;
 }
@@ -95,7 +135,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const member: Member = {
           id: code,
           code,
-          username: input.username,
+          username: input.username || code, // نام کاربری = کد عضو (مثل N019) اگر خالی باشد
           fullName: input.fullName,
           fatherName: input.fatherName,
           shares: input.shares,
@@ -161,6 +201,70 @@ export function AppProvider({ children }: { children: ReactNode }) {
             p.id === id ? { ...p, review, reviewedAt: review === 'pending' ? null : todayISO() } : p,
           ),
         }));
+      },
+
+      addLoan: (input) => {
+        if (!input.id.trim()) return { ok: false, error: 'شماره وام لازم است.' };
+        if (data.loans.some((l) => l.id === input.id.trim())) {
+          return { ok: false, error: 'شماره وام تکراری است.' };
+        }
+        const loan: Loan = { ...input, id: input.id.trim() };
+        setData((prev) => ({ ...prev, loans: [...prev.loans, loan] }));
+        return { ok: true };
+      },
+
+      updateLoan: (id, patch) => {
+        setData((prev) => ({
+          ...prev,
+          loans: prev.loans.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+        }));
+      },
+
+      deleteLoan: (id) => {
+        setData((prev) => ({
+          ...prev,
+          loans: prev.loans.filter((l) => l.id !== id),
+          installmentReceipts: prev.installmentReceipts.filter((rc) => rc.loanId !== id),
+        }));
+      },
+
+      addExpense: (input) => {
+        const expense: Expense = { id: `exp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, ...input };
+        setData((prev) => ({ ...prev, expenses: [...prev.expenses, expense] }));
+        return expense;
+      },
+
+      updateExpense: (id, patch) => {
+        setData((prev) => ({
+          ...prev,
+          expenses: prev.expenses.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+        }));
+      },
+
+      deleteExpense: (id) => {
+        setData((prev) => ({ ...prev, expenses: prev.expenses.filter((e) => e.id !== id) }));
+      },
+
+      addInstallmentReceipt: (input) => {
+        if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
+        if (!input.date || !input.trackingNumber) {
+          return { ok: false, error: 'وصول واقعی فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود.' };
+        }
+        const receipt: InstallmentReceipt = {
+          id: `rc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+          ...input,
+          trackingNumber: input.trackingNumber || null,
+        };
+        setData((prev) => ({ ...prev, installmentReceipts: [...prev.installmentReceipts, receipt] }));
+        return { ok: true };
+      },
+
+      deleteInstallmentReceipt: (id) => {
+        setData((prev) => ({ ...prev, installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id) }));
+      },
+
+      setAnnouncedBalance: (amount) => {
+        setData((prev) => ({ ...prev, settings: { ...prev.settings, announcedAccountBalance: amount } }));
       },
 
       syncData: async () => {

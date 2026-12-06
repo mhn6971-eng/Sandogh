@@ -12,17 +12,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MemberPicker } from '@/shared/components/member-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
+import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, loanSchedule, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
-import { JALALI_MONTHS } from '@/shared/utils/jalali';
+import { JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: string }) {
   return (
@@ -99,18 +100,15 @@ export default function MemberReportScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <ThemedText type="subtitle">گزارش هر عضو</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              واریزی‌ها، کسری‌ها و سود قراردادی (جدا از هم)
-            </ThemedText>
-          </View>
+        <ScreenHeader
+          title="گزارش هر عضو"
+          subtitle="واریزی‌ها، کسری‌ها و سود قراردادی (جدا از هم)"
+        >
           <View style={styles.headerButtons}>
             <SyncButton />
             <PdfButton captureRef={exportRef} label="PDF گزارش عضو" filename={`sandogh-member-${memberId ?? 'none'}.pdf`} />
           </View>
-        </View>
+        </ScreenHeader>
 
         <MonthYearPicker
           year={year}
@@ -158,6 +156,52 @@ export default function MemberReportScreen() {
               <SectionTitle>جمع محاسباتی (جدا نگه‌داشته)</SectionTitle>
               <InfoRow label="کل واریزی + سود قراردادی" value={formatRial(report.combinedCalc)} strong />
               <InfoRow label="توجه" value="سود ممکن است هنوز وصول نشده باشد؛ وام‌های عضو جدا (بدهی او) محاسبه می‌شوند." />
+            </Card>
+
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>وام‌های دریافتی (بدهی به صندوق)</SectionTitle>
+              {(() => {
+                const loans = memberLoans(data, report.member.username);
+                if (loans.length === 0) {
+                  return (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      وامی ثبت نشده است.
+                    </ThemedText>
+                  );
+                }
+                const today = todayISO();
+                let debtTotal = 0;
+                let overdueTotal = 0;
+                const items = loans.map((l) => {
+                  const s = loanSchedule(l, year, month, today);
+                  debtTotal += s.remainingTotal;
+                  overdueTotal += s.overdueAmount;
+                  return (
+                    <View key={l.id} style={styles.infoRow}>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {l.id}
+                      </ThemedText>
+                      <ThemedText type="smallBold" style={{ color: theme.danger }}>
+                        {formatRial(s.remainingTotal)}
+                        {s.overdueAmount > 0 ? ` (معوق: ${formatRial(s.overdueAmount)})` : ''}
+                      </ThemedText>
+                    </View>
+                  );
+                });
+                return (
+                  <>
+                    {items}
+                    <InfoRow label="جمع بدهی وام‌ها (مانده)" value={formatRial(debtTotal)} strong tone={theme.danger} />
+                    {overdueTotal > 0 ? (
+                      <InfoRow label="معوق تا امروز" value={formatRial(overdueTotal)} tone={theme.danger} />
+                    ) : null}
+                    <InfoRow label="سود نقدی پرداخت‌شده" value="ثبت نشده" />
+                    <ThemedText type="small" themeColor="textSecondary">
+                      وام‌ها «بدهی» عضو به صندوق‌اند و به موجودی شخصی او اضافه نمی‌شوند.
+                    </ThemedText>
+                  </>
+                );
+              })()}
             </Card>
 
             <AppButton label="📄 ریز واریزهای ماهانه (صفحهٔ جدا)" onPress={() => setRowsOpen(true)} />

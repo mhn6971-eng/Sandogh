@@ -1,0 +1,443 @@
+/**
+ * صفحهٔ «وام‌ها» — شیت‌های «۰۳-ثبت وام» و «۰۴-گزارش وام‌ها» + ثبت رسید قسط (وصول واقعی فقط با فیش تاریخ‌دار).
+ * اصل و سود جدا؛ وام = بدهی وام‌گیرنده، نه پول نقد.
+ */
+
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
+import { MemberPicker } from '@/shared/components/member-picker';
+import { MonthYearPicker } from '@/shared/components/month-year-picker';
+import { SelectField } from '@/shared/components/select-field';
+import { ScreenHeader } from '@/shared/components/screen-header';
+import { ThemedText } from '@/shared/components/themed-text';
+import { AppButton, Card, EmptyState, SectionTitle, TextField } from '@/shared/components/ui';
+import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { SyncButton } from '@/shared/components/sync-button';
+import { MaxContentWidth, Spacing } from '@/theme/theme';
+import { ERA_START, loanReport } from '@/shared/domain/calc';
+import { useApp, type LoanInput } from '@/shared/domain/store';
+import { useTheme } from '@/theme/use-theme';
+import { confirmDialog } from '@/shared/utils/dialog';
+import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { formatJalaliShort, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
+
+const EMPTY_LOAN: LoanInput = {
+  id: '',
+  borrowerName: '',
+  memberUsername: null,
+  borrowerType: 'member',
+  principal: 0,
+  profit: 0,
+  installments: 10,
+  disbursedAt: null,
+  paidInstallments: 0,
+  notes: '',
+};
+
+function SummaryBox({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  return (
+    <View style={styles.summaryBox}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <ThemedText type="smallBold" style={tone ? { color: tone } : undefined}>
+        {value}
+      </ThemedText>
+    </View>
+  );
+}
+
+export default function LoansScreen() {
+  const { data, addLoan, updateLoan, deleteLoan, addInstallmentReceipt, deleteInstallmentReceipt } = useApp();
+  const theme = useTheme();
+  const exportRef = useExportRef();
+
+  const [year, setYear] = useState<number>(ERA_START.year);
+  const [month, setMonth] = useState<number>(ERA_START.month);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<LoanInput>(EMPTY_LOAN);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [receiptLoanId, setReceiptLoanId] = useState<string | null>(null);
+  const [receiptDate, setReceiptDate] = useState<ISODate | null>(null);
+  const [receiptAmount, setReceiptAmount] = useState('');
+  const [receiptTracking, setReceiptTracking] = useState('');
+  const [receiptNotes, setReceiptNotes] = useState('');
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+
+  const report = useMemo(() => loanReport(data, year, month), [data, year, month]);
+
+  const loanOptions = data.loans.map((l) => ({ key: l.id, label: `${l.id} — ${l.borrowerName}` }));
+
+  const openAdd = () => {
+    setEditingId(null);
+    const next = String(data.loans.length + 1).padStart(2, '0');
+    setForm({ ...EMPTY_LOAN, id: `وام-${next}` });
+    setFormError(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (id: string) => {
+    const l = data.loans.find((x) => x.id === id);
+    if (!l) return;
+    setEditingId(id);
+    setForm({
+      id: l.id,
+      borrowerName: l.borrowerName,
+      memberUsername: l.memberUsername,
+      borrowerType: l.borrowerType,
+      principal: l.principal,
+      profit: l.profit,
+      installments: l.installments,
+      disbursedAt: l.disbursedAt,
+      paidInstallments: l.paidInstallments,
+      notes: l.notes,
+    });
+    setFormError(null);
+    setFormOpen(true);
+  };
+
+  const handleSaveLoan = () => {
+    const principal = parseAmount(normalizeDigits(String(form.principal ?? '')));
+    const profit = parseAmount(normalizeDigits(String(form.profit ?? '')));
+    const installments = parsePositiveInt(normalizeDigits(String(form.installments ?? '')));
+    const paid = parsePositiveInt(normalizeDigits(String(form.paidInstallments ?? ''))) ?? 0;
+    if (!form.borrowerName.trim()) return setFormError('نام وام‌گیرنده لازم است.');
+    if (!principal || principal <= 0) return setFormError('اصل وام را درست وارد کنید.');
+    if (!installments || installments <= 0) return setFormError('تعداد اقساط را درست وارد کنید.');
+    if (paid > installments) return setFormError('اقساط پرداخت‌شده نمی‌تواند بیشتر از تعداد اقساط باشد.');
+    const payload: LoanInput = {
+      ...form,
+      borrowerName: form.borrowerName.trim(),
+      memberUsername: form.borrowerType === 'member' ? form.memberUsername : null,
+      principal,
+      profit: profit && profit > 0 ? profit : 0,
+      installments,
+      paidInstallments: paid,
+    };
+    if (editingId) {
+      updateLoan(editingId, payload);
+    } else {
+      const result = addLoan(payload);
+      if (!result.ok) return setFormError(result.error);
+    }
+    setFormOpen(false);
+  };
+
+  const handleSaveReceipt = () => {
+    const amount = parseAmount(normalizeDigits(receiptAmount));
+    if (!amount || amount <= 0) return setReceiptError('مبلغ رسید را درست وارد کنید.');
+    const result = addInstallmentReceipt({
+      loanId: receiptLoanId ?? '',
+      date: receiptDate,
+      amount,
+      trackingNumber: receiptTracking.trim() || null,
+      notes: receiptNotes.trim(),
+    });
+    if (!result.ok) return setReceiptError(result.error);
+    setReceiptOpen(false);
+    setReceiptLoanId(null);
+    setReceiptDate(null);
+    setReceiptAmount('');
+    setReceiptTracking('');
+    setReceiptNotes('');
+    setReceiptError(null);
+  };
+
+  return (
+    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <ScreenHeader
+          title="وام‌ها"
+          subtitle="ثبت قرارداد، گزارش اقساط و معوقه"
+        >
+          <View style={styles.headerButtons}>
+            <SyncButton />
+            <PdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
+          </View>
+        </ScreenHeader>
+
+        <MonthYearPicker
+          year={year}
+          month={month}
+          onChange={(y, m) => {
+            setYear(y);
+            setMonth(m);
+          }}
+        />
+
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>خلاصهٔ ماه {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</SectionTitle>
+          <View style={styles.summaryGrid}>
+            <SummaryBox label="اصل وام‌های پرداختی" value={formatRial(report.principalTotal)} />
+            <SummaryBox label="جمع قراردادها (اصل + سود)" value={formatRial(report.contractsTotal)} />
+            <SummaryBox label="مانده تا پایان اقساط" value={formatRial(report.remainingTotal)} />
+            <SummaryBox label="قسط مقرر این ماه" value={formatRial(report.dueInMonthTotal)} />
+            <SummaryBox label="معوق تا امروز" value={formatRial(report.overdueTotal)} tone={theme.danger} />
+            <SummaryBox
+              label="وصول با فیش تاریخ‌دار"
+              value={report.collectedThisMonth === null ? 'ثبت نشده' : formatRial(report.collectedThisMonth)}
+            />
+          </View>
+        </Card>
+
+        <View style={styles.headerButtons}>
+          <AppButton label={formOpen ? 'بستن فرم' : '＋ ثبت وام'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
+          <AppButton
+            label="＋ ثبت رسید قسط"
+            variant="secondary"
+            onPress={() => {
+              setReceiptOpen((v) => !v);
+              setReceiptError(null);
+            }}
+          />
+        </View>
+
+        {formOpen ? (
+          <Card style={{ gap: Spacing.two }}>
+            <SectionTitle>{editingId ? 'ویرایش وام' : 'ثبت وام جدید'}</SectionTitle>
+            <TextField label="شماره وام" value={form.id} onChangeText={(t) => setForm({ ...form, id: t })} editable={!editingId} placeholder="وام-19" />
+            <TextField label="نام وام‌گیرنده" value={form.borrowerName} onChangeText={(t) => setForm({ ...form, borrowerName: t })} />
+            <SelectField
+              label="نوع وام‌گیرنده"
+              value={form.borrowerType}
+              options={[
+                { key: 'member', label: 'عضو صندوق' },
+                { key: 'other', label: 'خارج از اعضا' },
+              ]}
+              onSelect={(key) => setForm({ ...form, borrowerType: key as 'member' | 'other' })}
+            />
+            {form.borrowerType === 'member' ? (
+              <MemberPicker
+                members={data.members}
+                selectedId={form.memberUsername}
+                onSelect={(id) => setForm({ ...form, memberUsername: id || null })}
+                label="عضو وام‌گیرنده"
+              />
+            ) : null}
+            <TextField
+              label="اصل وام (ریال)"
+              value={form.principal ? toFaDigits(form.principal) : ''}
+              onChangeText={(t) => setForm({ ...form, principal: parseAmount(normalizeDigits(t)) ?? 0 })}
+              keyboardType="number-pad"
+            />
+            <TextField
+              label="سود قرارداد (ریال)"
+              value={form.profit ? toFaDigits(form.profit) : ''}
+              onChangeText={(t) => setForm({ ...form, profit: parseAmount(normalizeDigits(t)) ?? 0 })}
+              keyboardType="number-pad"
+            />
+            <TextField
+              label="تعداد اقساط"
+              value={String(form.installments)}
+              onChangeText={(t) => setForm({ ...form, installments: parsePositiveInt(normalizeDigits(t)) ?? 10 })}
+              keyboardType="number-pad"
+            />
+            <JalaliDatePicker
+              label="تاریخ واریز وام (شمسی)"
+              value={form.disbursedAt}
+              onChange={(d) => setForm({ ...form, disbursedAt: d })}
+            />
+            <TextField
+              label="اقساط پرداخت‌شدهٔ اعلامی"
+              value={String(form.paidInstallments)}
+              onChangeText={(t) => setForm({ ...form, paidInstallments: parsePositiveInt(normalizeDigits(t)) ?? 0 })}
+              keyboardType="number-pad"
+            />
+            <TextField label="شرح / توضیحات" value={form.notes} onChangeText={(t) => setForm({ ...form, notes: t })} />
+            {formError ? (
+              <ThemedText type="small" style={{ color: theme.danger }}>
+                {formError}
+              </ThemedText>
+            ) : null}
+            <View style={styles.formActions}>
+              <AppButton label={editingId ? 'ذخیرهٔ تغییرات' : 'ثبت وام'} onPress={handleSaveLoan} style={{ flex: 1 }} />
+              <AppButton label="انصراف" variant="ghost" onPress={() => setFormOpen(false)} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        ) : null}
+
+        {receiptOpen ? (
+          <Card style={{ gap: Spacing.two }}>
+            <SectionTitle>ثبت رسید قسط (وصول واقعی)</SectionTitle>
+            <ThemedText type="small" themeColor="textSecondary">
+              فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود؛ بدون فیش مبلغی حدس زده نمی‌شود.
+            </ThemedText>
+            <SelectField label="شماره وام" value={receiptLoanId} options={loanOptions} onSelect={setReceiptLoanId} />
+            <JalaliDatePicker label="تاریخ فیش (شمسی)" value={receiptDate} onChange={setReceiptDate} />
+            <TextField
+              label="مبلغ رسید (ریال)"
+              value={receiptAmount}
+              onChangeText={setReceiptAmount}
+              keyboardType="number-pad"
+            />
+            <TextField label="شمارهٔ پیگیری فیش" value={receiptTracking} onChangeText={setReceiptTracking} />
+            <TextField label="یادداشت" value={receiptNotes} onChangeText={setReceiptNotes} />
+            {receiptError ? (
+              <ThemedText type="small" style={{ color: theme.danger }}>
+                {receiptError}
+              </ThemedText>
+            ) : null}
+            <View style={styles.formActions}>
+              <AppButton label="ثبت رسید" onPress={handleSaveReceipt} style={{ flex: 1 }} />
+              <AppButton label="انصراف" variant="ghost" onPress={() => setReceiptOpen(false)} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        ) : null}
+
+        {data.loans.length === 0 ? (
+          <EmptyState title="وامی ثبت نشده" message="با دکمهٔ «＋ ثبت وام» قرارداد جدید ثبت کنید." />
+        ) : (
+          <View style={{ gap: Spacing.two }}>
+            {report.rows.map(({ loan, schedule, collectedWithReceipt }) => (
+              <Card key={loan.id} style={{ gap: Spacing.one }}>
+                <View style={styles.loanHeader}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <ThemedText type="smallBold">
+                      {loan.id} — {loan.borrowerName}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {loan.borrowerType === 'member' ? `عضو ${loan.memberUsername ?? ''}` : 'خارج از اعضا'} ·{' '}
+                      {loan.disbursedAt ? formatJalaliShort(loan.disbursedAt) : 'تاریخ ندارد'}
+                    </ThemedText>
+                  </View>
+                  <View style={styles.rowActions}>
+                    <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(loan.id)} style={styles.rowButton} />
+                    <AppButton
+                      label="حذف"
+                      variant="danger"
+                      onPress={() =>
+                        confirmDialog('حذف وام', `${loan.id} (${loan.borrowerName}) حذف شود؟ رسیدهای آن هم حذف می‌شوند.`, () => deleteLoan(loan.id), {
+                          confirmLabel: 'حذف',
+                        })
+                      }
+                      style={styles.rowButton}
+                    />
+                  </View>
+                </View>
+                <View style={styles.summaryGrid}>
+                  <SummaryBox label="اصل / سود" value={`${formatRial(loan.principal)} + ${formatRial(loan.profit)}`} />
+                  <SummaryBox label="اقساط (پرداخت‌شده/کل)" value={`${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)}`} />
+                  <SummaryBox label="مبلغ قسط" value={formatRial(schedule.installment)} />
+                  <SummaryBox label="ماندهٔ کل" value={formatRial(schedule.remainingTotal)} />
+                  <SummaryBox label="معوق" value={formatRial(schedule.overdueAmount)} tone={schedule.overdueAmount > 0 ? theme.danger : undefined} />
+                  <SummaryBox
+                    label="وصول فیش‌دار ماه"
+                    value={collectedWithReceipt === null ? 'ثبت نشده' : formatRial(collectedWithReceipt)}
+                  />
+                </View>
+              </Card>
+            ))}
+          </View>
+        )}
+
+        {data.installmentReceipts.length > 0 ? (
+          <Card style={{ gap: Spacing.two }}>
+            <SectionTitle>رسیدهای قسط ثبت‌شده</SectionTitle>
+            {data.installmentReceipts.map((rc) => {
+              const loan = data.loans.find((l) => l.id === rc.loanId);
+              return (
+                <View key={rc.id} style={styles.receiptRow}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <ThemedText type="smallBold">
+                      {rc.loanId} — {loan?.borrowerName ?? '؟'} · {formatRial(rc.amount)}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {rc.date ? formatJalaliShort(rc.date) : '—'} · پیگیری: {rc.trackingNumber || '—'}
+                    </ThemedText>
+                  </View>
+                  <AppButton
+                    label="حذف"
+                    variant="ghost"
+                    onPress={() =>
+                      confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
+                    }
+                  />
+                </View>
+              );
+            })}
+          </Card>
+        ) : null}
+
+        {/* ناحیهٔ خروجی PDF */}
+        <View ref={exportRef} style={styles.exportArea} collapsable={false}>
+          <ExportHeader
+            title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+            subtitle={`اصل: ${formatRial(report.principalTotal)} · قراردادها: ${formatRial(report.contractsTotal)} · مانده: ${formatRial(report.remainingTotal)} · معوق: ${formatRial(report.overdueTotal)}`}
+          />
+          {report.rows.map(({ loan, schedule }) => (
+            <View key={`x${loan.id}`} style={styles.exportRow}>
+              <ThemedText type="small" style={{ width: '18%' }}>
+                {loan.id}
+              </ThemedText>
+              <ThemedText type="small" style={{ width: '22%' }} numberOfLines={1}>
+                {loan.borrowerName}
+              </ThemedText>
+              <ThemedText type="small" style={{ width: '15%' }}>
+                {formatRial(loan.principal)}
+              </ThemedText>
+              <ThemedText type="small" style={{ width: '15%' }}>
+                {formatRial(loan.profit)}
+              </ThemedText>
+              <ThemedText type="small" style={{ width: '15%' }}>
+                {formatRial(schedule.remainingTotal)}
+              </ThemedText>
+              <ThemedText type="small" style={{ width: '15%' }}>
+                {formatRial(schedule.overdueAmount)}
+              </ThemedText>
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: {
+    padding: Spacing.three,
+    gap: Spacing.three,
+    paddingBottom: Spacing.six,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+  },
+  header: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
+  headerButtons: { flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' },
+  summaryGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
+  summaryBox: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    gap: 2,
+    backgroundColor: 'rgba(127,127,127,0.06)',
+    borderRadius: 10,
+    padding: Spacing.two,
+  },
+  loanHeader: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
+  rowActions: { flexDirection: 'row-reverse', gap: Spacing.one },
+  rowButton: { paddingHorizontal: Spacing.two },
+  receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
+  formActions: { flexDirection: 'row-reverse', gap: Spacing.two },
+  exportArea: {
+    position: 'absolute',
+    top: 0,
+    left: -10000,
+    width: 800,
+    backgroundColor: '#ffffff',
+    padding: Spacing.four,
+    gap: Spacing.two,
+  },
+  exportRow: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e5e7eb',
+    paddingVertical: 6,
+    width: '100%',
+  },
+});

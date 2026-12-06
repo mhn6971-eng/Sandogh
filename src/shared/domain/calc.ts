@@ -9,8 +9,8 @@
  * - سود قراردادی جدا از واریزی است و مبنای آن «سهم از مجموع سهم‌های صندوق» است
  */
 
-import type { AppData, Member, Payment } from './types';
-import { isoToJalali, todayISO, type ISODate } from '@/shared/utils/jalali';
+import type { AppData, InstallmentReceipt, Loan, Member, Payment } from './types';
+import { addJalaliMonths, isoToJalali, jalaliMonthDays, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 /** شروع دورهٔ واریز ماهانه: آذر ۱۴۰۵ */
 export const ERA_START = { year: 1405, month: 9 } as const;
@@ -292,5 +292,263 @@ export function memberReport(
     profitPerShare,
     memberProfit,
     combinedCalc: totalContributions + memberProfit,
+  };
+}
+
+/* ============================================================
+ * وام‌ها — دقیقاً طبق شیت‌های «۰۳-ثبت وام» و «۰۴-گزارش وام‌ها» اکسل
+ * ============================================================ */
+
+/** مبلغ هر قسط = (اصل + سود) ÷ تعداد اقساط */
+export function loanInstallment(loan: Loan): number {
+  return loan.installments > 0 ? (loan.principal + loan.profit) / loan.installments : 0;
+}
+
+/** سررسید قسط n (۱ تا تعداد اقساط) = یک ماه شمسی پس از تاریخ واریز، به‌ازای هر قسط */
+function installmentDueJalali(loan: Loan, n: number): { jy: number; jm: number; jd: number } | null {
+  if (!loan.disbursedAt) return null;
+  const base = isoToJalali(loan.disbursedAt);
+  return addJalaliMonths(base, n);
+}
+
+export interface LoanScheduleSummary {
+  /** مبلغ هر قسط */
+  installment: number;
+  /** ماندهٔ کل وام (طبق شمار اقساط) */
+  remainingTotal: number;
+  /** اصلِ هنوز بازپرداخت‌نشده */
+  unpaidPrincipal: number;
+  /** سود متناظر اقساط پرداخت‌شدهٔ اعلامی */
+  paidProfitPortion: number;
+  /** معوق تا روز بررسی ماه گزارش (اقساط سررسیدگذشتهٔ فراتر از شمار اعلامی) */
+  overdueAmount: number;
+  /** قسطِ سررسیدِ ماه گزارش (نه وصول واقعی) */
+  dueInMonth: number;
+  /** سررسید قسط آخر */
+  lastDue: { jy: number; jm: number; jd: number } | null;
+}
+
+/**
+ * برنامهٔ اقساط یک وام برای ماه گزارش.
+ * «روز بررسی» مثل اکسل: ماه جاری = امروز؛ ماه گذشته = پایان ماه؛ ماه آینده = ۰.
+ */
+export function loanSchedule(loan: Loan, year: number, month: number, today: ISODate = todayISO()): LoanScheduleSummary {
+  const installment = loanInstallment(loan);
+  const perPrincipal = loan.installments > 0 ? loan.principal / loan.installments : 0;
+  const perProfit = loan.installments > 0 ? loan.profit / loan.installments : 0;
+
+  const remainingCount = Math.max(0, loan.installments - loan.paidInstallments);
+  const remainingTotal = remainingCount * installment;
+  const unpaidPrincipal = remainingCount * perPrincipal;
+  const paidProfitPortion = loan.paidInstallments * perProfit;
+
+  // روز بررسی ماه گزارش (همان «روز بررسی» شیت اکسل)
+  const t = isoToJalali(today);
+  const cmp = compareYearMonth(year, month, t.jy, t.jm);
+  const reviewDay = cmp < 0 ? jalaliMonthDays(year, month) : cmp === 0 ? t.jd : 0;
+
+  let dueCountUpToReview = 0;
+  let dueInMonth = 0;
+  let lastDue: LoanScheduleSummary['lastDue'] = null;
+  for (let n = 1; n <= loan.installments; n += 1) {
+    const due = installmentDueJalali(loan, n);
+    if (!due) continue;
+    lastDue = due;
+    const dueCmp = compareYearMonth(due.jy, due.jm, year, month);
+    if (dueCmp === 0) dueInMonth += installment;
+    if (dueCmp < 0 || (dueCmp === 0 && reviewDay > 0 && due.jd <= reviewDay)) {
+      dueCountUpToReview += 1;
+    }
+  }
+
+  const overdueAmount = Math.max(0, Math.min(loan.installments, dueCountUpToReview) - loan.paidInstallments) * installment;
+
+  return {
+    installment,
+    remainingTotal,
+    unpaidPrincipal,
+    paidProfitPortion,
+    overdueAmount,
+    dueInMonth,
+    lastDue,
+  };
+}
+
+export interface LoanReportRow {
+  loan: Loan;
+  schedule: LoanScheduleSummary;
+  /** وصول ثبت‌شدهٔ ماه (فقط رسید فیش‌دار)؛ null یعنی «ثبت نشده» */
+  collectedWithReceipt: number | null;
+  /** تاریخ واقعی وصولِ ثبت‌شدهٔ ماه */
+  collectedDate: ISODate | null;
+}
+
+export interface LoanReport {
+  rows: LoanReportRow[];
+  /** جمع اصل وام‌های پرداختی */
+  principalTotal: number;
+  /** جمع قراردادها (اصل + سود) */
+  contractsTotal: number;
+  /** مانده تا پایان اقساط */
+  remainingTotal: number;
+  /** قسط مقرر این ماه */
+  dueInMonthTotal: number;
+  /** معوق تا روز بررسی */
+  overdueTotal: number;
+  /** وصول تاریخ‌دار ماه (فقط فیش)؛ null = «ثبت نشده» */
+  collectedThisMonth: number | null;
+}
+
+export function loanReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): LoanReport {
+  const rows: LoanReportRow[] = data.loans.map((loan) => {
+    const collected = monthReceipts(data.installmentReceipts, loan.id, year, month);
+    return {
+      loan,
+      schedule: loanSchedule(loan, year, month, today),
+      collectedWithReceipt: collected.total > 0 ? collected.total : null,
+      collectedDate: collected.dates[0] ?? null,
+    };
+  });
+
+  const sum = (f: (r: LoanReportRow) => number) => rows.reduce((s, r) => s + f(r), 0);
+  const collectedThisMonth = data.installmentReceipts
+    .filter((rc) => rc.date && inJalaliMonth(rc.date, year, month))
+    .reduce((s, rc) => s + rc.amount, 0);
+
+  return {
+    rows,
+    principalTotal: sum((r) => r.loan.principal),
+    contractsTotal: sum((r) => r.loan.principal + r.loan.profit),
+    remainingTotal: sum((r) => r.schedule.remainingTotal),
+    dueInMonthTotal: sum((r) => r.schedule.dueInMonth),
+    overdueTotal: sum((r) => r.schedule.overdueAmount),
+    collectedThisMonth: collectedThisMonth > 0 ? collectedThisMonth : null,
+  };
+}
+
+function inJalaliMonth(iso: ISODate, year: number, month: number): boolean {
+  const d = isoToJalali(iso);
+  return d.jy === year && d.jm === month;
+}
+
+function monthReceipts(receipts: InstallmentReceipt[], loanId: string, year: number, month: number) {
+  const list = receipts.filter((rc) => rc.loanId === loanId && rc.date && inJalaliMonth(rc.date, year, month));
+  return { total: list.reduce((s, rc) => s + rc.amount, 0), dates: list.map((rc) => rc.date) };
+}
+
+/** وام‌های یک عضو (با نام کاربری) — بدهی او به صندوق */
+export function memberLoans(data: AppData, memberUsername: string): Loan[] {
+  return data.loans.filter((l) => l.memberUsername === memberUsername);
+}
+
+/* ============================================================
+ * موجودی ماه بعد (شیت «۰۵») و پول همین ماه (شیت «۰۹»)
+ * قاعدهٔ ضد دوباره‌شماری: ماندهٔ اعلامی حساب مبنای ثابت است؛
+ * واریزی/اقساط/وامِ ماه دوباره به آن اضافه نمی‌شود.
+ * ============================================================ */
+
+export interface FundBalanceReport {
+  /** پول در حساب‌ها (اعلامی) — مبنای ثابت */
+  announcedBalance: number;
+  /** اقساط باقی‌مانده نزد مردم (مانده تا پایان اقساط) */
+  remainingInstallmentsTotal: number;
+  /** سود کل قراردادهای وام */
+  totalProfitContracts: number;
+  /** سود متناظر اقساط پرداخت‌شدهٔ اعلامی */
+  paidProfitPortionTotal: number;
+  /** اصل طلبِ هنوز بازپرداخت‌نشده */
+  unpaidPrincipalTotal: number;
+  /** جمع هزینه‌های ثبت‌شده */
+  expensesTotal: number;
+  /** حساب + اصل طلب − هزینهٔ جدید */
+  balancePlusReceivables: number;
+  /** حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد) */
+  accountIfAllRemainingArrive: number;
+  /** برنامهٔ ماه بعد: واریز اعضا (انتظار) */
+  nextMonthDepositsExpected: number;
+  /** برنامهٔ ماه بعد: اقساط سررسید ماه بعد */
+  nextMonthInstallmentsDue: number;
+  /** پول احتمالیِ آخر ماه بعد (برآورد) */
+  nextMonthExpectedEnd: number;
+}
+
+export function fundBalanceReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): FundBalanceReport {
+  const loans = loanReport(data, year, month, today);
+  const announcedBalance = data.settings.announcedAccountBalance;
+  const expensesTotal = data.expenses.reduce((s, e) => s + e.amount, 0);
+
+  const unpaidPrincipalTotal = data.loans.reduce((s, l) => s + loanSchedule(l, year, month, today).unpaidPrincipal, 0);
+  const paidProfitPortionTotal = data.loans.reduce((s, l) => s + loanSchedule(l, year, month, today).paidProfitPortion, 0);
+
+  // ماه بعد (شمسی)
+  const nm = addJalaliMonths({ jy: year, jm: month, jd: 1 }, 1);
+  const nextMonthDue = data.loans.reduce((s, l) => s + loanSchedule(l, nm.jy, nm.jm, today).dueInMonth, 0);
+  const totalShares = data.members.reduce((s, m) => s + m.shares, 0);
+  const nextMonthDepositsExpected = totalShares * data.settings.monthlyRatePerShare;
+
+  return {
+    announcedBalance,
+    remainingInstallmentsTotal: loans.remainingTotal,
+    totalProfitContracts: data.loans.reduce((s, l) => s + l.profit, 0),
+    paidProfitPortionTotal,
+    unpaidPrincipalTotal,
+    expensesTotal,
+    balancePlusReceivables: announcedBalance + unpaidPrincipalTotal - expensesTotal,
+    accountIfAllRemainingArrive: announcedBalance + loans.remainingTotal - expensesTotal,
+    nextMonthDepositsExpected,
+    nextMonthInstallmentsDue: nextMonthDue,
+    nextMonthExpectedEnd: announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue,
+  };
+}
+
+export interface CashThisMonthReport {
+  /** ماندهٔ اعلامی حساب — مبنای ثابت (ریز ماه دوباره اضافه نمی‌شود) */
+  announcedBalance: number;
+  /** واریزی ثبت‌شدهٔ اعضا در ماه (فقط اطلاعات) */
+  depositsThisMonth: number;
+  /** در انتظار تأیید همان ماه (اطلاعات) */
+  depositsPendingThisMonth: number;
+  /** وصول واقعی اقساط با فیش تاریخ‌دار؛ null = «ثبت نشده» */
+  collectedWithReceipt: number | null;
+  /** وام‌های پرداختی همین ماه (تاریخ واریز در همین ماه) */
+  loansDisbursedThisMonth: number;
+  /** اقساط سررسید همین ماه (نه وصول واقعی) */
+  installmentsDueThisMonth: number;
+  /** هزینه‌های ثبت‌شدهٔ خارج از مانده */
+  expensesThisMonth: number;
+  /** اصل طلبِ هنوز بازپرداخت‌نشده (جدا از نقد) */
+  unpaidPrincipalTotal: number;
+  /** حساب + اصل طلب − هزینه جدید */
+  balancePlusReceivables: number;
+  /** کل اقساط باقی‌مانده تا پایان قراردادها (برآورد وصول) */
+  remainingInstallmentsTotal: number;
+  /** حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد؛ نقد امروز نیست) */
+  accountIfAllRemainingArrive: number;
+}
+
+export function cashThisMonthReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): CashThisMonthReport {
+  const monthly = monthlyReport(data, year, month, today);
+  const loans = loanReport(data, year, month, today);
+  const balance = fundBalanceReport(data, year, month, today);
+
+  const loansDisbursedThisMonth = data.loans
+    .filter((l) => l.disbursedAt && inJalaliMonth(l.disbursedAt, year, month))
+    .reduce((s, l) => s + l.principal, 0);
+  const expensesThisMonth = data.expenses
+    .filter((e) => e.date && inJalaliMonth(e.date, year, month))
+    .reduce((s, e) => s + e.amount, 0);
+
+  return {
+    announcedBalance: balance.announcedBalance,
+    depositsThisMonth: monthly.totalPaid,
+    depositsPendingThisMonth: monthly.totalPending,
+    collectedWithReceipt: loans.collectedThisMonth,
+    loansDisbursedThisMonth,
+    installmentsDueThisMonth: loans.dueInMonthTotal,
+    expensesThisMonth,
+    unpaidPrincipalTotal: balance.unpaidPrincipalTotal,
+    balancePlusReceivables: balance.balancePlusReceivables,
+    remainingInstallmentsTotal: balance.remainingInstallmentsTotal,
+    accountIfAllRemainingArrive: balance.accountIfAllRemainingArrive,
   };
 }

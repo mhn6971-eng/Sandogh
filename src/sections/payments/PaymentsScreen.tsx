@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Card, EmptyState, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
@@ -80,16 +81,13 @@ export default function PaymentsScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <ThemedText type="subtitle">ثبت واریز ماهانه</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              روی نام هر عضو بزنید تا پنل واریزش باز شود
-            </ThemedText>
-          </View>
+        <ScreenHeader
+          title="ثبت واریز ماهانه"
+          subtitle="روی نام هر عضو بزنید تا پنل واریزش باز شود"
+        >
           <PdfButton captureRef={exportRef} filename="sandogh-payments.pdf" />
           <SyncButton />
-        </View>
+        </ScreenHeader>
 
         <TextField label="جستجو" value={query} onChangeText={setQuery} placeholder="جستجوی نام یا نام کاربری…" />
 

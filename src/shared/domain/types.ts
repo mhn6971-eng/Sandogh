@@ -56,11 +56,58 @@ export interface Payment {
   reviewedAt: ISODate | null;
 }
 
+/**
+ * قرارداد وام (شیت «۰۳-ثبت وام» اکسل).
+ * اصل و سود جدا؛ قسط = (اصل + سود) ÷ تعداد اقساط.
+ * سررسید قسط اول = یک ماه شمسی پس از تاریخ واریز وام.
+ */
+export interface Loan {
+  id: string; // شماره وام، مثل «وام-01»
+  borrowerName: string; // نام وام‌گیرنده
+  /** نام کاربری عضو (مثل N014) وقتی وام‌گیرنده «عضو صندوق» است؛ برای غیرعضوها null */
+  memberUsername: string | null;
+  borrowerType: 'member' | 'other'; // عضو صندوق | خارج از اعضا
+  principal: number; // اصل وام (ریال)
+  profit: number; // سود قرارداد (ریال)
+  installments: number; // تعداد اقساط
+  disbursedAt: string | null; // تاریخ واریز وام (شمسی YYYY/MM/DD — فقط با سند)
+  /** اقساط پرداخت‌شدهٔ اعلامی (طبق شمار) — وصول واقعی فقط با فیش تاریخ‌دار جدا ثبت می‌شود */
+  paidInstallments: number;
+  notes: string;
+}
+
+/** هزینهٔ جدیدِ خارج از ماندهٔ اعلامی حساب (شیت «۰۸-ثبت هزینه‌ها») */
+export interface Expense {
+  id: string;
+  date: ISODate | null;
+  title: string;
+  amount: number;
+  category: string;
+  trackingNumber: string | null;
+  notes: string;
+}
+
+/**
+ * رسید وصول قسط با فیش تاریخ‌دار (شیت ۰۴، ردیف‌های ثبت رسید).
+ * «وصول واقعی» فقط با فیش تاریخ‌دار؛ بدون فیش مبلغی حدس زده نمی‌شود.
+ * این مبلغ با «اقساط پرداخت‌شدهٔ اعلامی» قاطی نمی‌شود.
+ */
+export interface InstallmentReceipt {
+  id: string;
+  loanId: string;
+  date: ISODate | null;
+  amount: number;
+  trackingNumber: string | null;
+  notes: string;
+}
+
 export interface FundSettings {
   fundName: string;
   monthlyRatePerShare: number; // نرخ ماهانهٔ هر سهم از آذر ۱۴۰۵
   basePerShareUntilAban1405: number; // پایهٔ هر سهم تا پایان آبان ۱۴۰۵ (پیش‌فرض محاسبهٔ ماندهٔ پایه)
   totalContractualProfit: number; // سود کل قراردادهای وام (سرانهٔ سهم‌ها)
+  /** ماندهٔ اعلامی حساب‌ها (شیت ۰۵) — مبنای ثابت؛ واریزی/اقساط/وام ماه دوباره به آن اضافه نمی‌شود */
+  announcedAccountBalance: number;
 }
 
 export interface AppData {
@@ -68,6 +115,9 @@ export interface AppData {
   settings: FundSettings;
   members: Member[];
   payments: Payment[];
+  loans: Loan[];
+  expenses: Expense[];
+  installmentReceipts: InstallmentReceipt[];
 }
 
 /** آیا این رکورد «اعلامی» است (بدون فیش/سند)؟ */

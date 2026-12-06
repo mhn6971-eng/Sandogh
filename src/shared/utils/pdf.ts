@@ -1,7 +1,8 @@
 /**
  * ساخت خروجی PDF از محتوای صفحه (نسخهٔ وب/PWA).
- * - عکس‌برداری مطمئن: ناحیهٔ خروجیِ خارج از صفحه موقتاً در دید قرار می‌گیرد تا خالی نیفتد.
- * - باز شدن PDF در تب جدید + دانلود به‌عنوان پشتیبان.
+ * - عکس‌برداری مطمئن: ناحیهٔ خروجیِ خارج از صفحه موقتاً در دید قرار می‌گیرد تا خالی نیفتد؛
+ *   اگر عکس‌برداری با scale=2 شکست خورد، با scale=1 دوباره تلاش می‌شود.
+ * - باز شدن PDF: اول تب جدید، سپس دانلود، و در نهایت هدایت همین صفحه — تا همیشه خروجی دیده شود.
  */
 
 import html2canvas from 'html2canvas';
@@ -14,8 +15,34 @@ function nextFrame(): Promise<void> {
   });
 }
 
+async function captureElement(element: HTMLElement): Promise<HTMLCanvasElement> {
+  try {
+    return await html2canvas(element, {
+      scale: 2,
+      backgroundColor: '#ffffff',
+      logging: false,
+      useCORS: true,
+      allowTaint: true,
+      scrollX: 0,
+      scrollY: 0,
+    });
+  } catch {
+    // در دستگاه‌های ضعیف، scale کوچک‌تر حافظهٔ کمتری می‌خواهد
+    return await html2canvas(element, {
+      scale: 1,
+      backgroundColor: '#ffffff',
+      logging: false,
+      useCORS: true,
+      allowTaint: true,
+      scrollX: 0,
+      scrollY: 0,
+    });
+  }
+}
+
 export async function exportElementToPdf(element: HTMLElement, filename: string): Promise<void> {
-  // اگر ناحیهٔ خروجی خارج از صفحه باشد، موقتاً در دید قرار می‌گیرد (html2canvas ناحیهٔ دور از صفحه را خالی برمی‌دارد)
+  // اگر ناحیهٔ خروجی خارج از صفحه باشد، موقتاً در دید قرار می‌گیرد
+  // (html2canvas ناحیهٔ دور از صفحه را گاهی خالی برمی‌دارد)
   const rect = element.getBoundingClientRect();
   const wasOffscreen = rect.left < -100 || rect.top < -100;
   const previousStyle = element.getAttribute('style') ?? null;
@@ -32,16 +59,7 @@ export async function exportElementToPdf(element: HTMLElement, filename: string)
 
   let canvas: HTMLCanvasElement;
   try {
-    canvas = await html2canvas(element, {
-      scale: 2,
-      backgroundColor: '#ffffff',
-      logging: false,
-      useCORS: true,
-      allowTaint: true,
-      scrollX: 0,
-      scrollY: 0,
-      windowWidth: Math.max(element.scrollWidth, 800),
-    });
+    canvas = await captureElement(element);
   } finally {
     if (wasOffscreen) {
       if (previousStyle === null) element.removeAttribute('style');
@@ -59,17 +77,32 @@ export async function exportElementToPdf(element: HTMLElement, filename: string)
     heightPx: canvas.height,
   });
 
-  // اول در تب جدید باز می‌شود؛ اگر پنجرهٔ بازشو مسدود شد، دانلود می‌شود
+  const blob = pdf.output('blob');
+  const url = URL.createObjectURL(blob);
+
+  // ۱) باز کردن در تب جدید
+  let opened = false;
   try {
-    const blob = pdf.output('blob');
-    const url = URL.createObjectURL(blob);
-    const opened = window.open(url, '_blank');
-    if (!opened) {
-      pdf.save(filename);
-    }
-    // آزادسازی حافظهٔ blob پس از مدتی
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    opened = window.open(url, '_blank') !== null;
   } catch {
-    pdf.save(filename);
+    opened = false;
   }
+
+  // ۲) دانلود با نام فایل (پشتیبان)
+  if (!opened) {
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      // ۳) آخرین راه: هدایت همین صفحه به PDF تا حتماً دیده شود
+      window.location.href = url;
+    }
+  }
+
+  setTimeout(() => URL.revokeObjectURL(url), 120_000);
 }

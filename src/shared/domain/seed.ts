@@ -9,7 +9,7 @@
  *   بدون مدرک پر نمی‌شوند و خالی می‌مانند تا از اکسل وارد شوند.
  */
 
-import type { AppData, Member, Payment } from './types';
+import type { AppData, Loan, Member, Payment } from './types';
 
 export const FUND_NAME = 'صندوق شب زنده‌داران';
 
@@ -17,7 +17,8 @@ export const SETTINGS: AppData['settings'] = {
   fundName: FUND_NAME,
   monthlyRatePerShare: 40_000_000, // از آذر ۱۴۰۵
   basePerShareUntilAban1405: 915_000_000, // تا پایان آبان ۱۴۰۵، بدون سود
-  totalContractualProfit: 9_438_000_000, // سود کل قراردادهای وام
+  totalContractualProfit: 9_438_000_000, // سود کل قراردادهای وام (شیت ۰۵)
+  announcedAccountBalance: 6_770_439_000, // ماندهٔ اعلامی حساب‌ها (شیت ۰۵ — مبنای ثابت)
 };
 
 const MEMBER_DEFS: [code: string, fullName: string, shares: number][] = [
@@ -45,7 +46,7 @@ export function seedMembers(): Member[] {
   return MEMBER_DEFS.map(([code, fullName, shares]) => ({
     id: code,
     code,
-    username: '',
+    username: code, // نام کاربری = کد عضو (مثل N001) — طبق توافق
     fullName,
     fatherName: '',
     shares,
@@ -82,11 +83,65 @@ export function seedPayments(): Payment[] {
   return payments;
 }
 
+/**
+ * قراردادهای وام — دقیقاً طبق شیت «۰۳-ثبت وام» اکسل (۱۸ قرارداد).
+ * تاریخ واریز وام از شمسی به ISO داخلی تبدیل شده؛ مقادیر بدون تغییر.
+ * اقساط پرداخت‌شده = «اقساط پرداخت‌شدهٔ اعلامی» همان شیت.
+ */
+const LOAN_DEFS: [
+  id: string,
+  borrowerName: string,
+  memberUsername: string | null,
+  borrowerType: 'member' | 'other',
+  principal: number,
+  profit: number,
+  installments: number,
+  disbursedAt: string,
+  paidInstallments: number,
+][] = [
+  ['وام-01', 'محمد صافی', 'N014', 'member', 3_000_000_000, 600_000_000, 10, '2026-02-14', 9],
+  ['وام-02', 'محمد صافی', 'N014', 'member', 1_200_000_000, 240_000_000, 10, '2026-02-14', 9],
+  ['وام-03', 'عباس براتی', 'N004', 'member', 500_000_000, 100_000_000, 10, '2026-02-24', 8],
+  ['وام-04', 'مسعود چاوشی', null, 'other', 3_000_000_000, 750_000_000, 10, '2026-05-10', 6],
+  ['وام-05', 'مرتضی براتی', 'N006', 'member', 3_000_000_000, 600_000_000, 10, '2026-05-15', 6],
+  ['وام-06', 'حسین براتی', null, 'other', 1_200_000_000, 240_000_000, 8, '2026-06-08', 5],
+  ['وام-07', 'داود بیگی', 'N010', 'member', 2_000_000_000, 400_000_000, 10, '2026-06-10', 5],
+  ['وام-08', 'بهزاد بیگی', 'N007', 'member', 2_500_000_000, 500_000_000, 10, '2026-07-06', 4],
+  ['وام-09', 'محمد صافی', 'N014', 'member', 3_000_000_000, 600_000_000, 10, '2026-08-23', 3],
+  ['وام-10', 'محمد صافی', 'N014', 'member', 4_000_000_000, 1_000_000_000, 10, '2026-08-23', 3],
+  ['وام-11', 'خانم کریمی', null, 'other', 2_000_000_000, 400_000_000, 10, '2026-09-01', 3],
+  ['وام-12', 'اسماعیل براتی', 'N003', 'member', 2_000_000_000, 400_000_000, 10, '2026-09-01', 3],
+  ['وام-13', 'سید جواد شکرالهی', null, 'other', 500_000_000, 100_000_000, 10, '2026-09-16', 2],
+  ['وام-14', 'محسن براتی', 'N005', 'member', 1_770_000_000, 354_000_000, 10, '2026-10-22', 2],
+  ['وام-15', 'ابراهیم براتی', 'N002', 'member', 1_770_000_000, 354_000_000, 10, '2026-10-22', 2],
+  ['وام-16', 'جواد بیگی', 'N009', 'member', 5_000_000_000, 1_000_000_000, 10, '2026-10-22', 1],
+  ['وام-17', 'اسماعیل نوروزی', 'N018', 'member', 4_000_000_000, 800_000_000, 10, '2026-10-22', 1],
+  ['وام-18', 'بهنام بیگی', 'N008', 'member', 5_000_000_000, 1_000_000_000, 10, '2026-11-16', 0],
+];
+
+export function seedLoans(): Loan[] {
+  return LOAN_DEFS.map(([id, borrowerName, memberUsername, borrowerType, principal, profit, installments, disbursedAt, paidInstallments]) => ({
+    id,
+    borrowerName,
+    memberUsername,
+    borrowerType,
+    principal,
+    profit,
+    installments,
+    disbursedAt,
+    paidInstallments,
+    notes: '',
+  }));
+}
+
 export function seedData(): AppData {
   return {
     version: 1,
     settings: { ...SETTINGS },
     members: seedMembers(),
     payments: seedPayments(),
+    loans: seedLoans(),
+    expenses: [], // شیت «۰۸-ثبت هزینه‌ها» فعلاً خالی است
+    installmentReceipts: [], // وصول فیش‌دار اقساط فعلاً ثبت نشده (شیت ۰۴: «ثبت نشده»)
   };
 }

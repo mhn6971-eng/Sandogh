@@ -1,9 +1,11 @@
 /**
  * انتخاب ماه و سال شمسی — از آذر ۱۴۰۵ به بعد (دورهٔ واریز ماهانه).
+ * ماه به‌صورت کشویی (SelectField) انتخاب می‌شود تا صفحه شلوغ نشود.
  */
 
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Radius, Spacing } from '@/theme/theme';
 import { ERA_START } from '@/shared/domain/calc';
@@ -25,86 +27,76 @@ export function MonthYearPicker({
   const theme = useTheme();
 
   const isMonthEnabled = (m: number) => year > ERA_START.year || m >= ERA_START.month;
+  const monthOptions = JALALI_MONTHS.map((name, i) => ({ key: String(i + 1), label: name })).filter((o) =>
+    isMonthEnabled(Number(o.key)),
+  );
 
   return (
-    <View style={{ gap: Spacing.two }}>
+    <View style={styles.row}>
       {/* انتخاب سال */}
-      <View style={styles.yearRow}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={year <= ERA_START.year}
-          onPress={() => onChange(year - 1, month)}
-          style={[styles.yearButton, { borderColor: theme.border, opacity: year <= ERA_START.year ? 0.4 : 1 }]}>
-          <ThemedText type="smallBold" style={{ color: theme.primary }}>
-            ‹ سال قبل
-          </ThemedText>
-        </Pressable>
-        <ThemedText type="default" style={{ fontWeight: '700' }}>
-          {toFaDigits(year)}
+      <View style={styles.yearCol}>
+        <ThemedText type="small" themeColor="textSecondary">
+          سال
         </ThemedText>
-        <Pressable
-          accessibilityRole="button"
-          disabled={year >= MAX_YEAR}
-          onPress={() => onChange(year + 1, month)}
-          style={[styles.yearButton, { borderColor: theme.border, opacity: year >= MAX_YEAR ? 0.4 : 1 }]}>
-          <ThemedText type="smallBold" style={{ color: theme.primary }}>
-            سال بعد ›
-          </ThemedText>
-        </Pressable>
+        <View style={styles.yearRow}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={year <= ERA_START.year}
+            onPress={() => onChange(year - 1, month)}
+            style={[styles.yearButton, { borderColor: theme.border, opacity: year <= ERA_START.year ? 0.4 : 1 }]}>
+            <ThemedText type="smallBold" style={{ color: theme.primary }}>
+              ›
+            </ThemedText>
+          </Pressable>
+          <ThemedText type="smallBold">{toFaDigits(year)}</ThemedText>
+          <Pressable
+            accessibilityRole="button"
+            disabled={year >= MAX_YEAR}
+            onPress={() => onChange(year + 1, month)}
+            style={[styles.yearButton, { borderColor: theme.border, opacity: year >= MAX_YEAR ? 0.4 : 1 }]}>
+            <ThemedText type="smallBold" style={{ color: theme.primary }}>
+              ‹
+            </ThemedText>
+          </Pressable>
+        </View>
       </View>
 
-      {/* انتخاب ماه */}
-      <View style={styles.monthsWrap}>
-        {JALALI_MONTHS.map((name, i) => {
-          const m = i + 1;
-          const enabled = isMonthEnabled(m);
-          const active = m === month;
-          return (
-            <Pressable
-              key={name}
-              accessibilityRole="button"
-              disabled={!enabled}
-              onPress={() => onChange(year, m)}
-              style={[
-                styles.monthPill,
-                {
-                  backgroundColor: active ? theme.primary : theme.backgroundElement,
-                  borderColor: active ? theme.primary : theme.border,
-                  opacity: enabled ? 1 : 0.35,
-                },
-              ]}>
-              <ThemedText type="smallBold" style={{ color: active ? theme.onPrimary : theme.textSecondary }}>
-                {name}
-              </ThemedText>
-            </Pressable>
-          );
-        })}
+      {/* انتخاب ماه — کشویی */}
+      <View style={{ flex: 1 }}>
+        <SelectField
+          label="ماه"
+          value={String(month)}
+          options={monthOptions}
+          onSelect={(key) => onChange(year, Number(key))}
+        />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row-reverse',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+  },
+  yearCol: {
+    gap: Spacing.one,
+    alignItems: 'center',
+  },
   yearRow: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.two,
+    borderWidth: 1,
+    borderRadius: Radius.two,
+    paddingHorizontal: Spacing.two,
+    minHeight: 46,
   },
   yearButton: {
     borderWidth: 1,
     borderRadius: Radius.full,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one + 2,
-  },
-  monthsWrap: {
-    flexDirection: 'row-reverse',
-    flexWrap: 'wrap',
-    gap: Spacing.one + 2,
-  },
-  monthPill: {
-    borderWidth: 1,
-    borderRadius: Radius.full,
-    paddingHorizontal: Spacing.two + 4,
-    paddingVertical: Spacing.one + 2,
+    paddingHorizontal: Spacing.two + 2,
+    paddingVertical: Spacing.one,
   },
 });

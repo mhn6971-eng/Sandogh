@@ -8,7 +8,7 @@
  * اجرا: npx tsx tests/calc.test.ts
  */
 
-import { DUE_STATUS_LABELS, memberReport, monthlyReport } from '../src/shared/domain/calc';
+import { DUE_STATUS_LABELS, cashThisMonthReport, fundBalanceReport, loanReport, memberLoans, memberReport, monthlyReport } from '../src/shared/domain/calc';
 import { seedData } from '../src/shared/domain/seed';
 import type { Payment } from '../src/shared/domain/types';
 
@@ -193,6 +193,43 @@ const deyRow = safaviWithFuture?.rows.find((r) => r.year === 1405 && r.month ===
 const okFuture = deyRow?.status === 'future' && deyRow.shortage === null && deyRow.cumulative === 1_910_000_000;
 console.log(`  ${okFuture ? '✅' : '❌'} ماه آینده (دی): وضعیت «آینده» + کسری «—» + جمع از پایه بدون تغییر`);
 if (!okFuture) failures += 1;
+
+console.log('');
+console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+console.log('آزمون ۶ — وام‌ها و موجودی (تطبیق با شیت‌های ۰۳/۰۴/۰۵/۰۹ اکسل)');
+console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+// «روز بررسی» اکسل ۳۰ آذر بود → امروز = ۱۴۰۵/۰۹/۳۰ (2026-12-21)
+const loans = loanReport(data, 1405, 9, '2026-12-21');
+check('اصل وام‌های پرداختی', loans.principalTotal, 45_440_000_000);
+check('جمع قراردادها (اصل + سود)', loans.contractsTotal, 54_878_000_000);
+check('مانده تا پایان اقساط', loans.remainingTotal, 36_082_400_000);
+check('قسط مقرر این ماه (آذر)', loans.dueInMonthTotal, 5_523_800_000);
+check('معوق تا روز بررسی (۳۰ آذر)', loans.overdueTotal, 3_759_000_000);
+const okCollected = loans.collectedThisMonth === null;
+console.log(`  ${okCollected ? '✅' : '❌'} وصول تاریخ‌دار ماه: «ثبت نشده» (بدون فیش — عددی حدس زده نمی‌شود)`);
+if (!okCollected) failures += 1;
+
+const bal = fundBalanceReport(data, 1405, 9, '2026-12-21');
+check('پول در حساب‌ها (اعلامی)', bal.announcedBalance, 6_770_439_000);
+check('سود کل قراردادهای وام', bal.totalProfitContracts, 9_438_000_000);
+check('سود متناظر اقساط پرداخت‌شدهٔ اعلامی', bal.paidProfitPortionTotal, 3_257_600_000);
+check('اصل طلبِ هنوز بازپرداخت‌نشده', bal.unpaidPrincipalTotal, 29_902_000_000);
+check('حساب + اصل طلب − هزینهٔ جدید', bal.balancePlusReceivables, 36_672_439_000);
+check('حساب احتمالی اگر همهٔ اقساط مانده برسند', bal.accountIfAllRemainingArrive, 42_852_839_000);
+check('برنامهٔ ماه بعد: واریز اعضا (انتظار)', bal.nextMonthDepositsExpected, 880_000_000);
+check('برنامهٔ ماه بعد: اقساط سررسید دی', bal.nextMonthInstallmentsDue, 5_019_800_000);
+check('پول احتمالیِ آخر ماه بعد', bal.nextMonthExpectedEnd, 12_670_239_000);
+
+const cash = cashThisMonthReport(data, 1405, 9, '2026-12-21');
+check('پول همین ماه: واریزی ثبت‌شدهٔ اعضا', cash.depositsThisMonth, 840_000_000);
+check('پول همین ماه: اقساط سررسید ماه', cash.installmentsDueThisMonth, 5_523_800_000);
+check('پول همین ماه: وام‌های پرداختی ماه', cash.loansDisbursedThisMonth, 0);
+
+// بدهی محمد صافی (N014) — ۴ وام، جدا از موجودی شخصی
+const safaviLoans = memberLoans(data, 'N014');
+const safaviDebt = safaviLoans.reduce((s, l) => s + (l.principal + l.profit) * (1 - l.paidInstallments / l.installments), 0);
+check('ماندهٔ بدهی وام‌های محمد صافی (۴ وام)', safaviDebt, 6_524_000_000);
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');

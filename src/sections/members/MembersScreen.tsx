@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
@@ -155,14 +156,10 @@ export default function MembersScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <ThemedText type="subtitle">{data.settings.fundName}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {formatNumber(data.members.length)} عضو · {formatNumber(totalShares)} سهم
-              {user ? ` · کاربر: ${user.username} (${ROLE_LABELS[user.role]})` : ''}
-            </ThemedText>
-          </View>
+        <ScreenHeader
+          title={data.settings.fundName}
+          subtitle={`${formatNumber(data.members.length)} عضو · ${formatNumber(totalShares)} سهم${user ? ` · کاربر: ${user.username} (${ROLE_LABELS[user.role]})` : ''}`}
+        >
           <PdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
           <SyncButton />
           <AppButton label={formOpen ? 'بستن فرم' : '＋ عضو جدید'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
@@ -171,7 +168,7 @@ export default function MembersScreen() {
             variant="ghost"
             onPress={() => confirmDialog('خروج از حساب', 'از حساب خود خارج می‌شوید؟', logout, { confirmLabel: 'خروج', destructive: false })}
           />
-        </View>
+        </ScreenHeader>
 
         {/* فرم افزودن/ویرایش */}
         {formOpen ? (

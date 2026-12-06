@@ -5,8 +5,8 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { seedData, SETTINGS } from './seed';
-import type { AppData, Member, Payment } from './types';
+import { seedData, seedLoans, SETTINGS } from './seed';
+import type { AppData, Expense, InstallmentReceipt, Loan, Member, Payment } from './types';
 
 const STORAGE_KEY = 'sandogh-shab:data:v1';
 
@@ -66,11 +66,89 @@ function sanitize(parsed: unknown): AppData | null {
     });
   }
 
+  // وام‌ها: دادهٔ قدیمی بدون فیلد loans → دانهٔ اکسل؛ آرایه (حتی خالی) → همان‌طور که کاربر خواسته
+  const loans: Loan[] = [];
+  if (Array.isArray(parsed.loans)) {
+    for (const l of parsed.loans) {
+      if (!isRecord(l)) continue;
+      if (typeof l.id !== 'string' || typeof l.borrowerName !== 'string') continue;
+      const principal = Number(l.principal);
+      const profit = Number(l.profit);
+      const installments = Number(l.installments);
+      if (!(principal > 0) || !(installments > 0)) continue;
+      const paidInstallments = Number(l.paidInstallments);
+      loans.push({
+        id: l.id,
+        borrowerName: l.borrowerName,
+        memberUsername: typeof l.memberUsername === 'string' && l.memberUsername ? l.memberUsername : null,
+        borrowerType: l.borrowerType === 'other' ? 'other' : 'member',
+        principal,
+        profit: profit > 0 ? profit : 0,
+        installments,
+        disbursedAt: typeof l.disbursedAt === 'string' && l.disbursedAt ? l.disbursedAt : null,
+        paidInstallments: paidInstallments > 0 ? Math.min(paidInstallments, installments) : 0,
+        notes: str(l.notes),
+      });
+    }
+  } else {
+    loans.push(...seedLoans());
+  }
+
+  const expenses: Expense[] = [];
+  if (Array.isArray(parsed.expenses)) {
+    for (const e of parsed.expenses) {
+      if (!isRecord(e)) continue;
+      if (typeof e.id !== 'string') continue;
+      const amount = Number(e.amount);
+      if (!(amount > 0)) continue;
+      expenses.push({
+        id: e.id,
+        date: typeof e.date === 'string' && e.date ? e.date : null,
+        title: str(e.title) || 'هزینه',
+        amount,
+        category: str(e.category),
+        trackingNumber: typeof e.trackingNumber === 'string' && e.trackingNumber ? e.trackingNumber : null,
+        notes: str(e.notes),
+      });
+    }
+  }
+
+  const installmentReceipts: InstallmentReceipt[] = [];
+  if (Array.isArray(parsed.installmentReceipts)) {
+    for (const rc of parsed.installmentReceipts) {
+      if (!isRecord(rc)) continue;
+      if (typeof rc.id !== 'string' || typeof rc.loanId !== 'string') continue;
+      const amount = Number(rc.amount);
+      if (!(amount > 0)) continue;
+      installmentReceipts.push({
+        id: rc.id,
+        loanId: rc.loanId,
+        date: typeof rc.date === 'string' && rc.date ? rc.date : null,
+        amount,
+        trackingNumber: typeof rc.trackingNumber === 'string' && rc.trackingNumber ? rc.trackingNumber : null,
+        notes: str(rc.notes),
+      });
+    }
+  }
+
+  // تنظیمات ذخیره‌شده روی پیش‌فرض‌ها (مثل ماندهٔ اعلامیِ قابل ویرایش) اولویت دارند
+  const saved = isRecord(parsed.settings) ? parsed.settings : {};
+  const num = (v: unknown, fallback: number): number => (Number(v) >= 0 ? Number(v) : fallback);
+
   return {
     version: 1,
-    settings: { ...SETTINGS },
+    settings: {
+      ...SETTINGS,
+      monthlyRatePerShare: num(saved.monthlyRatePerShare, SETTINGS.monthlyRatePerShare),
+      basePerShareUntilAban1405: num(saved.basePerShareUntilAban1405, SETTINGS.basePerShareUntilAban1405),
+      totalContractualProfit: num(saved.totalContractualProfit, SETTINGS.totalContractualProfit),
+      announcedAccountBalance: num(saved.announcedAccountBalance, SETTINGS.announcedAccountBalance),
+    },
     members,
     payments,
+    loans,
+    expenses,
+    installmentReceipts,
   };
 }
 

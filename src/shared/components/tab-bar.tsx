@@ -14,6 +14,7 @@ const TAB_ORDER: { name: string; label: string; icon: string }[] = [
   { name: 'payments', label: 'ثبت واریز', icon: '💰' },
   { name: 'monthly-report', label: 'گزارش ماهانه', icon: '📊' },
   { name: 'member-report', label: 'گزارش عضو', icon: '👤' },
+  { name: 'more', label: 'بیشتر', icon: '☰' },
 ];
 
 export function AppTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {

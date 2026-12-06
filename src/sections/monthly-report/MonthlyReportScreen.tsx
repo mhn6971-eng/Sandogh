@@ -7,6 +7,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
+import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Card, EmptyState, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
@@ -50,16 +51,13 @@ export default function MonthlyReportScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <ThemedText type="subtitle">گزارش واریز ماهانه</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {JALALI_MONTHS[month - 1]} {toFaDigits(year)}
-            </ThemedText>
-          </View>
+        <ScreenHeader
+          title="گزارش واریز ماهانه"
+          subtitle={`${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+        >
           <PdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
           <SyncButton />
-        </View>
+        </ScreenHeader>
 
         <MonthYearPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
 
