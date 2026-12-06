@@ -43,6 +43,19 @@ export default function ExpensesScreen() {
   const balance = useMemo(() => fundBalanceReport(data, 1405, 9), [data]);
   const total = data.expenses.reduce((s, e) => s + e.amount, 0);
 
+  // جستجو در فهرست هزینه‌ها (شرح، دسته، شماره پیگیری)
+  const [query, setQuery] = useState('');
+  const visibleExpenses = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return data.expenses;
+    return data.expenses.filter(
+      (e) =>
+        e.title.toLowerCase().includes(q) ||
+        e.category.toLowerCase().includes(q) ||
+        (e.trackingNumber ?? '').toLowerCase().includes(q),
+    );
+  }, [data.expenses, query]);
+
   const handleSave = () => {
     const amount = parseAmount(normalizeDigits(amountText));
     if (!title.trim()) return setError('شرح هزینه لازم است.');
@@ -154,7 +167,11 @@ export default function ExpensesScreen() {
           <EmptyState title="هزینه‌ای ثبت نشده" message="طبق شیت ۰۸ اکسل، فعلاً هزینه‌ای ثبت نشده است." />
         ) : (
           <View style={{ gap: Spacing.two }}>
-            {data.expenses.map((e) => (
+            <TextField label="جستجو" value={query} onChangeText={setQuery} placeholder="جستجوی شرح، دسته یا شماره پیگیری…" />
+            {visibleExpenses.length === 0 ? (
+              <EmptyState title="هزینه‌ای پیدا نشد" message="عبارت دیگری جستجو کنید." />
+            ) : null}
+            {visibleExpenses.map((e) => (
               <Card key={e.id} style={{ gap: Spacing.one }}>
                 <View style={styles.infoRow}>
                   <ThemedText type="smallBold" style={{ flex: 1 }}>{e.title}</ThemedText>

@@ -17,7 +17,8 @@ import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared
 import { SyncButton } from '@/shared/components/sync-button';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { useApp, type MemberInput } from '@/shared/domain/store';
-import { confirmDialog } from '@/shared/utils/dialog';
+import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
+import { backupFilename, buildBackupJson, downloadBackup, parseBackup, pickBackupFile } from '@/shared/utils/backup';
 import { formatNumber, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -35,7 +36,7 @@ const EMPTY_FORM: MemberInput = {
 };
 
 export default function MembersScreen() {
-  const { data, addMember, updateMember, deleteMember } = useApp();
+  const { data, addMember, updateMember, deleteMember, restoreBackup } = useApp();
   const { user, logout } = useAuth();
   const theme = useTheme();
   const exportRef = useExportRef();
@@ -315,6 +316,54 @@ export default function MembersScreen() {
             </ScrollView>
           </Card>
         )}
+
+        {/* پشتیبان‌گیری از داده‌ها */}
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>پشتیبان‌گیری از داده‌ها</SectionTitle>
+          <ThemedText type="small" themeColor="textSecondary">
+            داده‌ها روی همین دستگاه ذخیره می‌شوند؛ برای این‌که چیزی از بین نرود، هر چند وقت یک‌بار فایل پشتیبان
+            بگیرید. بازیابی، همهٔ داده‌های فعلی را با محتوای فایل جایگزین می‌کند.
+          </ThemedText>
+          <View style={styles.rowActions}>
+            <AppButton
+              label="⬇ دریافت فایل پشتیبان"
+              variant="secondary"
+              onPress={() => {
+                try {
+                  downloadBackup(buildBackupJson(data), backupFilename());
+                } catch {
+                  alertDialog('خطا', 'دریافت فایل پشتیبان ممکن نشد.');
+                }
+              }}
+            />
+            <AppButton
+              label="⬆ بازیابی از فایل"
+              variant="ghost"
+              onPress={async () => {
+                const text = await pickBackupFile();
+                if (!text) return;
+                const parsed = parseBackup(text);
+                if (!parsed.ok) {
+                  alertDialog('فایل معتبر نیست', parsed.error);
+                  return;
+                }
+                confirmDialog(
+                  'بازیابی از فایل پشتیبان',
+                  'همهٔ داده‌های فعلی با محتوای فایل جایگزین می‌شود. مطمئنید؟',
+                  () => {
+                    const result = restoreBackup(text);
+                    if (result.ok) {
+                      alertDialog('بازیابی انجام شد', 'داده‌ها از فایل پشتیبان جایگزین شدند.');
+                    } else {
+                      alertDialog('بازیابی ناموفق', result.error);
+                    }
+                  },
+                  { confirmLabel: 'بازیابی' },
+                );
+              }}
+            />
+          </View>
+        </Card>
 
         {/* ناحیهٔ خروجی PDF (بیرون از دید) */}
         <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>

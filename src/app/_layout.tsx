@@ -7,6 +7,7 @@ import { useColorScheme } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/shared/domain/auth';
 import { AppProvider, useApp } from '@/shared/domain/store';
+import { UpdateBanner } from '@/shared/components/update-banner';
 import { useTheme } from '@/theme/use-theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -31,6 +32,7 @@ function RootNavigator() {
           contentStyle: { backgroundColor: theme.background },
         }}
       />
+      <UpdateBanner />
     </>
   );
 }

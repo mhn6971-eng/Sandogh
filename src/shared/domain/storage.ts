@@ -18,7 +18,8 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-function sanitize(parsed: unknown): AppData | null {
+/** اعتبارسنجی و بازسازی داده‌ها — برای بارگذاری و بازیابی فایل پشتیبان */
+export function sanitizeAppData(parsed: unknown): AppData | null {
   if (!isRecord(parsed)) return null;
   if (!Array.isArray(parsed.members) || !Array.isArray(parsed.payments)) return null;
 
@@ -158,7 +159,7 @@ export async function loadData(): Promise<AppData> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (!raw) return seedData();
-    return sanitize(JSON.parse(raw)) ?? seedData();
+    return sanitizeAppData(JSON.parse(raw)) ?? seedData();
   } catch {
     return seedData();
   }

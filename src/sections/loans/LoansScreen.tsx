@@ -71,6 +71,19 @@ export default function LoansScreen() {
 
   const report = useMemo(() => loanReport(data, year, month), [data, year, month]);
 
+  // جستجو در فهرست وام‌ها (نام، شماره وام، کد عضو)
+  const [loanQuery, setLoanQuery] = useState('');
+  const visibleLoans = useMemo(() => {
+    const q = loanQuery.trim().toLowerCase();
+    if (!q) return report.rows;
+    return report.rows.filter(
+      ({ loan }) =>
+        loan.id.toLowerCase().includes(q) ||
+        loan.borrowerName.toLowerCase().includes(q) ||
+        (loan.memberUsername ?? '').toLowerCase().includes(q),
+    );
+  }, [report, loanQuery]);
+
   const loanOptions = data.loans.map((l) => ({ key: l.id, label: `${l.id} — ${l.borrowerName}` }));
 
   const openAdd = () => {
@@ -293,7 +306,11 @@ export default function LoansScreen() {
           <EmptyState title="وامی ثبت نشده" message="با دکمهٔ «＋ ثبت وام» قرارداد جدید ثبت کنید." />
         ) : (
           <View style={{ gap: Spacing.two }}>
-            {report.rows.map(({ loan, schedule, collectedWithReceipt }) => (
+            <TextField label="جستجو" value={loanQuery} onChangeText={setLoanQuery} placeholder="جستجوی نام، شماره وام یا کد عضو…" />
+            {visibleLoans.length === 0 ? (
+              <EmptyState title="وامی پیدا نشد" message="عبارت دیگری جستجو کنید." />
+            ) : null}
+            {visibleLoans.map(({ loan, schedule, collectedWithReceipt }) => (
               <Card key={loan.id} style={{ gap: Spacing.one }}>
                 <View style={styles.loanHeader}>
                   <View style={{ flex: 1, gap: 2 }}>

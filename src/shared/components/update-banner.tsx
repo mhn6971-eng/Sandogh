@@ -1,0 +1,116 @@
+/**
+ * اعلان «نسخهٔ جدید آمد» + ثبت Service Worker (فقط وب).
+ * وقتی نسخهٔ جدیدی روی هاست منتشر شود، نوار کوچکی پایین صفحه می‌آید:
+ * «نسخهٔ جدید برنامه آمده» با دکمهٔ «بروزرسانی» و «فعلاً نه».
+ */
+
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/shared/components/themed-text';
+import { Radius, Spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+export function UpdateBanner() {
+  const theme = useTheme();
+  const [updateReady, setUpdateReady] = useState(false);
+  const waitingRef = useRef<ServiceWorker | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+
+    const register = async () => {
+      try {
+        const registration = await navigator.serviceWorker.register('/sw.js');
+
+        const checkWaiting = () => {
+          if (registration.waiting && navigator.serviceWorker.controller) {
+            waitingRef.current = registration.waiting;
+            setUpdateReady(true);
+          }
+        };
+
+        registration.addEventListener('updatefound', () => {
+          const installing = registration.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed') checkWaiting();
+          });
+        });
+        checkWaiting();
+      } catch {
+        // ثبت SW شکست بخورد؛ برنامه عادی کار می‌کند.
+      }
+    };
+
+    void register();
+
+    const onControllerChange = () => {
+      // بعد از اعمال نسخهٔ جدید، یک‌بار صفحه تازه می‌شود.
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+    };
+  }, []);
+
+  if (!updateReady) return null;
+
+  return (
+    <View
+      style={[
+        styles.banner,
+        { backgroundColor: theme.backgroundElement, borderColor: theme.border, shadowColor: theme.text },
+      ]}>
+      <ThemedText type="smallBold" style={{ flex: 1 }}>
+        🔄 نسخهٔ جدید برنامه آمده
+      </ThemedText>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          waitingRef.current?.postMessage('SKIP_WAITING');
+        }}
+        style={({ pressed }) => [styles.button, { backgroundColor: theme.primary, opacity: pressed ? 0.8 : 1 }]}>
+        <ThemedText type="smallBold" style={{ color: '#fff' }}>
+          بروزرسانی
+        </ThemedText>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setUpdateReady(false)}
+        style={({ pressed }) => [styles.button, { backgroundColor: 'transparent', opacity: pressed ? 0.7 : 1 }]}>
+        <ThemedText type="small" themeColor="textSecondary">
+          فعلاً نه
+        </ThemedText>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  banner: {
+    position: 'absolute',
+    bottom: Spacing.four,
+    left: Spacing.two,
+    right: Spacing.two,
+    maxWidth: 480,
+    marginHorizontal: 'auto',
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.two,
+    padding: Spacing.two,
+    borderRadius: Radius.three,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+    zIndex: 100,
+  },
+  button: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    borderRadius: Radius.two,
+  },
+});

@@ -45,6 +45,8 @@ export default function PaymentsScreen() {
 
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  /** فیلتر پیگیری ماه: همه · کسری‌دار · واریز نکرده · معوق · در حال بررسی */
+  const [filter, setFilter] = useState<'all' | 'shortage' | 'awaiting' | 'overdue' | 'review'>('all');
 
   // ماه گزارش (پیش‌فرض: ماه جاری، حداقل شروع دوره)
   const t0 = isoToJalali(todayISO());
@@ -66,8 +68,14 @@ export default function PaymentsScreen() {
       .sort((a, b) => a.code.localeCompare(b.code))
       .filter(
         (m) => !q || m.fullName.includes(q) || m.username.includes(q) || m.phone.includes(q) || m.code.toLowerCase().includes(q.toLowerCase()),
-      );
-  }, [data.members, query]);
+      )
+      .filter((m) => {
+        const row = report.rows.find((r) => r.member.id === m.id);
+        if (filter === 'all') return true;
+        if (filter === 'shortage') return (row?.shortage ?? 0) > 0;
+        return row?.status === filter;
+      });
+  }, [data.members, query, filter, report]);
 
   const allPayments = useMemo(
     () => [...data.payments].sort((a, b) => (a.year === b.year ? b.month - a.month : b.year - a.year)),
@@ -117,9 +125,42 @@ export default function PaymentsScreen() {
 
         <TextField label="جستجو" value={query} onChangeText={setQuery} placeholder="جستجوی نام یا نام کاربری…" />
 
+        {/* فیلتر پیگیری ماه */}
+        <View style={styles.filterRow}>
+          {(
+            [
+              ['all', 'همه'],
+              ['shortage', 'کسری‌دار'],
+              ['awaiting', 'واریز نکرده'],
+              ['overdue', 'معوق'],
+              ['review', 'در حال بررسی'],
+            ] as const
+          ).map(([key, label]) => (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              onPress={() => setFilter(key)}
+              style={({ pressed }) => [
+                styles.filterChip,
+                {
+                  backgroundColor: filter === key ? theme.primary : theme.backgroundElement,
+                  borderColor: filter === key ? theme.primary : theme.border,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}>
+              <ThemedText type="smallBold" style={{ color: filter === key ? '#fff' : theme.textSecondary }}>
+                {label}
+              </ThemedText>
+            </Pressable>
+          ))}
+        </View>
+
         {/* فهرست اعضا — بازشونده (ثبت واریز + وضعیت ماه) */}
         {members.length === 0 ? (
-          <EmptyState title="عضوی پیدا نشد" message="عبارت دیگری جستجو کنید." />
+          <EmptyState
+            title={filter === 'all' ? 'عضوی پیدا نشد' : 'کسی با این وضعیت نیست'}
+            message={filter === 'all' ? 'عبارت دیگری جستجو کنید.' : 'در این فیلتر عضوی نیست؛ «همه» را بزنید.'}
+          />
         ) : (
           <View style={{ gap: Spacing.two }}>
             {members.map((m) => {
@@ -245,6 +286,13 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.six,
   },
   summaryGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
+  filterRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one },
+  filterChip: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   summaryBox: {
     flexGrow: 1,
     flexBasis: '30%',

@@ -9,6 +9,7 @@ import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData } from './storage';
+import { parseBackup } from '@/shared/utils/backup';
 import type { AppData, Expense, InstallmentReceipt, Loan, Member, Payment, PaymentMethod, PaymentReview } from './types';
 
 export interface MemberInput {
@@ -90,6 +91,8 @@ export interface AppApi {
   setAnnouncedBalance: (amount: number) => void;
   /** ویرایش هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) */
   setPlannedExpense: (amount: number) => void;
+  /** بازیابی داده‌ها از فایل پشتیبان (JSON) */
+  restoreBackup: (text: string) => { ok: true } | { ok: false; error: string };
   /** بروزرسانی و همگام‌سازی داده‌ها با نسخهٔ اصلی (فعلاً: بازخوانی از ذخیرهٔ دستگاه؛ بعداً با سرور) */
   syncData: () => Promise<void>;
 }
@@ -272,6 +275,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       setPlannedExpense: (amount) => {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, plannedExpenseNextMonth: amount } }));
+      },
+
+      restoreBackup: (text) => {
+        const parsed = parseBackup(text);
+        if (!parsed.ok) return { ok: false as const, error: parsed.error };
+        setData(parsed.data);
+        return { ok: true as const };
       },
 
       syncData: async () => {

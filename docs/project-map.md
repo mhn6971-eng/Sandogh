@@ -69,7 +69,8 @@ src/
 │       ├── jalali.ts                 تبدیل و قالب‌بندی تاریخ شمسی
 │       ├── format.ts                 اعداد ریالی با کاما
 │       ├── pdf-core.ts               ⭐ ساخت PDF خالص (تست‌پذیر در Node) از روی تصویر
-│       ├── pdf.ts                    html2canvas + exportElementToPdf (URL شیء PDF)
+│       ├── pdf.ts                    html-to-image + exportElementToPdf (URL شیء PDF)
+│       ├── backup.ts                 پشتیبان‌گیری/بازیابی فایل JSON
 │       └── dialog.ts                 پیام‌ها و تأییدها
 │
 ├── theme/                        🎨 رنگ‌ها، فاصله‌ها (theme.ts, use-theme.ts)
