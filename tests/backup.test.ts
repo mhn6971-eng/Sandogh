@@ -24,6 +24,24 @@ console.log('آزمون پشتیبان‌گیری (JSON) — رفت‌وبرگش
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
 const data = seedData();
+// فیلدهای جدید (توضیحات، بله، پیام‌ها) تا رفت‌وبرگشت واقعاً سنجیده شود
+data.payments[0].notes = 'کارت به کارت — تست';
+data.settings.baleBotToken = 'TOKEN-TEST';
+data.settings.baleChannelId = '@fund-test';
+data.notifications.push({
+  id: 'notif-test',
+  kind: 'receipt',
+  paymentId: data.payments[0].id,
+  memberId: data.payments[0].memberId,
+  memberName: 'تست',
+  amount: 123,
+  year: 1405,
+  month: 9,
+  notes: 'یادداشت تست',
+  receiptImage: null,
+  createdAt: '2026-12-06T10:00:00.000Z',
+  read: false,
+});
 const json = buildBackupJson(data);
 const parsed = parseBackup(json);
 checkBool('فایل پشتیبان معتبر است', parsed.ok);
@@ -33,6 +51,12 @@ if (parsed.ok) {
   checkStr('تعداد وام‌ها حفظ می‌شود', String(parsed.data.loans.length), String(data.loans.length));
   checkBool('مبلغ‌ها بدون تغییر', parsed.data.settings.announcedAccountBalance === data.settings.announcedAccountBalance);
   checkBool('نام کاربری‌ها (کد) حفظ می‌شود', parsed.data.members.every((m, i) => m.code === data.members[i].code));
+  checkStr('توضیحات واریز حفظ می‌شود', parsed.data.payments[0].notes, 'کارت به کارت — تست');
+  checkStr('توکن بله حفظ می‌شود', parsed.data.settings.baleBotToken, 'TOKEN-TEST');
+  checkStr('کانال بله حفظ می‌شود', parsed.data.settings.baleChannelId, '@fund-test');
+  checkStr('تعداد پیام‌ها حفظ می‌شود', String(parsed.data.notifications.length), '1');
+  checkStr('متن پیام حفظ می‌شود', parsed.data.notifications[0].notes, 'یادداشت تست');
+  checkBool('پیام خوانده‌نشده می‌ماند', parsed.data.notifications[0].read === false);
   // رفت‌وبرگشت دوم: پایداری
   const again = parseBackup(buildBackupJson(parsed.data));
   checkBool('رفت‌وبرگشت دوم هم سالم است', again.ok);

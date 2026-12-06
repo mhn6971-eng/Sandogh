@@ -51,21 +51,21 @@ const byId = (id: string) => {
   assert.equal(loanSchedule(byId('وام-09'), ERA_START.year, ERA_START.month).remainingTotal, 7 * 360_000_000);
 }
 
-// ————— واریزی‌های عقب‌افتاده (کسری تا روز بررسی) —————
+// ————— واریزی‌های عقب‌افتاده (فقط ماه‌های تمام‌شده — ماه جاری «در انتظار» است) —————
 {
-  const rows = overdueDeposits(data, TODAY);
-  // در ۳۰ آذر: فقط آذر (دورهٔ نرخ جدید) مقرر دارد و فقط N008 کسری دارد
-  assert.equal(rows.length, 1, 'only N008 has a shortage at 30 Azar');
+  // در ۳۰ آذر (ماه جاری): هنوز «عقب‌افتاده» نیست — طبق قاعدهٔ رنگ‌ها (روز ۱ تا ۳۰ = در انتظار)
+  const rowsMid = overdueDeposits(data, TODAY);
+  assert.equal(rowsMid.length, 0, 'current month is never overdue');
+
+  // روز بعد (۲ دی): آذر تمام شده و کسری N008 «عقب‌افتاده» است
+  const rows = overdueDeposits(data, '2026-12-22');
+  assert.equal(rows.length, 1, 'only N008 has a shortage for Azar');
   assert.equal(rows[0].member.username, 'N008');
   assert.equal(rows[0].month, ERA_START.month);
   // N008 یک سهم دارد: مقرر آذر ۴۰م، بدون واریز → کسری ۴۰م
   assert.equal(rows[0].due, 40_000_000);
   assert.equal(rows[0].paid, 0);
   assert.equal(rows[0].shortage, 40_000_000);
-
-  // روز بعد (اول دی): آذر همچنان کسری‌اش هست
-  const rows2 = overdueDeposits(data, '2026-12-22');
-  assert.ok(rows2.some((r) => r.member.username === 'N008' && r.month === ERA_START.month));
 }
 
 // ————— پیام بله —————

@@ -228,7 +228,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deletePayment: (id) => {
-        setData((prev) => ({ ...prev, payments: prev.payments.filter((p) => p.id !== id) }));
+        setData((prev) => ({
+          ...prev,
+          payments: prev.payments.filter((p) => p.id !== id),
+          // پیام مربوط به این واریز هم حذف می‌شود تا پیام یتیم نماند
+          notifications: prev.notifications.filter((n) => n.paymentId !== id),
+        }));
       },
 
       setPaymentReview: (id, review) => {

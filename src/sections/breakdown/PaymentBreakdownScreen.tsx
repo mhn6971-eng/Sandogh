@@ -195,11 +195,11 @@ export default function PaymentBreakdownScreen() {
                 {formatNumber(overdueRows.length)} مورد کسری · جمع کسری: {formatRial(overdueTotal)}
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                همهٔ ماه‌های دوره تا امروز که واریزی‌شان کامل نشده است.
+                ماه‌های گذشته که واریزی‌شان کامل نشده است. کسری ماه جاری «در انتظار» است و در تب «تفکیک ماه» دیده می‌شود.
               </ThemedText>
             </Card>
             {overdueRows.length === 0 ? (
-              <EmptyState title="واریزی عقب‌افتاده‌ای نیست" message="همهٔ واریزها تکمیل است 🎉" />
+              <EmptyState title="واریزی عقب‌افتاده‌ای نیست" message="ماه گذشته‌ای با کسری وجود ندارد 🎉" />
             ) : (
               overdueRows.map((r) => (
                 <Card key={`${r.member.id}-${r.year}-${r.month}`} style={{ gap: 2 }}>

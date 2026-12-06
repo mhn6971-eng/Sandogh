@@ -18,9 +18,13 @@ export default function TabsLayout() {
       <Tabs.Screen name="payments" />
       <Tabs.Screen name="member-report" />
       <Tabs.Screen name="loans" />
+      <Tabs.Screen name="loan-breakdown" />
+      <Tabs.Screen name="payment-breakdown" />
+      <Tabs.Screen name="messages" />
       <Tabs.Screen name="expenses" />
       <Tabs.Screen name="balance" />
       <Tabs.Screen name="cash" />
+      <Tabs.Screen name="settings" />
     </Tabs>
   );
 }

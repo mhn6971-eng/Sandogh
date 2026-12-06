@@ -55,7 +55,8 @@ export default function MessagesScreen() {
                 {!n.read ? <Pill label="جدید" tone="warning" /> : null}
               </View>
               <ThemedText type="small" themeColor="textSecondary">
-                {formatCreated(n.createdAt)} · {JALALI_MONTHS[(n.month - 1) % 12]} {toFaDigits(n.year)} · مبلغ:{' '}
+                {formatCreated(n.createdAt)} ·{' '}
+                {n.month >= 1 && n.month <= 12 ? `${JALALI_MONTHS[n.month - 1]} ${toFaDigits(n.year)}` : 'ماه نامشخص'} · مبلغ:{' '}
                 {formatRial(n.amount)}
               </ThemedText>
               {n.notes ? <ThemedText type="small">توضیحات عضو: {n.notes}</ThemedText> : null}

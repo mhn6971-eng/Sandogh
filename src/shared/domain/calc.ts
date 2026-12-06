@@ -483,13 +483,13 @@ export interface OverdueDepositRow {
   shortage: number;
 }
 
-/** «واریزی‌های عقب‌افتاده»: همهٔ کسری‌های ماه‌های گذشته تا ماه جاری (مثل اکسل) */
+/** «واریزی‌های عقب‌افتاده»: کسری ماه‌هایی که تمام شده‌اند (طبق قاعدهٔ رنگ‌ها: ماه جاری «در انتظار» است، نه عقب‌افتاده) */
 export function overdueDeposits(data: AppData, today: ISODate = todayISO()): OverdueDepositRow[] {
   const t = isoToJalali(today);
   const rows: OverdueDepositRow[] = [];
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
-  while (compareYearMonth(y, m, t.jy, t.jm) <= 0) {
+  while (compareYearMonth(y, m, t.jy, t.jm) < 0) {
     for (const member of data.members) {
       const due = dueOfMember(data.settings, member, y, m);
       const paid = paidOfMember(data.payments, member.id, y, m);
