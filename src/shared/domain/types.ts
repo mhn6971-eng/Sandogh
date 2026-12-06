@@ -85,6 +85,8 @@ export interface Expense {
   category: string;
   trackingNumber: string | null;
   notes: string;
+  /** عکس فیش هزینه — در صورت وجود (شیت ۰۸، ستون «فیش») */
+  receiptImage: string | null;
 }
 
 /**
@@ -108,6 +110,8 @@ export interface FundSettings {
   totalContractualProfit: number; // سود کل قراردادهای وام (سرانهٔ سهم‌ها)
   /** ماندهٔ اعلامی حساب‌ها (شیت ۰۵) — مبنای ثابت؛ واریزی/اقساط/وام ماه دوباره به آن اضافه نمی‌شود */
   announcedAccountBalance: number;
+  /** هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) — از «پول احتمالیِ آخر ماه بعد» کم می‌شود */
+  plannedExpenseNextMonth: number;
 }
 
 export interface AppData {

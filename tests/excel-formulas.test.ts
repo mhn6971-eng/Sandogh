@@ -186,6 +186,13 @@ check('وام-18 با ۵ قسط پرداخت‌شده — معوق (O شیت ۰�
 const loan01Dey = loanSchedule(data.loans.find((l) => l.id === 'وام-01')!, 1405, 10, '2026-12-21');
 check('وام-01 در دی (پایان اقساط ۱۴۰۵/۰۹) — قسط مقرر = 0', loan01Dey.dueInMonth, 0);
 
+// خانهٔ زرد (E10 شیت ۰۵): هزینهٔ برنامه‌ایِ ثبت‌نشده از «پول احتمالیِ آخر ماه» کم می‌شود
+const dataP = seedData();
+check('E10: هزینهٔ برنامه‌ای پیش‌فرض', dataP.settings.plannedExpenseNextMonth, 0);
+dataP.settings.plannedExpenseNextMonth = 200_000_000;
+const balP = fundBalanceReport(dataP, 1405, 9, '2026-12-21');
+check('F10 با هزینهٔ برنامه‌ای ۲۰۰M = 12,670.239M − 200M', balP.nextMonthExpectedEnd, 12_470_239_000);
+
 // SUMIFS اکسل (B4 شیت ۰۶): واریزی هر ماهی با شمارهٔ ماه ≤ ماه انتخابی شمرده می‌شود
 const dataS = seedData();
 const oldPay: Payment = {

@@ -4,8 +4,9 @@
  */
 
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
@@ -17,9 +18,12 @@ import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { fundBalanceReport } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { confirmDialog } from '@/shared/utils/dialog';
+import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount } from '@/shared/utils/format';
 import { formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
+
+/** سقف اندازهٔ عکس فیش (کاراکتر data URL) — مثل فرم واریز */
+const MAX_IMAGE_CHARS = 1_500_000;
 
 export default function ExpensesScreen() {
   const { data, addExpense, deleteExpense } = useApp();
@@ -33,6 +37,7 @@ export default function ExpensesScreen() {
   const [category, setCategory] = useState('');
   const [tracking, setTracking] = useState('');
   const [notes, setNotes] = useState('');
+  const [receiptImage, setReceiptImage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const balance = useMemo(() => fundBalanceReport(data, 1405, 9), [data]);
@@ -49,6 +54,7 @@ export default function ExpensesScreen() {
       category: category.trim(),
       trackingNumber: tracking.trim() || null,
       notes: notes.trim(),
+      receiptImage,
     });
     setFormOpen(false);
     setDate(null);
@@ -57,7 +63,28 @@ export default function ExpensesScreen() {
     setCategory('');
     setTracking('');
     setNotes('');
+    setReceiptImage(null);
     setError(null);
+  };
+
+  const pickImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.5,
+        base64: true,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      if (uri.length > MAX_IMAGE_CHARS) {
+        alertDialog('حجم عکس زیاد است', 'عکس فیش حجم زیادی دارد؛ لطفاً عکس کوچک‌تری انتخاب کنید.');
+        return;
+      }
+      setReceiptImage(uri);
+    } catch {
+      alertDialog('خطا', 'انتخاب عکس ممکن نشد.');
+    }
   };
 
   return (
@@ -103,6 +130,14 @@ export default function ExpensesScreen() {
             <TextField label="دسته" value={category} onChangeText={setCategory} />
             <TextField label="شماره پیگیری/فیش" value={tracking} onChangeText={setTracking} />
             <TextField label="یادداشت" value={notes} onChangeText={setNotes} />
+            {receiptImage ? (
+              <View style={{ gap: Spacing.one }}>
+                <Image source={{ uri: receiptImage }} style={styles.receiptThumb} resizeMode="cover" />
+                <AppButton label="حذف عکس فیش" variant="ghost" onPress={() => setReceiptImage(null)} />
+              </View>
+            ) : (
+              <AppButton label="📎 انتخاب عکس فیش" variant="secondary" onPress={pickImage} />
+            )}
             {error ? (
               <ThemedText type="small" style={{ color: theme.danger }}>
                 {error}
@@ -127,7 +162,7 @@ export default function ExpensesScreen() {
                 </View>
                 <View style={styles.infoRow}>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {e.date ? formatJalaliShort(e.date) : '—'} {e.category ? `· ${e.category}` : ''}
+                    {e.date ? formatJalaliShort(e.date) : '—'} {e.category ? `· ${e.category}` : ''} {e.receiptImage ? '· 📎 فیش' : ''}
                   </ThemedText>
                   <AppButton
                     label="حذف"
@@ -135,6 +170,9 @@ export default function ExpensesScreen() {
                     onPress={() => confirmDialog('حذف هزینه', `${e.title} حذف شود؟`, () => deleteExpense(e.id), { confirmLabel: 'حذف' })}
                   />
                 </View>
+                {e.receiptImage ? (
+                  <Image source={{ uri: e.receiptImage }} style={styles.receiptThumbSmall} resizeMode="cover" />
+                ) : null}
               </Card>
             ))}
           </View>
@@ -144,10 +182,11 @@ export default function ExpensesScreen() {
           <ExportHeader title="ثبت هزینه‌ها" subtitle={`جمع هزینه‌ها: ${formatRial(total)}`} />
           {data.expenses.map((e) => (
             <View key={`x${e.id}`} style={styles.exportRow}>
-              <ThemedText type="small" style={{ width: '18%' }}>{e.date ? formatJalaliShort(e.date) : '—'}</ThemedText>
-              <ThemedText type="small" style={{ width: '32%' }}>{e.title}</ThemedText>
-              <ThemedText type="small" style={{ width: '25%' }}>{formatRial(e.amount)}</ThemedText>
-              <ThemedText type="small" style={{ width: '25%' }}>{e.category || '—'}</ThemedText>
+              <ThemedText type="small" style={{ width: '16%' }}>{e.date ? formatJalaliShort(e.date) : '—'}</ThemedText>
+              <ThemedText type="small" style={{ width: '28%' }}>{e.title}</ThemedText>
+              <ThemedText type="small" style={{ width: '22%' }}>{formatRial(e.amount)}</ThemedText>
+              <ThemedText type="small" style={{ width: '20%' }}>{e.category || '—'}</ThemedText>
+              <ThemedText type="small" style={{ width: '14%' }}>{e.receiptImage ? 'فیش دارد' : '—'}</ThemedText>
             </View>
           ))}
         </View>
@@ -170,6 +209,8 @@ const styles = StyleSheet.create({
   headerButtons: { flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' },
   infoRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
   formActions: { flexDirection: 'row-reverse', gap: Spacing.two },
+  receiptThumb: { width: '100%', height: 160, borderRadius: 10 },
+  receiptThumbSmall: { width: 72, height: 72, borderRadius: 8 },
   exportArea: {
     position: 'absolute',
     top: 0,

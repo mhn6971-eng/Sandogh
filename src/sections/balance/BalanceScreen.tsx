@@ -33,11 +33,13 @@ function InfoRow({ label, value, strong, tone }: { label: string; value: string;
 }
 
 export default function BalanceScreen() {
-  const { data, setAnnouncedBalance } = useApp();
+  const { data, setAnnouncedBalance, setPlannedExpense } = useApp();
   const theme = useTheme();
   const exportRef = useExportRef();
   const [editing, setEditing] = useState(false);
   const [balanceText, setBalanceText] = useState('');
+  const [editingPlanned, setEditingPlanned] = useState(false);
+  const [plannedText, setPlannedText] = useState('');
 
   const report = useMemo(() => fundBalanceReport(data, ERA_START.year, ERA_START.month), [data]);
   const nextMonthName = JALALI_MONTHS[ERA_START.month]; // ماه بعد آذر = دی
@@ -91,7 +93,34 @@ export default function BalanceScreen() {
             label="کل پولی که ممکن است برسد"
             value={formatRial(report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue)}
           />
-          <InfoRow label="پول احتمالیِ آخر ماه" value={formatRial(report.nextMonthExpectedEnd)} strong tone={theme.primary} />
+          <InfoRow
+            label="هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد)"
+            value={formatRial(report.plannedExpenseNextMonth)}
+            tone={report.plannedExpenseNextMonth > 0 ? theme.warning : undefined}
+          />
+          <AppButton
+            label={editingPlanned ? 'ذخیرهٔ هزینهٔ برنامه‌ای' : 'ویرایش هزینهٔ برنامه‌ای'}
+            variant="secondary"
+            onPress={() => {
+              if (editingPlanned) {
+                const v = parseAmount(normalizeDigits(plannedText));
+                if (v !== null && v >= 0) setPlannedExpense(v);
+                setEditingPlanned(false);
+              } else {
+                setPlannedText(String(report.plannedExpenseNextMonth));
+                setEditingPlanned(true);
+              }
+            }}
+          />
+          {editingPlanned ? (
+            <TextField
+              label="هزینهٔ برنامه‌ایِ ماه بعد (ریال)"
+              value={plannedText}
+              onChangeText={setPlannedText}
+              keyboardType="number-pad"
+            />
+          ) : null}
+          <InfoRow label="پول احتمالیِ آخر ماه (پس از هزینهٔ برنامه‌ای)" value={formatRial(report.nextMonthExpectedEnd)} strong tone={theme.primary} />
           <ThemedText type="small" themeColor="textSecondary">
             «پیش‌بینی» است، نه وصول قطعی. ماندهٔ اعلامی مبنای ثابت است و واریزی/اقساط/وامِ ماه دوباره به آن اضافه نمی‌شود.
           </ThemedText>
@@ -116,7 +145,8 @@ export default function BalanceScreen() {
           <InfoRow label="جمع هزینه‌ها" value={formatRial(report.expensesTotal)} />
           <InfoRow label="حساب + اصل طلب − هزینه" value={formatRial(report.balancePlusReceivables)} />
           <InfoRow label={`پیش‌بینی ${nextMonthName}: واریز + اقساط`} value={formatRial(report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue)} />
-          <InfoRow label="پول احتمالیِ آخر ماه بعد" value={formatRial(report.nextMonthExpectedEnd)} />
+          <InfoRow label="هزینهٔ برنامه‌ایِ ثبت‌نشده" value={formatRial(report.plannedExpenseNextMonth)} />
+          <InfoRow label="پول احتمالیِ آخر ماه بعد (پس از هزینهٔ برنامه‌ای)" value={formatRial(report.nextMonthExpectedEnd)} />
           <InfoRow label="حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد)" value={formatRial(report.accountIfAllRemainingArrive)} />
         </View>
       </ScrollView>

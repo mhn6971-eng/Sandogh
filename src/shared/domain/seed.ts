@@ -19,6 +19,7 @@ export const SETTINGS: AppData['settings'] = {
   basePerShareUntilAban1405: 915_000_000, // تا پایان آبان ۱۴۰۵، بدون سود
   totalContractualProfit: 9_438_000_000, // سود کل قراردادهای وام (شیت ۰۵)
   announcedAccountBalance: 6_770_439_000, // ماندهٔ اعلامی حساب‌ها (شیت ۰۵ — مبنای ثابت)
+  plannedExpenseNextMonth: 0, // هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵)
 };
 
 const MEMBER_DEFS: [code: string, fullName: string, shares: number][] = [

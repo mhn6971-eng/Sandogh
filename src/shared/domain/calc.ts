@@ -483,7 +483,9 @@ export interface FundBalanceReport {
   nextMonthDepositsExpected: number;
   /** برنامهٔ ماه بعد: اقساط سررسید ماه بعد */
   nextMonthInstallmentsDue: number;
-  /** پول احتمالیِ آخر ماه بعد (برآورد) */
+  /** هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) */
+  plannedExpenseNextMonth: number;
+  /** پول احتمالیِ آخر ماه بعد (برآورد — پس از کسر هزینهٔ برنامه‌ای) */
   nextMonthExpectedEnd: number;
 }
 
@@ -500,6 +502,7 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
   const nextMonthDue = data.loans.reduce((s, l) => s + loanSchedule(l, nm.jy, nm.jm, today).dueInMonth, 0);
   const totalShares = data.members.reduce((s, m) => s + m.shares, 0);
   const nextMonthDepositsExpected = totalShares * data.settings.monthlyRatePerShare;
+  const plannedExpenseNextMonth = data.settings.plannedExpenseNextMonth;
 
   return {
     announcedBalance,
@@ -512,7 +515,10 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
     accountIfAllRemainingArrive: announcedBalance + loans.remainingTotal - expensesTotal,
     nextMonthDepositsExpected,
     nextMonthInstallmentsDue: nextMonthDue,
-    nextMonthExpectedEnd: announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue,
+    plannedExpenseNextMonth,
+    // طبق F10 شیت ۰۵: مانده − هزینه‌ها + واریز اعضا + اقساط سررسید − هزینهٔ برنامه‌ای
+    nextMonthExpectedEnd:
+      announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth,
   };
 }
 

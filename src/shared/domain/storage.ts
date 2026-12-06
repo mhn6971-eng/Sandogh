@@ -109,6 +109,7 @@ function sanitize(parsed: unknown): AppData | null {
         category: str(e.category),
         trackingNumber: typeof e.trackingNumber === 'string' && e.trackingNumber ? e.trackingNumber : null,
         notes: str(e.notes),
+        receiptImage: typeof e.receiptImage === 'string' && e.receiptImage ? e.receiptImage : null,
       });
     }
   }
@@ -143,6 +144,7 @@ function sanitize(parsed: unknown): AppData | null {
       basePerShareUntilAban1405: num(saved.basePerShareUntilAban1405, SETTINGS.basePerShareUntilAban1405),
       totalContractualProfit: num(saved.totalContractualProfit, SETTINGS.totalContractualProfit),
       announcedAccountBalance: num(saved.announcedAccountBalance, SETTINGS.announcedAccountBalance),
+      plannedExpenseNextMonth: num(saved.plannedExpenseNextMonth, SETTINGS.plannedExpenseNextMonth),
     },
     members,
     payments,

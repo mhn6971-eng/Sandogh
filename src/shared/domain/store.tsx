@@ -57,6 +57,7 @@ export interface ExpenseInput {
   category: string;
   trackingNumber: string | null;
   notes: string;
+  receiptImage: string | null;
 }
 
 export interface InstallmentReceiptInput {
@@ -87,6 +88,8 @@ export interface AppApi {
   deleteInstallmentReceipt: (id: string) => void;
   /** ویرایش ماندهٔ اعلامی حساب‌ها (شیت ۰۵) */
   setAnnouncedBalance: (amount: number) => void;
+  /** ویرایش هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) */
+  setPlannedExpense: (amount: number) => void;
   /** بروزرسانی و همگام‌سازی داده‌ها با نسخهٔ اصلی (فعلاً: بازخوانی از ذخیرهٔ دستگاه؛ بعداً با سرور) */
   syncData: () => Promise<void>;
 }
@@ -265,6 +268,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       setAnnouncedBalance: (amount) => {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, announcedAccountBalance: amount } }));
+      },
+
+      setPlannedExpense: (amount) => {
+        setData((prev) => ({ ...prev, settings: { ...prev.settings, plannedExpenseNextMonth: amount } }));
       },
 
       syncData: async () => {
