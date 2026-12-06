@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DesignerCredit } from '@/shared/components/designer-credit';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
@@ -401,6 +402,7 @@ export default function MembersScreen() {
           ))}
           <ThemedText type="smallBold">مجموع سهم‌ها: {formatNumber(totalShares)} سهم</ThemedText>
         </View>
+        <DesignerCredit />
       </ScrollView>
 
       {/* صفحهٔ جدا: اطلاعات کامل عضو (نمای موبایل) */}

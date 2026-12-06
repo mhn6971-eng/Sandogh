@@ -189,11 +189,16 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
         fromRole: m.fromRole === 'accountant' || m.fromRole === 'manager' ? m.fromRole : 'member',
         fromMemberId: typeof m.fromMemberId === 'string' && m.fromMemberId ? m.fromMemberId : null,
         fromName: str(m.fromName),
-        to: m.to === 'accountant' ? 'accountant' : 'manager',
+        to: m.to === 'accountant' || m.to === 'member' ? m.to : 'manager',
+        toMemberId: typeof m.toMemberId === 'string' && m.toMemberId ? m.toMemberId : null,
         kind: m.kind === 'complaint' || m.kind === 'suggestion' ? m.kind : 'other',
         body: m.body,
         createdAt: typeof m.createdAt === 'string' ? m.createdAt : new Date().toISOString(),
-        read: m.read === true,
+        readBy: Array.isArray(m.readBy)
+          ? m.readBy.filter((x): x is string => typeof x === 'string')
+          : m.read === true
+            ? ['*']
+            : [],
         reply: typeof m.reply === 'string' && m.reply ? m.reply : null,
       });
     }

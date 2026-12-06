@@ -69,11 +69,37 @@ export default function MessagesScreen() {
   const [to, setTo] = useState<'manager' | 'accountant'>('accountant');
   const [kind, setKind] = useState<UserMessage['kind']>('suggestion');
   const [body, setBody] = useState('');
+  /** ارسال پیام به اعضا توسط مدیر/حسابدار — 'all' = همگانی */
+  const [memberTarget, setMemberTarget] = useState<string>('all');
+  const [memberBody, setMemberBody] = useState('');
 
-  const received = data.messages.filter(
-    (m) => role !== 'member' && m.to === (role === 'manager' ? 'manager' : 'accountant'),
-  );
+  const received = data.messages.filter((m) => {
+    if (role === 'member') {
+      return m.to === 'member' && (m.toMemberId === null || m.toMemberId === user?.memberId);
+    }
+    return m.to === (role === 'manager' ? 'manager' : 'accountant');
+  });
   const sent = data.messages.filter((m) => m.fromUsername === user?.username);
+  const isUnread = (m: UserMessage) => !m.readBy.includes('*') && !m.readBy.includes(user?.username ?? '');
+
+  const handleSendToMembers = () => {
+    if (!memberBody.trim()) {
+      alertDialog('خالی است', 'متن پیام را بنویسید.');
+      return;
+    }
+    addUserMessage({
+      fromUsername: user?.username ?? '',
+      fromRole: role,
+      fromMemberId: user?.memberId ?? null,
+      fromName: role === 'accountant' ? 'حسابدار' : 'مدیر',
+      to: 'member',
+      toMemberId: memberTarget === 'all' ? null : memberTarget,
+      kind: 'other',
+      body: memberBody.trim(),
+    });
+    setMemberBody('');
+    alertDialog('ارسال شد ✓', memberTarget === 'all' ? 'پیام برای همهٔ اعضا ارسال شد.' : 'پیام برای عضو ارسال شد.');
+  };
 
   const handleSend = () => {
     if (!body.trim()) {
@@ -103,6 +129,32 @@ export default function MessagesScreen() {
           {role === 'accountant' && unread > 0 ? <AppButton label="خواندن همه" variant="secondary" onPress={markNotificationsRead} /> : null}
           <SyncButton />
         </ScreenHeader>
+
+        {/* ارسال پیام به اعضا — مدیر/حسابدار */}
+        {role !== 'member' ? (
+          <Card style={{ gap: Spacing.two }}>
+            <SectionTitle>ارسال پیام به اعضا</SectionTitle>
+            <SelectField
+              label="گیرنده"
+              value={memberTarget}
+              options={[
+                { key: 'all', label: 'همهٔ اعضا (همگانی)' },
+                ...[...data.members]
+                  .sort((a, b) => a.code.localeCompare(b.code))
+                  .map((m) => ({ key: m.id, label: `${m.code} — ${m.fullName}` })),
+              ]}
+              onSelect={setMemberTarget}
+            />
+            <TextField
+              label="متن پیام"
+              value={memberBody}
+              onChangeText={setMemberBody}
+              multiline
+              placeholder="مثلاً: لطفاً اقساط ماه جاری را واریز نمایید — یا اطلاعیهٔ جلسهٔ صندوق…"
+            />
+            <AppButton label="ارسال به اعضا" onPress={handleSendToMembers} style={{ alignSelf: 'flex-start' }} />
+          </Card>
+        ) : null}
 
         {/* ارسال پیام جدید */}
         <Card style={{ gap: Spacing.two }}>
@@ -139,48 +191,49 @@ export default function MessagesScreen() {
           <AppButton label="ارسال پیام" onPress={handleSend} style={{ alignSelf: 'flex-start' }} />
         </Card>
 
-        {/* پیام‌های دریافتی — مدیر/حسابدار */}
-        {role !== 'member' ? (
-          <>
-            <SectionTitle>پیام‌های دریافتی ({toFaDigits(received.length)})</SectionTitle>
-            {received.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                پیام دریافتی ندارید.
-              </ThemedText>
-            ) : (
-              received.map((m) => (
-                <Card key={m.id} style={{ gap: Spacing.one }}>
-                  <View style={styles.rowHeader}>
-                    <ThemedText type="smallBold" style={{ flex: 1 }}>
-                      {m.fromName} ({m.fromUsername})
-                    </ThemedText>
-                    <Pill label={KIND_LABEL[m.kind]} tone={m.kind === 'complaint' ? 'danger' : m.kind === 'suggestion' ? 'success' : 'neutral'} />
-                    {!m.read ? <Pill label="جدید" tone="warning" /> : null}
-                  </View>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {formatCreated(m.createdAt)}
+        {/* پیام‌های دریافتی — پیام‌های مدیر/حسابدار برای اعضا + پیام‌های اعضا برای مدیر/حسابدار */}
+        <>
+          <SectionTitle>پیام‌های دریافتی ({toFaDigits(received.length)})</SectionTitle>
+          {received.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              پیام دریافتی ندارید.
+            </ThemedText>
+          ) : (
+            received.map((m) => (
+              <Card key={m.id} style={{ gap: Spacing.one }}>
+                <View style={styles.rowHeader}>
+                  <ThemedText type="smallBold" style={{ flex: 1 }}>
+                    از {m.fromName}
                   </ThemedText>
-                  <ThemedText type="small">{m.body}</ThemedText>
-                  {m.reply ? (
-                    <ThemedText type="small" themeColor="primary">
-                      پاسخ شما: {m.reply}
-                    </ThemedText>
-                  ) : (
-                    <ReplyBox messageId={m.id} />
-                  )}
-                  {!m.read ? (
-                    <AppButton
-                      label="خوانده شد"
-                      variant="ghost"
-                      onPress={() => markMessageRead(m.id)}
-                      style={{ alignSelf: 'flex-start', paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
-                    />
+                  {m.toMemberId === null && m.to === 'member' ? <Pill label="همگانی" tone="primary" /> : null}
+                  {role !== 'member' ? (
+                    <Pill label={KIND_LABEL[m.kind]} tone={m.kind === 'complaint' ? 'danger' : m.kind === 'suggestion' ? 'success' : 'neutral'} />
                   ) : null}
-                </Card>
-              ))
-            )}
-          </>
-        ) : null}
+                  {isUnread(m) ? <Pill label="جدید" tone="warning" /> : null}
+                </View>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {formatCreated(m.createdAt)}
+                </ThemedText>
+                <ThemedText type="small">{m.body}</ThemedText>
+                {m.reply ? (
+                  <ThemedText type="small" themeColor="primary">
+                    {role === 'member' ? 'پاسخ:' : 'پاسخ شما:'} {m.reply}
+                  </ThemedText>
+                ) : role !== 'member' ? (
+                  <ReplyBox messageId={m.id} />
+                ) : null}
+                {isUnread(m) ? (
+                  <AppButton
+                    label="دیدم"
+                    variant="ghost"
+                    onPress={() => markMessageRead(m.id, user?.username ?? '')}
+                    style={{ alignSelf: 'flex-start', paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
+                  />
+                ) : null}
+              </Card>
+            ))
+          )}
+        </>
 
         {/* پیام‌های ارسالی من + پاسخ‌ها */}
         <SectionTitle>پیام‌های ارسالی من ({toFaDigits(sent.length)})</SectionTitle>

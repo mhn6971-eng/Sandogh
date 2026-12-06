@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/shared/domain/auth';
 import { AppProvider, useApp } from '@/shared/domain/store';
 import { SyncStatusBanner } from '@/shared/components/sync-status';
+import { NewMessageModal } from '@/shared/components/new-message-modal';
 import { UpdateBanner } from '@/shared/components/update-banner';
 import { useTheme } from '@/theme/use-theme';
 
@@ -32,6 +33,7 @@ function RootNavigator() {
           contentStyle: { backgroundColor: theme.background },
         }}
       />
+      <NewMessageModal />
       <SyncStatusBanner />
       <UpdateBanner />
     </>

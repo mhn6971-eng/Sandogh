@@ -35,8 +35,16 @@ export function AppTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   const { data } = useApp();
   const { user } = useAuth();
   const focusedKey = state.routes[state.index]?.key;
-  const unread = data.notifications.filter((n) => !n.read).length;
   const role = user?.role ?? 'member';
+  // نشان «پیام جدید»: پیام‌های خوانده‌نشدهٔ کاربر + فیش‌های جدید (حسابدار)
+  const unreadMessages = data.messages.filter((m) => {
+    const relevant =
+      role === 'member'
+        ? m.to === 'member' && (m.toMemberId === null || m.toMemberId === user?.memberId)
+        : m.to === (role === 'manager' ? 'manager' : 'accountant');
+    return relevant && !m.readBy.includes('*') && !m.readBy.includes(user?.username ?? '');
+  }).length;
+  const unread = data.notifications.filter((n) => !n.read).length + unreadMessages;
 
   return (
     <View

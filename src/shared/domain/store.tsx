@@ -121,12 +121,14 @@ export interface AppApi {
     fromRole: 'accountant' | 'manager' | 'member';
     fromMemberId: string | null;
     fromName: string;
-    to: 'manager' | 'accountant';
+    to: 'manager' | 'accountant' | 'member';
+    /** فقط وقتی to='member' — null = پیام همگانی به همهٔ اعضا */
+    toMemberId?: string | null;
     kind: 'complaint' | 'suggestion' | 'other';
     body: string;
   }) => void;
-  /** خواندن یک پیام توسط گیرنده */
-  markMessageRead: (id: string) => void;
+  /** خواندن یک پیام توسط گیرنده (به‌ازای هر کاربر جدا ثبت می‌شود) */
+  markMessageRead: (id: string, username: string) => void;
   /** پاسخ مدیر/حسابدار به پیام */
   replyUserMessage: (id: string, reply: string) => void;
   /** ثبت درخواست وام توسط عضو */
@@ -442,10 +444,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
               fromMemberId: input.fromMemberId,
               fromName: input.fromName,
               to: input.to,
+              toMemberId: input.toMemberId ?? null,
               kind: input.kind,
               body: input.body,
               createdAt: new Date().toISOString(),
-              read: false,
+              readBy: [],
               reply: null,
             },
             ...prev.messages,
@@ -453,17 +456,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       },
 
-      markMessageRead: (id) => {
+      markMessageRead: (id, username) => {
         setData((prev) => ({
           ...prev,
-          messages: prev.messages.map((m) => (m.id === id ? { ...m, read: true } : m)),
+          messages: prev.messages.map((m) =>
+            m.id === id && !m.readBy.includes(username) ? { ...m, readBy: [...m.readBy, username] } : m,
+          ),
         }));
       },
 
       replyUserMessage: (id, reply) => {
         setData((prev) => ({
           ...prev,
-          messages: prev.messages.map((m) => (m.id === id ? { ...m, reply, read: true } : m)),
+          messages: prev.messages.map((m) => (m.id === id ? { ...m, reply } : m)),
         }));
       },
 

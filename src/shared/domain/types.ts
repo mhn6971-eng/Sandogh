@@ -167,11 +167,14 @@ export interface UserMessage {
   fromRole: UserRole;
   fromMemberId: string | null;
   fromName: string;
-  to: 'manager' | 'accountant';
+  to: 'manager' | 'accountant' | 'member';
+  /** وقتی to='member': کد عضو گیرنده؛ null = پیام همگانی برای همهٔ اعضا */
+  toMemberId: string | null;
   kind: 'complaint' | 'suggestion' | 'other';
   body: string;
   createdAt: string;
-  read: boolean;
+  /** چه کسانی پیام را دیده‌اند (نام کاربری) — برای پیام همگانی، هر کاربر جدا «دیدم» می‌زند */
+  readBy: string[];
   /** پاسخ مدیر/حسابدار */
   reply: string | null;
 }
