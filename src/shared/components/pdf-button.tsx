@@ -6,7 +6,7 @@
  */
 
 import { useRef, useState, type ElementRef, type RefObject } from 'react';
-import { Modal, Platform, StyleSheet, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
@@ -170,6 +170,7 @@ export function SendPdfButton({
 }) {
   const { data } = useApp();
   const { user } = useAuth();
+  const theme = useTheme();
   const [busy, setBusy] = useState(false);
 
   if (user?.role !== 'manager') return null;
@@ -203,5 +204,26 @@ export function SendPdfButton({
     }
   };
 
-  return <AppButton label={busy ? 'در حال ارسال…' : `📤 ${label}`} variant="secondary" onPress={handleSend} disabled={busy} />;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`ارسال به بله: ${filename}`}
+      onPress={handleSend}
+      disabled={busy}
+      style={({ pressed }) => [
+        {
+          paddingHorizontal: Spacing.two,
+          paddingVertical: Spacing.two,
+          borderRadius: 10,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: theme.border,
+          backgroundColor: theme.backgroundElement,
+          opacity: busy ? 0.5 : pressed ? 0.7 : 1,
+        },
+      ]}>
+      <ThemedText style={{ fontSize: 15 }} themeColor="textSecondary">
+        {busy ? '⏳' : '📤'}
+      </ThemedText>
+    </Pressable>
+  );
 }

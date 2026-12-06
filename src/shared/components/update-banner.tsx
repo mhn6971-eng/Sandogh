@@ -15,9 +15,14 @@ export function UpdateBanner() {
   const theme = useTheme();
   const [updateReady, setUpdateReady] = useState(false);
   const waitingRef = useRef<ServiceWorker | null>(null);
+  // آیا صفحه از قبل کنترل‌کننده (نسخهٔ قبلی SW) داشت؟
+  // اگر نه، نصب بار اول است و نباید صفحه رفرش شود (فیلدهای کاربر پاک می‌شود).
+  const hadControllerRef = useRef(false);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+
+    hadControllerRef.current = !!navigator.serviceWorker.controller;
 
     const register = async () => {
       try {
@@ -46,8 +51,9 @@ export function UpdateBanner() {
     void register();
 
     const onControllerChange = () => {
-      // بعد از اعمال نسخهٔ جدید، یک‌بار صفحه تازه می‌شود.
-      window.location.reload();
+      // فقط وقتی «نسخهٔ جدید» جایگزین نسخه‌ای شد که از قبل صفحه را کنترل می‌کرد،
+      // یک‌بار تازه می‌شویم — نه در نصب بار اول (وگرنه ورودی‌های کاربر پاک می‌شود).
+      if (hadControllerRef.current) window.location.reload();
     };
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
     return () => {
