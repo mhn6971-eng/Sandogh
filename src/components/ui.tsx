@@ -1,0 +1,268 @@
+/**
+ * کامپوننت‌های پایهٔ رابط کاربری.
+ */
+
+import {
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  type PressableProps,
+  type StyleProp,
+  type TextInputProps,
+  type ViewProps,
+  type ViewStyle,
+} from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+export type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
+
+/* ---------------------------------------------------------------- دکمه */
+
+export function AppButton({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled,
+  style,
+  ...rest
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+} & Omit<PressableProps, 'style' | 'onPress' | 'children'>) {
+  const theme = useTheme();
+
+  const backgrounds: Record<string, string> = {
+    primary: theme.primary,
+    secondary: theme.backgroundElement,
+    danger: theme.danger,
+    ghost: 'transparent',
+  };
+  const textColors: Record<string, string> = {
+    primary: theme.onPrimary,
+    secondary: theme.text,
+    danger: '#FFFFFF',
+    ghost: theme.primary,
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        {
+          backgroundColor: backgrounds[variant],
+          borderColor: variant === 'secondary' ? theme.border : 'transparent',
+          borderWidth: variant === 'secondary' ? 1 : 0,
+          opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
+        },
+        style,
+      ]}
+      {...rest}>
+      <ThemedText type="smallBold" style={{ color: textColors[variant], textAlign: 'center' }}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+/* ---------------------------------------------------------------- کارت */
+
+export function Card({ children, style, ...rest }: ViewProps) {
+  return (
+    <ThemedView type="backgroundElement" style={[styles.card, style]} {...rest}>
+      {children}
+    </ThemedView>
+  );
+}
+
+/* ------------------------------------------------------------- فیلد متنی */
+
+export function TextField({
+  label,
+  error,
+  hint,
+  style,
+  ...rest
+}: TextInputProps & {
+  label: string;
+  error?: string | null;
+  hint?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[{ gap: Spacing.one }, style]}>
+      <ThemedText type="smallBold" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <TextInput
+        placeholderTextColor={theme.textSecondary}
+        style={[
+          styles.input,
+          {
+            backgroundColor: theme.backgroundElement,
+            borderColor: error ? theme.danger : theme.border,
+            color: theme.text,
+          },
+        ]}
+        {...rest}
+      />
+      {hint && !error ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {hint}
+        </ThemedText>
+      ) : null}
+      {error ? (
+        <ThemedText type="small" style={{ color: theme.danger }}>
+          {error}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------ برچسب وضعیت */
+
+export function Pill({ label, tone = 'neutral' }: { label: string; tone?: Tone }) {
+  const theme = useTheme();
+  const colors: Record<Tone, string> = {
+    primary: theme.primary,
+    success: theme.success,
+    warning: theme.warning,
+    danger: theme.danger,
+    neutral: theme.textSecondary,
+  };
+  return (
+    <View style={[styles.pill, { backgroundColor: `${colors[tone]}1A` }]}>
+      <ThemedText type="smallBold" style={{ color: colors[tone] }}>
+        {label}
+      </ThemedText>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------- جدول راه‌راه */
+
+export function TableHead({ cells, widths }: { cells: string[]; widths?: number[] }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.tableRow, { backgroundColor: theme.backgroundSelected }]}>
+      {cells.map((c, i) => (
+        <View key={c + i} style={{ flex: widths?.[i] ?? 1 }}>
+          <ThemedText type="smallBold" numberOfLines={1}>
+            {c}
+          </ThemedText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ZebraRow({
+  index,
+  children,
+  style,
+}: {
+  index: number;
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.tableRow,
+        { backgroundColor: index % 2 === 0 ? theme.backgroundElement : theme.stripe, borderBottomColor: theme.border },
+        style,
+      ]}>
+      {children}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------- حالت خالی */
+
+export function EmptyState({ title, message }: { title: string; message: string }) {
+  return (
+    <View style={styles.empty}>
+      <ThemedText type="subtitle" style={{ textAlign: 'center' }}>
+        {title}
+      </ThemedText>
+      <ThemedText themeColor="textSecondary" style={{ textAlign: 'center' }}>
+        {message}
+      </ThemedText>
+    </View>
+  );
+}
+
+/* --------------------------------------------------- تیتر بخش */
+
+export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <View style={styles.sectionTitle}>
+      <ThemedText type="default" style={{ fontWeight: '700' }}>
+        {children}
+      </ThemedText>
+      {right ? <View>{right}</View> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    paddingVertical: Spacing.two + 2,
+    paddingHorizontal: Spacing.four,
+    borderRadius: Radius.three,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: {
+    borderRadius: Radius.four,
+    padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: Radius.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two + 2,
+    fontSize: 16,
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  pill: {
+    paddingHorizontal: Spacing.two + 2,
+    paddingVertical: Spacing.half + 1,
+    borderRadius: Radius.full,
+    alignSelf: 'flex-start',
+  },
+  tableRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two + 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  empty: {
+    gap: Spacing.three,
+    alignItems: 'center',
+    paddingVertical: Spacing.six,
+    paddingHorizontal: Spacing.four,
+  },
+  sectionTitle: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+});
