@@ -18,6 +18,7 @@ export function SyncStatusBanner() {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
   const [busy, setBusy] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(null);
+  const [lastMessage, setLastMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -34,9 +35,10 @@ export function SyncStatusBanner() {
   const handleRefresh = async () => {
     if (busy) return;
     setBusy(true);
-    await syncData();
+    const message = await syncData();
     setBusy(false);
     setLastSync(new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }));
+    setLastMessage(message);
   };
 
   return (
@@ -47,9 +49,9 @@ export function SyncStatusBanner() {
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
           {online
-            ? lastSync
+            ? lastMessage ?? (lastSync
               ? `همگام‌سازی انجام شد — ${lastSync}`
-              : 'داده‌ها روی دستگاه ذخیره می‌شوند؛ برای همگام‌سازی «بروزرسانی اطلاعات» را بزنید.'
+              : 'داده‌ها روی دستگاه ذخیره می‌شوند؛ برای همگام‌سازی «بروزرسانی اطلاعات» را بزنید.')
             : 'اینترنت قطع است — تغییرات روی دستگاه ذخیره شد و پس از اتصال، با «بروزرسانی اطلاعات» همگام می‌شود.'}
         </ThemedText>
       </View>

@@ -54,6 +54,7 @@ export default function SettingsScreen() {
         <AccountsManager />
         <LoansManager />
         <BaleCard />
+        <CloudCard />
 
         <Card style={{ gap: Spacing.one }}>
           <SectionTitle>درباره</SectionTitle>
@@ -64,6 +65,58 @@ export default function SettingsScreen() {
         </Card>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/* ------------------------------------------ همگام‌سازی ابری (آنلاین) */
+
+function CloudCard() {
+  const { data, setCloudSettings, syncData } = useApp();
+  const [url, setUrl] = useState(data.settings.cloudUrl);
+  const [token, setToken] = useState(data.settings.cloudSyncToken);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>☁ همگام‌سازی ابری (آنلاین)</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        با فعال‌سازی، داده‌های صندوق روی سرور ذخیره می‌شود و همهٔ دستگاه‌ها (اعضا، مدیرها) به‌روز می‌مانند. داده ابتدا روی
+        همین دستگاه ذخیره می‌شود و سپس همگام می‌شود.
+      </ThemedText>
+      <TextField label="آدرس سرور (Supabase)" value={url} onChangeText={(t) => { setUrl(t); setSaved(false); }} autoCapitalize="none" />
+      <TextField
+        label="توکن همگام‌سازی (سری)"
+        value={token}
+        onChangeText={(t) => { setToken(t); setSaved(false); }}
+        autoCapitalize="none"
+        placeholder="از مدیر سیستم بگیرید"
+      />
+      <View style={styles.row}>
+        <AppButton
+          label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
+          variant="primary"
+          onPress={() => {
+            setCloudSettings({ url: url.trim(), token: token.trim() });
+            setSaved(true);
+          }}
+          style={{ flex: 1 }}
+        />
+        <AppButton
+          label={busy ? 'در حال همگام‌سازی…' : 'تست اتصال و همگام‌سازی'}
+          variant="secondary"
+          onPress={async () => {
+            if (busy) return;
+            setBusy(true);
+            setCloudSettings({ url: url.trim(), token: token.trim() });
+            const message = await syncData({ url: url.trim(), token: token.trim() });
+            setBusy(false);
+            alertDialog('همگام‌سازی ابری', message);
+          }}
+          style={{ flex: 1 }}
+        />
+      </View>
+    </Card>
   );
 }
 

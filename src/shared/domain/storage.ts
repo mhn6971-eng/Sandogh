@@ -246,6 +246,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       fundLoanPaidMonths: num(saved.fundLoanPaidMonths, SETTINGS.fundLoanPaidMonths),
       baleBotToken: str(saved.baleBotToken),
       baleChannelId: str(saved.baleChannelId),
+      cloudUrl: str(saved.cloudUrl) || SETTINGS.cloudUrl,
+      cloudSyncToken: str(saved.cloudSyncToken),
     },
     members,
     payments,
@@ -271,4 +273,44 @@ export async function loadData(): Promise<AppData> {
 
 export async function saveData(data: AppData): Promise<void> {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+/* ------------------------------- وضعیت همگام‌سازی ابری (revision + تغییرات محلی) */
+
+const CLOUD_META_KEY = 'sandogh-shab:cloud:meta';
+const CLOUD_CONFLICT_KEY = 'sandogh-shab:cloud:conflict-backup';
+
+export interface CloudMeta {
+  /** آخرین نسخهٔ سرور که با آن همگام بوده‌ایم */
+  revision: number;
+  /** آیا از آخرین همگام‌سازی، تغییر محلی ثبت شده است؟ */
+  dirty: boolean;
+}
+
+export async function loadCloudMeta(): Promise<CloudMeta> {
+  try {
+    const raw = await AsyncStorage.getItem(CLOUD_META_KEY);
+    if (!raw) return { revision: 0, dirty: true };
+    const parsed = JSON.parse(raw) as Partial<CloudMeta>;
+    return {
+      revision: Number(parsed.revision) >= 0 ? Number(parsed.revision) : 0,
+      dirty: parsed.dirty !== false,
+    };
+  } catch {
+    return { revision: 0, dirty: true };
+  }
+}
+
+export async function saveCloudMeta(meta: CloudMeta): Promise<void> {
+  await AsyncStorage.setItem(CLOUD_META_KEY, JSON.stringify(meta));
+}
+
+/** پشتیبان خودکار از نسخهٔ سرور، پیش از بازنویسی با تغییرات محلی (برخورد نسخه) */
+export async function saveConflictBackup(data: unknown): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CLOUD_CONFLICT_KEY, JSON.stringify({ savedAt: new Date().toISOString(), data }));
+  } catch {
+    // اگر پشتیبان ذخیره نشود، همگام‌سازی متوقف می‌شود (در store بررسی می‌شود)
+    throw new Error('conflict-backup-failed');
+  }
 }

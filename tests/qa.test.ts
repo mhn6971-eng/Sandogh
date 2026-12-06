@@ -3,8 +3,6 @@
  * اجرا: npx tsx tests/qa.test.ts
  */
 
-import assert from 'node:assert/strict';
-
 import { effectivePaidInstallments, installmentSchedule, loanPenalty } from '../src/shared/domain/calc';
 import { seedAccounts, seedData } from '../src/shared/domain/seed';
 import { sanitizeAppData } from '../src/shared/domain/storage';

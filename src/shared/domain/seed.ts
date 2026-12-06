@@ -33,6 +33,8 @@ export const SETTINGS: AppData['settings'] = {
   fundLoanPaidMonths: 0,
   baleBotToken: '', // توکن ربات بله — در «تنظیمات» توسط حسابدار وارد می‌شود
   baleChannelId: '', // شناسهٔ کانال بلهٔ صندوق
+  cloudUrl: 'https://eetqijxiskgyagqtsmcp.supabase.co', // پروژهٔ Supabase صندوق
+  cloudSyncToken: '', // توکن همگام‌سازی — در «تنظیمات» وارد می‌شود
 };
 
 const MEMBER_DEFS: [code: string, fullName: string, shares: number][] = [

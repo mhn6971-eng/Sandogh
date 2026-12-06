@@ -139,6 +139,10 @@ export interface FundSettings {
   baleBotToken: string;
   /** شناسهٔ کانال بله (مثلاً @channel یا عدد) */
   baleChannelId: string;
+  /** آدرس پروژهٔ Supabase برای همگام‌سازی ابری */
+  cloudUrl: string;
+  /** توکن همگام‌سازی ابری (سری — از تابع sync صادر می‌شود) */
+  cloudSyncToken: string;
 }
 
 /** پیام داخلی (مثلاً «فیش جدید» از طرف عضو) — نشان «پیغام جدید» برای حسابدار */

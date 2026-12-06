@@ -2,13 +2,14 @@
  * وضعیت سراسری اپ + عملیات روی داده‌ها؛ هر تغییر روی دستگاه ذخیره می‌شود.
  */
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ISODate } from '@/shared/utils/jalali';
 import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
-import { loadData, saveData } from './storage';
+import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
+import { planSync, cloudGet, cloudPost } from '@/shared/utils/cloud';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
 import type { AppData, Expense, InstallmentReceipt, Loan, Member, Payment, PaymentMethod, PaymentReview } from './types';
@@ -135,8 +136,10 @@ export interface AppApi {
   addLoanRequest: (input: { memberId: string; memberName: string; amount: number; installments: number; purpose: string }) => void;
   /** تأیید/رد درخواست وام — دلیل رد برای عضو نمایش داده می‌شود */
   decideLoanRequest: (id: string, status: 'approved' | 'rejected', reason: string | null) => void;
-  /** بروزرسانی و همگام‌سازی داده‌ها با نسخهٔ اصلی (فعلاً: بازخوانی از ذخیرهٔ دستگاه؛ بعداً با سرور) */
-  syncData: () => Promise<void>;
+  /** بروزرسانی و همگام‌سازی — پیام نتیجه برمی‌گرداند (override: تنظیمات تازه که هنوز ذخیره نشده) */
+  syncData: (override?: { url: string; token: string }) => Promise<string>;
+  /** تنظیمات همگام‌سازی ابری (آدرس + توکن) */
+  setCloudSettings: (input: { url: string; token: string }) => void;
 }
 
 const AppContext = createContext<AppApi | null>(null);
@@ -153,6 +156,10 @@ function nextMemberCode(members: Member[]): string {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => seedData());
   const [hydrated, setHydrated] = useState(false);
+  /** وضعیت همگام‌سازی ابری: نسخهٔ سرور + آیا تغییر محلی ارسال‌نشده داریم */
+  const cloudMetaRef = useRef<CloudMeta>({ revision: 0, dirty: true });
+  /** وقتی داده از سرور آمده، افکت ذخیره نباید dirty کند */
+  const applyingRemoteRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -160,6 +167,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       setData(loaded);
       setHydrated(true);
+    });
+    loadCloudMeta().then((meta) => {
+      if (!cancelled) cloudMetaRef.current = meta;
     });
     return () => {
       cancelled = true;
@@ -171,6 +181,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     saveData(data).catch(() => {
       // اگر ذخیره‌سازی شکست بخورد، داده‌های جلسهٔ جاری از بین نمی‌رود.
     });
+    if (applyingRemoteRef.current) {
+      applyingRemoteRef.current = false;
+      return;
+    }
+    if (!cloudMetaRef.current.dirty) {
+      cloudMetaRef.current = { ...cloudMetaRef.current, dirty: true };
+      saveCloudMeta(cloudMetaRef.current).catch(() => {});
+    }
   }, [data, hydrated]);
 
   const api = useMemo<AppApi>(
@@ -506,15 +524,74 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: true as const };
       },
 
-      syncData: async () => {
-        // فعلاً: بازخوانی داده‌های ذخیره‌شدهٔ دستگاه (همگام‌سازی بین تب‌ها/دستگاه‌ها).
-        // در مرحلهٔ آنلاین: کشیدن داده‌ها از سرور (Supabase) و همگام‌سازی کامل.
+      syncData: async (override) => {
+        const cloudUrl = override?.url ?? data.settings.cloudUrl;
+        const token = override?.token ?? data.settings.cloudSyncToken;
+
+        // ————— همگام‌سازی ابری (وقتی توکن تنظیم شده باشد) —————
+        if (token && cloudUrl) {
+          const cfg = { url: cloudUrl, token };
+          const got = await cloudGet(cfg);
+          if (!got.ok) {
+            return got.error === 'network'
+              ? 'اینترنت قطع است — داده‌ها روی دستگاه ذخیره شد و بعد از اتصال همگام می‌شود.'
+              : `اتصال به سرور برقرار نشد (${got.error}) — داده‌های روی دستگاه محفوظ است.`;
+          }
+          // دادهٔ دست‌نخوردهٔ اولیه = هنوز کاری نشده؛ حتی اگر dirty باشد روی دادهٔ واقعی سرور نمی‌نویسیم
+          const pristine = JSON.stringify(data) === JSON.stringify(seedData());
+          const dirty = cloudMetaRef.current.dirty && !pristine;
+          const plan = planSync(got.snapshot, cloudMetaRef.current.revision, dirty);
+
+          if (plan.action === 'up-to-date') {
+            return 'همه‌چیز به‌روز است ✓';
+          }
+
+          if (plan.action === 'pull') {
+            const clean = sanitizeAppData(plan.server.data);
+            if (!clean) return 'دادهٔ سرور نامعتبر است؛ چیزی تغییر نکرد.';
+            applyingRemoteRef.current = true;
+            setData(clean);
+            cloudMetaRef.current = { revision: plan.server.revision, dirty: false };
+            await saveCloudMeta(cloudMetaRef.current);
+            return 'اطلاعات از سرور دریافت شد ✓';
+          }
+
+          // push یا force-push
+          if (plan.action === 'force-push') {
+            // پیش از بازنویسی، نسخهٔ سرور پشتیبان گرفته می‌شود
+            await saveConflictBackup(plan.server.data).catch(() => {
+              throw new Error('backup');
+            });
+          }
+          const posted = await cloudPost(cfg, data, plan.baseRevision);
+          if (!posted.ok) {
+            return posted.error === 'conflict'
+              ? 'برخورد نسخه — چند لحظه بعد دوباره «بروزرسانی اطلاعات» را بزنید.'
+              : `ارسال به سرور نشد (${posted.error}).`;
+          }
+          cloudMetaRef.current = { revision: posted.revision, dirty: false };
+          await saveCloudMeta(cloudMetaRef.current);
+          return plan.action === 'force-push'
+            ? 'تغییرات شما ارسال شد ✓ — نسخهٔ قبلی سرور به‌صورت پشتیبان ذخیره شد.'
+            : 'تغییرات به سرور ارسال شد ✓';
+        }
+
+        // ————— بدون ابر: بازخوانی داده‌های دستگاه (رفتار قبلی) —————
         try {
           const loaded = await loadData();
+          applyingRemoteRef.current = true;
           setData(loaded);
+          return 'داده‌های دستگاه بازخوانی شد ✓';
         } catch {
-          // اگر خواندن شکست بخورد، داده‌های فعلی دست‌نخورده می‌مانند.
+          return 'بازخوانی داده‌ها ممکن نشد.';
         }
+      },
+
+      setCloudSettings: (input) => {
+        setData((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, cloudUrl: input.url, cloudSyncToken: input.token },
+        }));
       },
     }),
     [data, hydrated],

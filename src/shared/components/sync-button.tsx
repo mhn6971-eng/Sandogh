@@ -21,9 +21,9 @@ export function SyncButton() {
   const handlePress = async () => {
     if (busy) return;
     setBusy(true);
-    await syncData();
+    const message = await syncData();
     setBusy(false);
-    alertDialog('بروزرسانی', 'داده‌های برنامه با نسخهٔ اصلی همگام شد.');
+    alertDialog('بروزرسانی', message);
   };
 
   return (
