@@ -3,6 +3,7 @@
  *
  * نکتهٔ مهم: مفاهیم مالی جدا نگه داشته می‌شوند:
  * - واریزی عضو (Payment) ⇐ پرداخت‌های ماهانه
+ * - ماندهٔ پایه تا پایان آبان ⇐ جدا از واریزی‌های ماهانه
  * - سود قراردادی سهم ⇐ جدا از واریزی، فقط در گزارش عضو
  * - پول نقد صندوق و طلب از وام‌گیرندگان ⇐ در این مرحله اصلاً محاسبه نمی‌شوند
  */
@@ -12,11 +13,17 @@ import type { ISODate } from '@/shared/utils/jalali';
 export type { ISODate };
 
 export interface Member {
-  id: string; // کد عضو، مثال N001
+  id: string; // شناسهٔ داخلی (کد قبلی، مثال N001)
   code: string;
-  fullName: string;
-  shares: number; // تعداد سهم (۱ یا ۲ یا …)
-  note: string;
+  username: string; // نام کاربری (برای ورود آیندهٔ عضو)
+  fullName: string; // نام و نام خانوادگی
+  fatherName: string; // نام پدر
+  shares: number; // تعداد سهم
+  phone: string; // شماره تماس
+  nationalId: string; // کد ملی
+  joinedAt: ISODate | null; // تاریخ عضویت (شمسی)
+  /** ماندهٔ پایه تا پایان آبان ۱۴۰۵ (ریال) — جدا از واریزی‌های ماهانه؛ برای تطبیق دقیق با اکسل */
+  baseUntilAban: number;
 }
 
 export type PaymentMethod = 'card' | 'sheba' | 'hesab';
@@ -35,14 +42,14 @@ export interface Payment {
   amount: number; // مبلغ ریالی
   depositDate: ISODate | null; // تاریخ واقعی واریز — فقط با سند
   method: PaymentMethod | null; // روش واریز — فقط با سند
-  trackingNumber: string | null; // شماره پیگیری — فقط با سند
+  trackingNumber: string | null; // شمارهٔ پیگیری — فقط با سند
   receiptImage: string | null; // عکس فیش — در صورت وجود
 }
 
 export interface FundSettings {
   fundName: string;
   monthlyRatePerShare: number; // نرخ ماهانهٔ هر سهم از آذر ۱۴۰۵
-  basePerShareUntilAban1405: number; // ماندهٔ پایهٔ هر سهم تا پایان آبان ۱۴۰۵
+  basePerShareUntilAban1405: number; // پایهٔ هر سهم تا پایان آبان ۱۴۰۵ (پیش‌فرض محاسبهٔ ماندهٔ پایه)
   totalContractualProfit: number; // سود کل قراردادهای وام (سرانهٔ سهم‌ها)
 }
 

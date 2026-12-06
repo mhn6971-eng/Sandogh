@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Card, EmptyState, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, STATUS_LABELS, monthlyReport, type MonthStatus } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
@@ -39,6 +40,7 @@ function SummaryCard({ label, value, tone }: { label: string; value: string; ton
 export default function MonthlyReportScreen() {
   const { data } = useApp();
   const theme = useTheme();
+  const exportRef = useExportRef();
   const [year, setYear] = useState<number>(ERA_START.year);
   const [month, setMonth] = useState<number>(ERA_START.month);
   const [query, setQuery] = useState('');
@@ -60,9 +62,18 @@ export default function MonthlyReportScreen() {
               {JALALI_MONTHS[month - 1]} {toFaDigits(year)}
             </ThemedText>
           </View>
+          <PdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
         </View>
 
         <MonthYearPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
+
+        <TextField label="جستجوی نام عضو" value={query} onChangeText={setQuery} placeholder="جستجو…" />
+
+        <View ref={exportRef} collapsable={false} style={{ gap: Spacing.three }}>
+          <ExportHeader
+            title={`گزارش واریز ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+            subtitle={`جمع مقرر: ${formatRial(report.totalDue)} · جمع واریزی: ${formatRial(report.totalPaid)} · جمع کسری: ${formatRial(report.totalShortage)}`}
+          />
 
         {/* خلاصهٔ بالای گزارش */}
         <View style={styles.summaryGrid}>
@@ -77,8 +88,6 @@ export default function MonthlyReportScreen() {
             tone={report.totalShortage > 0 ? 'danger' : undefined}
           />
         </View>
-
-        <TextField label="جستجوی نام عضو" value={query} onChangeText={setQuery} placeholder="جستجو…" />
 
         {/* جدول اعضا */}
         {rows.length === 0 ? (
@@ -117,6 +126,7 @@ export default function MonthlyReportScreen() {
             </View>
           </Card>
         )}
+        </View>
 
         <ThemedText type="small" themeColor="textSecondary">
           واریزی‌های «اعلامی» (بدون فیش) نیز در جمع واریزی ثبت‌شده لحاظ شده‌اند؛ تفکیک آن‌ها در صفحهٔ «ثبت واریز» مشخص است.

@@ -13,6 +13,7 @@ import { MemberPicker } from '@/shared/components/member-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Card, EmptyState, Pill, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
+import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, STATUS_LABELS, memberReport, type MonthStatus } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
@@ -42,6 +43,7 @@ function InfoRow({ label, value, strong, tone }: { label: string; value: string;
 export default function MemberReportScreen() {
   const { data } = useApp();
   const theme = useTheme();
+  const exportRef = useExportRef();
   const [memberId, setMemberId] = useState<string | null>(null);
   const [year, setYear] = useState<number>(ERA_START.year);
   const [month, setMonth] = useState<number>(ERA_START.month);
@@ -61,6 +63,9 @@ export default function MemberReportScreen() {
               واریزی‌ها، کسری‌ها و سود قراردادی (جدا از هم)
             </ThemedText>
           </View>
+          {report ? (
+            <PdfButton captureRef={exportRef} filename={`sandogh-member-${report.member.id}.pdf`} />
+          ) : null}
         </View>
 
         <MemberPicker members={data.members} selectedId={memberId} onSelect={setMemberId} label="انتخاب عضو" />
@@ -73,7 +78,11 @@ export default function MemberReportScreen() {
         {!report ? (
           <EmptyState title="عضوی انتخاب کنید" message="با انتخاب عضو، گزارش مالی او نمایش داده می‌شود." />
         ) : (
-          <>
+          <View ref={exportRef} collapsable={false} style={{ gap: Spacing.three }}>
+            <ExportHeader
+              title={`گزارش ${report.member.fullName}`}
+              subtitle={`تا ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} · ${formatNumber(report.shareCount)} سهم`}
+            />
             {/* خلاصهٔ ماه انتخابی */}
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>
@@ -171,7 +180,7 @@ export default function MemberReportScreen() {
             <ThemedText type="small" themeColor="textSecondary">
               اگر در آینده وام عضوی نمایش داده شود، وام دریافتی «بدهی عضو به صندوق» است و به واریزی‌ها اضافه نمی‌شود.
             </ThemedText>
-          </>
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>

@@ -11,9 +11,14 @@ import { loadData, saveData } from './storage';
 import type { AppData, Member, Payment, PaymentMethod } from './types';
 
 export interface MemberInput {
+  username: string;
   fullName: string;
+  fatherName: string;
   shares: number;
-  note: string;
+  phone: string;
+  nationalId: string;
+  joinedAt: ISODate | null;
+  baseUntilAban: number;
 }
 
 export interface PaymentInput {
@@ -80,7 +85,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       addMember: (input) => {
         const code = nextMemberCode(data.members);
-        const member: Member = { id: code, code, fullName: input.fullName, shares: input.shares, note: input.note };
+        const member: Member = {
+          id: code,
+          code,
+          username: input.username,
+          fullName: input.fullName,
+          fatherName: input.fatherName,
+          shares: input.shares,
+          phone: input.phone,
+          nationalId: input.nationalId,
+          joinedAt: input.joinedAt,
+          baseUntilAban: input.baseUntilAban,
+        };
         setData((prev) => ({ ...prev, members: [...prev.members, member] }));
         return member;
       },

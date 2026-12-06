@@ -14,6 +14,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
 function sanitize(parsed: unknown): AppData | null {
   if (!isRecord(parsed)) return null;
   if (!Array.isArray(parsed.members) || !Array.isArray(parsed.payments)) return null;
@@ -22,12 +26,19 @@ function sanitize(parsed: unknown): AppData | null {
   for (const m of parsed.members) {
     if (!isRecord(m)) return null;
     if (typeof m.id !== 'string' || typeof m.fullName !== 'string') return null;
+    const shares = Number(m.shares) > 0 ? Number(m.shares) : 1;
+    const base = Number(m.baseUntilAban);
     members.push({
       id: m.id,
-      code: typeof m.code === 'string' ? m.code : m.id,
+      code: str(m.code) || m.id,
+      username: str(m.username),
       fullName: m.fullName,
-      shares: Number(m.shares) > 0 ? Number(m.shares) : 1,
-      note: typeof m.note === 'string' ? m.note : '',
+      fatherName: str(m.fatherName),
+      shares,
+      phone: str(m.phone),
+      nationalId: str(m.nationalId),
+      joinedAt: typeof m.joinedAt === 'string' && m.joinedAt ? m.joinedAt : null,
+      baseUntilAban: base > 0 ? base : shares * SETTINGS.basePerShareUntilAban1405,
     });
   }
 

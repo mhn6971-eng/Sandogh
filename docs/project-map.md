@@ -35,8 +35,9 @@ src/
 │
 ├── sections/                     📁 هر قسمت، کد مخصوص خودش
 │   ├── login/LoginScreen.tsx        صفحهٔ ورود («/») — لوگو + خوش‌آمد
-│   ├── members/MembersScreen.tsx     صفحهٔ «اعضا» («/home»)
-│   ├── payments/PaymentsScreen.tsx   صفحهٔ «ثبت واریز ماهانه»
+│   ├── members/MembersScreen.tsx     صفحهٔ «اعضا» («/home») — فقط اطلاعات + خروجی PDF
+│   ├── payments/PaymentsScreen.tsx   «واریزی ماهیانه» — لیست اعضا با پنل بازشونده + خروجی PDF
+│   ├── payments/MemberPaymentPanel.tsx پنل ثبت/تاریخچهٔ واریز هر عضو
 │   ├── monthly-report/MonthlyReportScreen.tsx
 │   └── member-report/MemberReportScreen.tsx
 │
@@ -46,6 +47,7 @@ src/
 │   │   ├── jalali-date-picker.tsx    تقویم شمسی (برای تاریخ‌ها)
 │   │   ├── month-year-picker.tsx     انتخاب ماه/سال شمسی
 │   │   ├── member-picker.tsx         انتخاب عضو با جستجو
+│   │   ├── pdf-button.tsx            دکمهٔ خروجی PDF + سربرگ ناحیهٔ خروجی (وب)
 │   │   ├── tab-bar.tsx               نوار تب‌ها (راست‌به‌چپ)
 │   │   └── themed-*.tsx              متن/ویو با تم
 │   ├── domain/
@@ -58,6 +60,7 @@ src/
 │   └── utils/
 │       ├── jalali.ts                 تبدیل و قالب‌بندی تاریخ شمسی
 │       ├── format.ts                 اعداد ریالی با کاما
+│       ├── pdf.ts                    خروجی PDF چندصفحه‌ای (html2canvas + jsPDF)
 │       └── dialog.ts                 پیام‌ها و تأییدها
 │
 └── theme/                        🎨 ظاهر

@@ -1,5 +1,8 @@
 /**
- * صفحهٔ «اعضا» — مدیریت اعضا و تعداد سهم‌ها.
+ * صفحهٔ «اعضا» — فقط اطلاعات اعضا (بدون مبالغ مالی).
+ *
+ * فیلدها: نام کاربری، نام و نام خانوادگی، نام پدر، تعداد سهم،
+ * شماره تماس، کد ملی، تاریخ عضویت.
  */
 
 import { useMemo, useState } from 'react';
@@ -8,41 +11,63 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
-import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { useApp, type MemberInput } from '@/shared/domain/store';
-import { useTheme } from '@/theme/use-theme';
-import { confirmDialog } from '@/shared/utils/dialog';
-import { formatNumber, formatRial, parsePositiveInt } from '@/shared/utils/format';
+import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
+import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
+import { useApp, type MemberInput } from '@/shared/domain/store';
+import { confirmDialog } from '@/shared/utils/dialog';
+import { formatNumber, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
+import { MaxContentWidth, Spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
-const EMPTY_FORM: MemberInput = { fullName: '', shares: 1, note: '' };
+const EMPTY_FORM: MemberInput = {
+  username: '',
+  fullName: '',
+  fatherName: '',
+  shares: 1,
+  phone: '',
+  nationalId: '',
+  joinedAt: null,
+  baseUntilAban: 0,
+};
 
 export default function MembersScreen() {
   const { data, addMember, updateMember, deleteMember } = useApp();
   const { user, logout } = useAuth();
   const theme = useTheme();
+  const exportRef = useExportRef();
 
   const [query, setQuery] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<MemberInput>(EMPTY_FORM);
   const [sharesText, setSharesText] = useState('1');
+  const [baseText, setBaseText] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
-  const rate = data.settings.monthlyRatePerShare;
   const totalShares = useMemo(() => data.members.reduce((s, m) => s + m.shares, 0), [data.members]);
 
   const rows = useMemo(() => {
     const q = query.trim();
     return [...data.members]
       .sort((a, b) => a.code.localeCompare(b.code))
-      .filter((m) => !q || m.fullName.includes(q) || m.code.toLowerCase().includes(q.toLowerCase()));
+      .filter(
+        (m) =>
+          !q ||
+          m.fullName.includes(q) ||
+          m.username.includes(q) ||
+          m.nationalId.includes(q) ||
+          m.phone.includes(q) ||
+          m.code.toLowerCase().includes(q.toLowerCase()),
+      );
   }, [data.members, query]);
 
   const openAdd = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
     setSharesText('1');
+    setBaseText('');
     setFormError(null);
     setFormOpen(true);
   };
@@ -51,23 +76,69 @@ export default function MembersScreen() {
     const m = data.members.find((x) => x.id === id);
     if (!m) return;
     setEditingId(id);
-    setForm({ fullName: m.fullName, shares: m.shares, note: m.note });
+    setForm({
+      username: m.username,
+      fullName: m.fullName,
+      fatherName: m.fatherName,
+      shares: m.shares,
+      phone: m.phone,
+      nationalId: m.nationalId,
+      joinedAt: m.joinedAt,
+      baseUntilAban: m.baseUntilAban,
+    });
     setSharesText(String(m.shares));
+    setBaseText(String(m.baseUntilAban));
     setFormError(null);
     setFormOpen(true);
   };
 
   const handleSave = () => {
     const shares = parsePositiveInt(sharesText);
-    if (!form.fullName.trim()) {
-      setFormError('نام عضو الزامی است.');
+    const username = form.username.trim();
+    const fullName = form.fullName.trim();
+
+    if (!username) {
+      setFormError('نام کاربری الزامی است.');
+      return;
+    }
+    const duplicate = data.members.some(
+      (m) => m.id !== editingId && m.username.trim().toLowerCase() === username.toLowerCase(),
+    );
+    if (duplicate) {
+      setFormError('این نام کاربری قبلاً ثبت شده است.');
+      return;
+    }
+    if (!fullName) {
+      setFormError('نام و نام خانوادگی الزامی است.');
       return;
     }
     if (shares === null || shares > 10) {
       setFormError('تعداد سهم باید عددی صحیح بین ۱ تا ۱۰ باشد.');
       return;
     }
-    const input: MemberInput = { fullName: form.fullName.trim(), shares, note: form.note.trim() };
+    const nationalId = form.nationalId.trim();
+    if (nationalId && !/^\d{5,15}$/.test(normalizeDigits(nationalId))) {
+      setFormError('کد ملی باید فقط عدد باشد.');
+      return;
+    }
+    // ماندهٔ پایه: اگر وارد نشده باشد، پیش‌فرض = سهم × مبلغ پایه
+    const baseInput = parseAmount(baseText);
+    const base = baseText.trim() === '' ? shares * data.settings.basePerShareUntilAban1405 : baseInput;
+    if (base === null) {
+      setFormError('ماندهٔ پایه باید مبلغی معتبر باشد (یا خالی بگذارید).');
+      return;
+    }
+
+    const input: MemberInput = {
+      username,
+      fullName,
+      fatherName: form.fatherName.trim(),
+      shares,
+      phone: form.phone.trim(),
+      nationalId,
+      joinedAt: form.joinedAt,
+      baseUntilAban: base,
+    };
     if (editingId) {
       updateMember(editingId, input);
     } else {
@@ -87,6 +158,7 @@ export default function MembersScreen() {
               {user ? ` · کاربر: ${user.username} (${ROLE_LABELS[user.role]})` : ''}
             </ThemedText>
           </View>
+          <PdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
           <AppButton label={formOpen ? 'بستن فرم' : '＋ عضو جدید'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
           <AppButton
             label="خروج"
@@ -100,6 +172,16 @@ export default function MembersScreen() {
           <Card style={{ gap: Spacing.three }}>
             <SectionTitle>{editingId ? 'ویرایش عضو' : 'افزودن عضو جدید'}</SectionTitle>
             <TextField
+              label="نام کاربری *"
+              value={form.username}
+              onChangeText={(t) => {
+                setForm((f) => ({ ...f, username: t }));
+                if (formError) setFormError(null);
+              }}
+              placeholder="مثلاً mhn"
+              autoCapitalize="none"
+            />
+            <TextField
               label="نام و نام خانوادگی *"
               value={form.fullName}
               onChangeText={(t) => {
@@ -107,6 +189,12 @@ export default function MembersScreen() {
                 if (formError) setFormError(null);
               }}
               placeholder="مثلاً رضا اکبری"
+            />
+            <TextField
+              label="نام پدر"
+              value={form.fatherName}
+              onChangeText={(t) => setForm((f) => ({ ...f, fatherName: t }))}
+              placeholder="اختیاری"
             />
             <TextField
               label="تعداد سهم *"
@@ -117,9 +205,36 @@ export default function MembersScreen() {
               }}
               keyboardType="numeric"
               placeholder="۱"
-              hint={`مبلغ مقرر ماهانه = سهم × ${formatRial(rate)}`}
             />
-            <TextField label="یادداشت" value={form.note} onChangeText={(t) => setForm((f) => ({ ...f, note: t}))} placeholder="اختیاری" />
+            <TextField
+              label="شماره تماس"
+              value={form.phone}
+              onChangeText={(t) => setForm((f) => ({ ...f, phone: t }))}
+              placeholder="اختیاری"
+              keyboardType="phone-pad"
+            />
+            <TextField
+              label="کد ملی"
+              value={form.nationalId}
+              onChangeText={(t) => {
+                setForm((f) => ({ ...f, nationalId: t }));
+                if (formError) setFormError(null);
+              }}
+              placeholder="اختیاری"
+              keyboardType="numeric"
+            />
+            <JalaliDatePicker label="تاریخ عضویت" value={form.joinedAt} onChange={(iso: ISODate | null) => setForm((f) => ({ ...f, joinedAt: iso }))} optional />
+            <TextField
+              label="ماندهٔ پایه تا پایان آبان ۱۴۰۵ (ریال)"
+              value={baseText}
+              onChangeText={(t) => {
+                setBaseText(t);
+                if (formError) setFormError(null);
+              }}
+              keyboardType="numeric"
+              placeholder="خالی = پیش‌فرض"
+              hint={`پیش‌فرض: تعداد سهم × ${toFaDigits('915,000,000')} ریال — برای تطبیق با اکسل`}
+            />
             {formError ? (
               <ThemedText type="small" style={{ color: theme.danger }}>
                 {formError}
@@ -133,58 +248,101 @@ export default function MembersScreen() {
         ) : null}
 
         {/* جستجو */}
-        <TextField label="جستجو" value={query} onChangeText={setQuery} placeholder="جستجوی نام یا کد عضو…" />
+        <TextField label="جستجو" value={query} onChangeText={setQuery} placeholder="جستجوی نام، نام کاربری یا کد ملی…" />
 
-        {/* جدول اعضا */}
+        {/* جدول اطلاعات اعضا */}
         {rows.length === 0 ? (
           <EmptyState title="عضوی پیدا نشد" message="عبارت دیگری جستجو کنید یا عضو جدید ثبت کنید." />
         ) : (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
-            <TableHead cells={['کد', 'نام عضو', 'سهم', 'مبلغ ماهانه', 'عملیات']} widths={[1, 2.4, 0.8, 1.8, 1.4]} />
-            {rows.map((m, i) => (
-              <ZebraRow key={m.id} index={i}>
-                <View style={{ flex: 1 }}>
-                  <ThemedText type="small">{m.code}</ThemedText>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={{ minWidth: 860 }}>
+                <TableHead
+                  cells={['نام کاربری', 'نام و نام خانوادگی', 'نام پدر', 'سهم', 'شماره تماس', 'کد ملی', 'تاریخ عضویت', 'عملیات']}
+                  widths={[1.2, 2, 1.3, 0.6, 1.3, 1.2, 1.2, 1.3]}
+                />
+                {rows.map((m, i) => (
+                  <ZebraRow key={m.id} index={i}>
+                    <View style={{ flex: 1.2 }}>
+                      <ThemedText type="smallBold">{m.username || '—'}</ThemedText>
+                    </View>
+                    <View style={{ flex: 2 }}>
+                      <ThemedText type="smallBold" numberOfLines={1}>
+                        {m.fullName}
+                      </ThemedText>
+                    </View>
+                    <View style={{ flex: 1.3 }}>
+                      <ThemedText type="small">{m.fatherName || '—'}</ThemedText>
+                    </View>
+                    <View style={{ flex: 0.6 }}>
+                      <Pill label={toFaDigits(m.shares)} tone="primary" />
+                    </View>
+                    <View style={{ flex: 1.3 }}>
+                      <ThemedText type="small">{m.phone || '—'}</ThemedText>
+                    </View>
+                    <View style={{ flex: 1.2 }}>
+                      <ThemedText type="small">{m.nationalId || '—'}</ThemedText>
+                    </View>
+                    <View style={{ flex: 1.2 }}>
+                      <ThemedText type="small">{m.joinedAt ? formatJalaliShort(m.joinedAt) : '—'}</ThemedText>
+                    </View>
+                    <View style={[{ flex: 1.3 }, styles.rowActions]}>
+                      <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(m.id)} style={styles.rowButton} />
+                      <AppButton
+                        label="حذف"
+                        variant="danger"
+                        onPress={() =>
+                          confirmDialog('حذف عضو', `${m.fullName} و همهٔ واریزی‌هایش حذف می‌شوند. مطمئن هستید؟`, () => deleteMember(m.id), {
+                            confirmLabel: 'حذف',
+                          })
+                        }
+                        style={styles.rowButton}
+                      />
+                    </View>
+                  </ZebraRow>
+                ))}
+                <View style={[styles.totalsRow, { backgroundColor: theme.backgroundSelected }]}>
+                  <ThemedText type="smallBold">مجموع سهم‌های صندوق: {formatNumber(totalShares)} سهم</ThemedText>
                 </View>
-                <View style={{ flex: 2.4 }}>
-                  <ThemedText type="smallBold" numberOfLines={1}>
-                    {m.fullName}
-                  </ThemedText>
-                </View>
-                <View style={{ flex: 0.8 }}>
-                  <Pill label={`${formatNumber(m.shares)} سهم`} tone="primary" />
-                </View>
-                <View style={{ flex: 1.8 }}>
-                  <ThemedText type="small">{formatRial(m.shares * rate)}</ThemedText>
-                </View>
-                <View style={[{ flex: 1.4 }, styles.rowActions]}>
-                  <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(m.id)} style={styles.rowButton} />
-                  <AppButton
-                    label="حذف"
-                    variant="danger"
-                    onPress={() =>
-                      confirmDialog(
-                        'حذف عضو',
-                        `${m.fullName} و همهٔ واریزی‌هایش حذف می‌شوند. مطمئن هستید؟`,
-                        () => deleteMember(m.id),
-                        { confirmLabel: 'حذف' },
-                      )
-                    }
-                    style={styles.rowButton}
-                  />
-                </View>
-              </ZebraRow>
-            ))}
-            <View style={[styles.totalsRow, { backgroundColor: theme.backgroundSelected }]}>
-              <ThemedText type="smallBold">مجموع سهم‌های صندوق: {formatNumber(totalShares)} سهم</ThemedText>
-              <ThemedText type="smallBold">جمع مبلغ مقرر ماهانه: {formatRial(totalShares * rate)}</ThemedText>
-            </View>
+              </View>
+            </ScrollView>
           </Card>
         )}
 
-        <ThemedText type="small" themeColor="textSecondary">
-          مبلغ پایهٔ هر سهم تا پایان آبان ۱۴۰۵: {formatRial(data.settings.basePerShareUntilAban1405)} (در گزارش هر عضو نمایش داده می‌شود).
-        </ThemedText>
+        {/* ناحیهٔ خروجی PDF (بیرون از دید) */}
+        <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
+          <ExportHeader title="فهرست اعضا" subtitle={`${formatNumber(data.members.length)} عضو · ${formatNumber(totalShares)} سهم`} />
+          <TableHead
+            cells={['نام کاربری', 'نام و نام خانوادگی', 'نام پدر', 'سهم', 'شماره تماس', 'کد ملی', 'تاریخ عضویت']}
+            widths={[1.2, 2, 1.3, 0.6, 1.3, 1.2, 1.2]}
+          />
+          {rows.map((m, i) => (
+            <ZebraRow key={`x${m.id}`} index={i}>
+              <View style={{ flex: 1.2 }}>
+                <ThemedText type="small">{m.username || '—'}</ThemedText>
+              </View>
+              <View style={{ flex: 2 }}>
+                <ThemedText type="smallBold">{m.fullName}</ThemedText>
+              </View>
+              <View style={{ flex: 1.3 }}>
+                <ThemedText type="small">{m.fatherName || '—'}</ThemedText>
+              </View>
+              <View style={{ flex: 0.6 }}>
+                <ThemedText type="small">{toFaDigits(m.shares)}</ThemedText>
+              </View>
+              <View style={{ flex: 1.3 }}>
+                <ThemedText type="small">{m.phone || '—'}</ThemedText>
+              </View>
+              <View style={{ flex: 1.2 }}>
+                <ThemedText type="small">{m.nationalId || '—'}</ThemedText>
+              </View>
+              <View style={{ flex: 1.2 }}>
+                <ThemedText type="small">{m.joinedAt ? formatJalaliShort(m.joinedAt) : '—'}</ThemedText>
+              </View>
+            </ZebraRow>
+          ))}
+          <ThemedText type="smallBold">مجموع سهم‌ها: {formatNumber(totalShares)} سهم</ThemedText>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -202,7 +360,8 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    gap: Spacing.three,
+    gap: Spacing.two,
+    flexWrap: 'wrap',
   },
   formActions: {
     flexDirection: 'row-reverse',
@@ -218,8 +377,7 @@ const styles = StyleSheet.create({
   },
   totalsRow: {
     flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
+    justifyContent: 'flex-start',
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.three,

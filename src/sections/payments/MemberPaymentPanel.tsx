@@ -1,0 +1,275 @@
+/**
+ * پنل بازشونده زیر نام هر عضو: ثبت واریز جدید + فهرست واریزهای او.
+ */
+
+import * as ImagePicker from 'expo-image-picker';
+import { useState } from 'react';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+
+import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
+import { MonthYearPicker } from '@/shared/components/month-year-picker';
+import { ThemedText } from '@/shared/components/themed-text';
+import { AppButton, Card, Pill, SectionTitle, TextField } from '@/shared/components/ui';
+import { ERA_START } from '@/shared/domain/calc';
+import { useApp } from '@/shared/domain/store';
+import { PAYMENT_METHODS, isAnnounced, type Member, type PaymentMethod } from '@/shared/domain/types';
+import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
+import { formatNumber, formatRial, parseAmount, toFaDigits } from '@/shared/utils/format';
+import { JALALI_MONTHS, formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
+import { Spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+const MAX_IMAGE_CHARS = 1_500_000;
+
+export function MemberPaymentPanel({ member }: { member: Member }) {
+  const { data, addPayment, deletePayment } = useApp();
+  const theme = useTheme();
+
+  const [year, setYear] = useState<number>(ERA_START.year);
+  const [month, setMonth] = useState<number>(ERA_START.month);
+  const [amountText, setAmountText] = useState('');
+  const [depositDate, setDepositDate] = useState<ISODate | null>(null);
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [tracking, setTracking] = useState('');
+  const [receiptImage, setReceiptImage] = useState<string | null>(null);
+  const [errors, setErrors] = useState<{ amount?: string }>({});
+
+  const payments = [...data.payments]
+    .filter((p) => p.memberId === member.id)
+    .sort((a, b) => (a.year === b.year ? b.month - a.month : b.year - a.year));
+  const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
+  const monthlyDue = member.shares * data.settings.monthlyRatePerShare;
+
+  const pickImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.5,
+        base64: true,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      if (uri.length > MAX_IMAGE_CHARS) {
+        alertDialog('حجم عکس زیاد است', 'عکس فیش حجم زیادی دارد؛ لطفاً عکس کوچک‌تری انتخاب کنید.');
+        return;
+      }
+      setReceiptImage(uri);
+    } catch {
+      alertDialog('خطا', 'انتخاب عکس ممکن نشد.');
+    }
+  };
+
+  const resetForm = () => {
+    setAmountText('');
+    setDepositDate(null);
+    setMethod(null);
+    setTracking('');
+    setReceiptImage(null);
+    setErrors({});
+  };
+
+  const handleSubmit = () => {
+    const amount = parseAmount(amountText);
+    if (amount === null) {
+      setErrors({ amount: 'مبلغ ریالی معتبر وارد کنید.' });
+      return;
+    }
+    setErrors({});
+
+    const result = addPayment({
+      memberId: member.id,
+      year,
+      month,
+      amount,
+      depositDate,
+      method,
+      trackingNumber: tracking.trim() || null,
+      receiptImage,
+    });
+    if (!result.ok) {
+      alertDialog('ثبت نشد', result.error);
+      return;
+    }
+
+    const announced = !receiptImage && !tracking.trim() && !depositDate;
+    alertDialog('ثبت شد', `واریز ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} (${announced ? 'اعلامی' : 'دارای سند'}) ثبت شد.`);
+    resetForm();
+  };
+
+  return (
+    <View style={{ gap: Spacing.three, paddingTop: Spacing.two }}>
+      <ThemedText type="small" themeColor="textSecondary">
+        مبلغ مقرر ماهانهٔ این عضو: {formatRial(monthlyDue)} ({formatNumber(member.shares)} سهم × {formatRial(data.settings.monthlyRatePerShare)})
+      </ThemedText>
+
+      {/* فرم ثبت واریز */}
+      <Card style={{ gap: Spacing.three, borderColor: theme.border, borderWidth: 1 }}>
+        <SectionTitle>ثبت واریز جدید</SectionTitle>
+
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          ماه و سال مربوط
+        </ThemedText>
+        <MonthYearPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
+
+        <TextField
+          label="مبلغ ریالی *"
+          value={amountText}
+          onChangeText={(t) => {
+            setAmountText(t);
+            if (errors.amount) setErrors({});
+          }}
+          keyboardType="numeric"
+          placeholder="مثلاً ۴۰,۰۰۰,۰۰۰"
+          error={errors.amount ?? null}
+        />
+
+        <JalaliDatePicker label="تاریخ واقعی واریز (در صورت داشتن سند)" value={depositDate} onChange={setDepositDate} />
+
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            روش واریز (در صورت داشتن سند)
+          </ThemedText>
+          <View style={styles.methodRow}>
+            {PAYMENT_METHODS.map((m) => {
+              const active = method === m.key;
+              return (
+                <Pressable
+                  key={m.key}
+                  accessibilityRole="button"
+                  onPress={() => setMethod(active ? null : m.key)}
+                  style={[
+                    styles.methodPill,
+                    {
+                      backgroundColor: active ? theme.primary : theme.backgroundElement,
+                      borderColor: active ? theme.primary : theme.border,
+                    },
+                  ]}>
+                  <ThemedText type="smallBold" style={{ color: active ? theme.onPrimary : theme.textSecondary }}>
+                    {m.label}
+                  </ThemedText>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <TextField label="شمارهٔ پیگیری (در صورت داشتن سند)" value={tracking} onChangeText={setTracking} placeholder="اختیاری" />
+
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            عکس فیش (در صورت وجود)
+          </ThemedText>
+          {receiptImage ? (
+            <View style={styles.receiptRow}>
+              <Image source={{ uri: receiptImage }} style={styles.receiptThumb} resizeMode="cover" />
+              <AppButton label="حذف عکس" variant="ghost" onPress={() => setReceiptImage(null)} />
+            </View>
+          ) : (
+            <AppButton label="📎 انتخاب عکس فیش" variant="secondary" onPress={pickImage} />
+          )}
+        </View>
+
+        <ThemedText type="small" themeColor="textSecondary">
+          برای واریزِ «اعلامی» بدون فیش، فیلدهای سند را خالی بگذارید.
+        </ThemedText>
+
+        <View style={styles.formActions}>
+          <AppButton label="ثبت واریز" onPress={handleSubmit} style={{ flex: 1 }} />
+          <AppButton label="پاک کردن فرم" variant="ghost" onPress={resetForm} style={{ flex: 1 }} />
+        </View>
+      </Card>
+
+      {/* فهرست واریزهای عضو */}
+      <SectionTitle right={<ThemedText type="small" themeColor="textSecondary">جمع: {formatRial(totalPaid)}</ThemedText>}>
+        واریزهای ثبت‌شده ({formatNumber(payments.length)})
+      </SectionTitle>
+      {payments.length === 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          هنوز واریزی برای این عضو ثبت نشده است.
+        </ThemedText>
+      ) : (
+        <View style={{ gap: Spacing.two }}>
+          {payments.map((p) => (
+            <Card key={p.id} style={styles.paymentRow}>
+              <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
+                <View style={styles.rowTop}>
+                  <ThemedText type="smallBold">
+                    {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)}
+                  </ThemedText>
+                  <Pill label={isAnnounced(p) ? 'اعلامی' : 'دارای سند'} tone={isAnnounced(p) ? 'warning' : 'success'} />
+                </View>
+                <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                  {formatRial(p.amount)}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {p.depositDate ? `واریز ${formatJalaliShort(p.depositDate)} · ` : ''}
+                  {p.method ? `${PAYMENT_METHODS.find((m) => m.key === p.method)?.label} · ` : ''}
+                  {p.trackingNumber ? `پیگیری ${p.trackingNumber}` : ''}
+                </ThemedText>
+                {p.receiptImage ? (
+                  <Image source={{ uri: p.receiptImage }} style={styles.receiptThumbSmall} resizeMode="cover" />
+                ) : null}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="حذف واریز"
+                hitSlop={8}
+                onPress={() =>
+                  confirmDialog('حذف واریز', `واریز ${formatRial(p.amount)} (${JALALI_MONTHS[p.month - 1]} ${toFaDigits(p.year)}) حذف شود؟`, () =>
+                    deletePayment(p.id),
+                  )
+                }>
+                <ThemedText type="smallBold" style={{ color: theme.danger }}>
+                  ✕
+                </ThemedText>
+              </Pressable>
+            </Card>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  methodRow: {
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+  },
+  methodPill: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.one + 2,
+  },
+  receiptRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
+  receiptThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 8,
+  },
+  receiptThumbSmall: {
+    width: 48,
+    height: 48,
+    borderRadius: 6,
+  },
+  paymentRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+  },
+  rowTop: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  formActions: {
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+  },
+});

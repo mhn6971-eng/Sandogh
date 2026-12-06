@@ -138,7 +138,7 @@ export interface MemberReport {
   rows: MemberMonthRow[];
   /** جمع واریزی‌های ماهانهٔ ثبت‌شده از آذر تا ماه انتخابی */
   monthlyPaidTotal: number;
-  /** ماندهٔ پایه تا پایان آبان ۱۴۰۵ (سهم‌ها × مبلغ پایه) — جدا از واریزی‌های ماهانه */
+  /** ماندهٔ پایه تا پایان آبان ۱۴۰۵ — مقدار ثبت‌شدهٔ عضو (برای تطبیق دقیق) */
   baseUntilAban: number;
   /** کل واریزی = ماندهٔ پایه + جمع واریزی‌های ماهانه */
   totalContributions: number;
@@ -173,7 +173,8 @@ export function memberReport(data: AppData, memberId: string, year: number, mont
     }
   }
 
-  const baseUntilAban = member.shares * data.settings.basePerShareUntilAban1405;
+  const baseUntilAban =
+    member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
   const totalContributions = baseUntilAban + monthlyPaidTotal;
 
   const totalShares = data.members.reduce((sum, m) => sum + m.shares, 0);
