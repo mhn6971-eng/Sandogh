@@ -7,7 +7,7 @@
  * - پول نقد صندوق و طلب از وام‌گیرندگان ⇐ در این مرحله اصلاً محاسبه نمی‌شوند
  */
 
-import type { ISODate } from '@/utils/jalali';
+import type { ISODate } from '@/shared/utils/jalali';
 
 export type { ISODate };
 

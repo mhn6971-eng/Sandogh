@@ -4,12 +4,12 @@
 
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
-import { ERA_START } from '@/domain/calc';
-import { useTheme } from '@/hooks/use-theme';
-import { toFaDigits } from '@/utils/format';
-import { JALALI_MONTHS } from '@/utils/jalali';
+import { ThemedText } from '@/shared/components/themed-text';
+import { Radius, Spacing } from '@/theme/theme';
+import { ERA_START } from '@/shared/domain/calc';
+import { useTheme } from '@/theme/use-theme';
+import { toFaDigits } from '@/shared/utils/format';
+import { JALALI_MONTHS } from '@/shared/utils/jalali';
 
 const MAX_YEAR = ERA_START.year + 10;
 

@@ -6,8 +6,8 @@
  * اجرا: npx tsx tests/calc.test.ts
  */
 
-import { memberReport, monthlyReport } from '../src/domain/calc';
-import { seedData } from '../src/domain/seed';
+import { memberReport, monthlyReport } from '../src/shared/domain/calc';
+import { seedData } from '../src/shared/domain/seed';
 
 const data = seedData();
 let failures = 0;

@@ -5,8 +5,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
-import { AppProvider, useApp } from '@/domain/store';
-import { useTheme } from '@/hooks/use-theme';
+import { AppProvider, useApp } from '@/shared/domain/store';
+import { useTheme } from '@/theme/use-theme';
 
 SplashScreen.preventAutoHideAsync();
 

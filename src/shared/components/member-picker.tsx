@@ -5,11 +5,11 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { Card, Pill } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
-import type { Member } from '@/domain/types';
-import { useTheme } from '@/hooks/use-theme';
+import { ThemedText } from '@/shared/components/themed-text';
+import { Card, Pill } from '@/shared/components/ui';
+import { Radius, Spacing } from '@/theme/theme';
+import type { Member } from '@/shared/domain/types';
+import { useTheme } from '@/theme/use-theme';
 
 export function MemberPicker({
   members,

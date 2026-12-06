@@ -14,10 +14,10 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Radius, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { ThemedText } from '@/shared/components/themed-text';
+import { ThemedView } from '@/shared/components/themed-view';
+import { Radius, Spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
 export type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
 

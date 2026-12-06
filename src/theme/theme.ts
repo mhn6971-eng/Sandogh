@@ -2,7 +2,7 @@
  * رنگ‌ها و مقیاس‌های ظاهری «صندوق شب زنده‌داران» — ساده، روشن و فارسی/راست‌چین.
  */
 
-import '@/global.css';
+import './global.css';
 
 import { Platform } from 'react-native';
 

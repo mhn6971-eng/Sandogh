@@ -5,11 +5,11 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { AppButton } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { formatNumber, toFaDigits } from '@/utils/format';
+import { ThemedText } from '@/shared/components/themed-text';
+import { AppButton } from '@/shared/components/ui';
+import { Radius, Spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+import { formatNumber, toFaDigits } from '@/shared/utils/format';
 import {
   JALALI_MONTHS,
   WEEKDAYS_SAT_START,
@@ -20,7 +20,7 @@ import {
   persianWeekdayIndex,
   todayISO,
   type ISODate,
-} from '@/utils/jalali';
+} from '@/shared/utils/jalali';
 
 export function JalaliDatePicker({
   label,

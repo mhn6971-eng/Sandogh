@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import type { ISODate } from '@/utils/jalali';
+import type { ISODate } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData } from './storage';

@@ -5,9 +5,9 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
-import { ThemedText } from '@/components/themed-text';
-import { Radius, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { ThemedText } from '@/shared/components/themed-text';
+import { Radius, Spacing } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
 const TAB_ORDER: { name: string; label: string; icon: string }[] = [
   { name: 'index', label: 'اعضا', icon: '👥' },

@@ -1,0 +1,202 @@
+/**
+ * صفحهٔ «گزارش هر عضو» — واریزی‌ها، کسری‌ها و سود قراردادی (جدا).
+ *
+ * کل واریزی = ماندهٔ پایه تا پایان آبان ۱۴۰۵ + واریزی‌های ماهانه از آذر تا ماه انتخابی.
+ * سود قراردادی جدا نمایش داده می‌شود و ممکن است وصول نشده باشد.
+ */
+
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { MemberPicker } from '@/shared/components/member-picker';
+import { MonthYearPicker } from '@/shared/components/month-year-picker';
+import { ThemedText } from '@/shared/components/themed-text';
+import { Card, EmptyState, Pill, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
+import { MaxContentWidth, Spacing } from '@/theme/theme';
+import { ERA_START, STATUS_LABELS, memberReport, type MonthStatus } from '@/shared/domain/calc';
+import { useApp } from '@/shared/domain/store';
+import { useTheme } from '@/theme/use-theme';
+import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
+import { JALALI_MONTHS } from '@/shared/utils/jalali';
+
+const STATUS_TONES: Record<MonthStatus, 'success' | 'warning' | 'danger'> = {
+  complete: 'success',
+  incomplete: 'warning',
+  not_paid: 'danger',
+};
+
+function InfoRow({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: string }) {
+  return (
+    <View style={styles.infoRow}>
+      <ThemedText type={strong ? 'smallBold' : 'small'} themeColor={strong ? 'text' : 'textSecondary'}>
+        {label}
+      </ThemedText>
+      <ThemedText type="smallBold" style={tone ? { color: tone } : undefined}>
+        {value}
+      </ThemedText>
+    </View>
+  );
+}
+
+export default function MemberReportScreen() {
+  const { data } = useApp();
+  const theme = useTheme();
+  const [memberId, setMemberId] = useState<string | null>(null);
+  const [year, setYear] = useState<number>(ERA_START.year);
+  const [month, setMonth] = useState<number>(ERA_START.month);
+
+  const report = useMemo(
+    () => (memberId ? memberReport(data, memberId, year, month) : null),
+    [data, memberId, year, month],
+  );
+
+  return (
+    <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <ThemedText type="subtitle">گزارش هر عضو</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              واریزی‌ها، کسری‌ها و سود قراردادی (جدا از هم)
+            </ThemedText>
+          </View>
+        </View>
+
+        <MemberPicker members={data.members} selectedId={memberId} onSelect={setMemberId} label="انتخاب عضو" />
+
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          گزارش تا ماه
+        </ThemedText>
+        <MonthYearPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
+
+        {!report ? (
+          <EmptyState title="عضوی انتخاب کنید" message="با انتخاب عضو، گزارش مالی او نمایش داده می‌شود." />
+        ) : (
+          <>
+            {/* خلاصهٔ ماه انتخابی */}
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>
+                {report.member.fullName} ({report.member.code})
+              </SectionTitle>
+              <InfoRow label="تعداد سهم" value={`${formatNumber(report.shareCount)} سهم`} />
+              <InfoRow label="مبلغ مقرر ماهانهٔ عضو" value={formatRial(report.shareCount * report.ratePerShare)} />
+              <InfoRow label={`واریزی ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`} value={formatRial(report.selectedPaid)} strong />
+              <InfoRow
+                label="کسری همان ماه"
+                value={formatRial(report.selectedShortage)}
+                tone={report.selectedShortage > 0 ? theme.danger : undefined}
+              />
+              <View style={styles.infoRow}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  وضعیت ماه انتخابی
+                </ThemedText>
+                <Pill label={STATUS_LABELS[report.selectedStatus]} tone={STATUS_TONES[report.selectedStatus]} />
+              </View>
+            </Card>
+
+            {/* کل واریزی */}
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>کل واریزی تا ماه انتخابی</SectionTitle>
+              <InfoRow
+                label={`ماندهٔ پایه تا پایان آبان ۱۴۰۵ (${formatNumber(report.shareCount)} سهم × ${formatRial(data.settings.basePerShareUntilAban1405)})`}
+                value={formatRial(report.baseUntilAban)}
+              />
+              <InfoRow
+                label={`جمع واریزی‌های ماهانه (از آذر ۱۴۰۵ تا ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)})`}
+                value={formatRial(report.monthlyPaidTotal)}
+              />
+              <InfoRow label="کل واریزی" value={formatRial(report.totalContributions)} strong />
+              <ThemedText type="small" themeColor="textSecondary">
+                مبلغ پایه فقط یک‌بار در کل واریزی لحاظ می‌شود و به ردیف‌های ماهانه اضافه نمی‌شود.
+              </ThemedText>
+            </Card>
+
+            {/* سود قراردادی — جدا */}
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>سود قراردادی (جدا از واریزی)</SectionTitle>
+              <InfoRow
+                label={`سود قراردادی هر سهم (${formatRial(data.settings.totalContractualProfit)} ÷ ${formatNumber(report.totalShares)} سهم)`}
+                value={formatRial(report.profitPerShare)}
+              />
+              <InfoRow
+                label={`سود قراردادی ${formatNumber(report.shareCount)} سهم این عضو`}
+                value={formatRial(report.memberProfit)}
+                strong
+              />
+              <ThemedText type="small" themeColor="textSecondary">
+                سود قراردادی ممکن است هنوز وصول نشده باشد؛ این مبلغ «سود نقدی پرداخت‌شده» نیست.
+              </ThemedText>
+            </Card>
+
+            {/* جمع محاسباتی */}
+            <Card style={{ gap: Spacing.two, borderColor: theme.primary, borderWidth: 1 }}>
+              <SectionTitle>جمع محاسباتی</SectionTitle>
+              <InfoRow
+                label={`کل واریزی (${formatRial(report.totalContributions)}) + سود قراردادی سهم‌ها (${formatRial(report.memberProfit)})`}
+                value={formatRial(report.combinedCalc)}
+                strong
+              />
+              <ThemedText type="small" themeColor="textSecondary">
+                این عدد فقط یک جمع محاسباتی است؛ موجودی نقدی یا قابل‌برداشت عضو نیست.
+              </ThemedText>
+            </Card>
+
+            {/* ریز ماه‌ها */}
+            <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
+            <Card style={{ padding: 0, overflow: 'hidden' }}>
+              <TableHead cells={['ماه', 'واریزی', 'کسری', 'وضعیت']} widths={[1.6, 1.8, 1.8, 1.2]} />
+              {report.rows.map((r, i) => (
+                <ZebraRow key={`${r.year}-${r.month}`} index={i}>
+                  <View style={{ flex: 1.6 }}>
+                    <ThemedText type="small">
+                      {JALALI_MONTHS[r.month - 1]} {toFaDigits(r.year)}
+                    </ThemedText>
+                  </View>
+                  <View style={{ flex: 1.8 }}>
+                    <ThemedText type="small">{formatRial(r.paid)}</ThemedText>
+                  </View>
+                  <View style={{ flex: 1.8 }}>
+                    <ThemedText type="small" style={{ color: r.shortage > 0 ? theme.danger : theme.textSecondary }}>
+                      {formatRial(r.shortage)}
+                    </ThemedText>
+                  </View>
+                  <View style={{ flex: 1.2 }}>
+                    <Pill label={STATUS_LABELS[r.status]} tone={STATUS_TONES[r.status]} />
+                  </View>
+                </ZebraRow>
+              ))}
+            </Card>
+
+            <ThemedText type="small" themeColor="textSecondary">
+              اگر در آینده وام عضوی نمایش داده شود، وام دریافتی «بدهی عضو به صندوق» است و به واریزی‌ها اضافه نمی‌شود.
+            </ThemedText>
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  content: {
+    padding: Spacing.three,
+    gap: Spacing.three,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: MaxContentWidth,
+  },
+  header: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
+  infoRow: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.two,
+    flexWrap: 'wrap',
+  },
+});
