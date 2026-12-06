@@ -3,12 +3,14 @@
  *
  * قواعد (طبق مشخصات):
  * - مبلغ مقرر هر ماه = تعداد سهم عضو × نرخ ماهانهٔ هر سهم
- * - کسری = بیشینهٔ صفر و «مقرر − مجموع واریزی همان ماه»
- * - کل واریزی عضو = ماندهٔ پایه تا پایان آبان ۱۴۰۵ + واریزی‌های ماهانه از آذر تا ماه انتخابی
+ * - کسری = بیشینهٔ صفر و «مقرر − مجموع واریزی تأییدشدهٔ همان ماه»
+ * - واریزی فقط بعد از تأیید حسابدار روی موجودی صندوق می‌نشیند («در حال بررسی» شمرده نمی‌شود)
+ * - کل واریزی عضو = ماندهٔ پایه تا پایان آبان ۱۴۰۵ + واریزی‌های تأییدشدهٔ ماهانه از آذر تا ماه انتخابی
  * - سود قراردادی جدا از واریزی است و مبنای آن «سهم از مجموع سهم‌های صندوق» است
  */
 
 import type { AppData, Member, Payment } from './types';
+import { isoToJalali, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 /** شروع دورهٔ واریز ماهانه: آذر ۱۴۰۵ */
 export const ERA_START = { year: 1405, month: 9 } as const;
@@ -16,12 +18,13 @@ export const ERA_START = { year: 1405, month: 9 } as const;
 /** پایان دورهٔ پایه: آبان ۱۴۰۵ */
 export const BASE_CUTOFF = { year: 1405, month: 8 } as const;
 
-export type MonthStatus = 'not_paid' | 'incomplete' | 'complete';
+export type DueStatus = 'paid' | 'review' | 'awaiting' | 'overdue';
 
-export const STATUS_LABELS: Record<MonthStatus, string> = {
-  not_paid: 'واریز نکرده',
-  incomplete: 'ناقص',
-  complete: 'تکمیل',
+export const DUE_STATUS_LABELS: Record<DueStatus, string> = {
+  paid: 'پرداخت شد',
+  review: 'در حال بررسی',
+  awaiting: 'در انتظار پرداخت',
+  overdue: 'معوق',
 };
 
 export function isMonthlyEra(year: number, month: number): boolean {
@@ -39,11 +42,22 @@ export function dueOfMember(settings: AppData['settings'], member: Member, year:
   return member.shares * settings.monthlyRatePerShare;
 }
 
-/** مجموع واریزی‌های ثبت‌شدهٔ عضو در یک ماه (همهٔ ثبت‌های جداگانه) */
+/** مجموع واریزی‌های «تأییدشده»ٔ عضو در یک ماه — فقط تأییدشده‌ها روی موجودی صندوق می‌نشینند */
 export function paidOfMember(payments: Payment[], memberId: string, year: number, month: number): number {
   let sum = 0;
   for (const p of payments) {
-    if (p.memberId === memberId && p.year === year && p.month === month) {
+    if (p.memberId === memberId && p.year === year && p.month === month && p.review === 'confirmed') {
+      sum += p.amount;
+    }
+  }
+  return sum;
+}
+
+/** مجموع واریزی‌های «در حال بررسی»ٔ عضو در یک ماه — تا تأیید حسابدار شمرده نمی‌شوند */
+export function pendingOfMember(payments: Payment[], memberId: string, year: number, month: number): number {
+  let sum = 0;
+  for (const p of payments) {
+    if (p.memberId === memberId && p.year === year && p.month === month && p.review === 'pending') {
       sum += p.amount;
     }
   }
@@ -54,10 +68,30 @@ export function shortageOf(due: number, paid: number): number {
   return Math.max(0, due - paid);
 }
 
-export function statusOf(due: number, paid: number): MonthStatus {
-  if (paid <= 0) return 'not_paid';
-  if (paid < due) return 'incomplete';
-  return 'complete';
+/** آیا امروز بعد از پایان ماهِ (سال/ماه) داده‌شده است؟ (برای تشخیص «معوق») */
+export function isMonthOverdue(today: ISODate, year: number, month: number): boolean {
+  const t = isoToJalali(today);
+  return compareYearMonth(t.jy, t.jm, year, month) > 0;
+}
+
+/**
+ * وضعیت رنگی مقرر ماهانه:
+ * سبز «پرداخت شد» · زرد «در انتظار پرداخت» (تا پایان ماه) یا «در حال بررسی» · قرمز «معوق» (بعد از پایان ماهِ بدون پرداخت)
+ */
+export function dueStatusFor(args: {
+  due: number;
+  confirmedPaid: number;
+  pendingPaid: number;
+  year: number;
+  month: number;
+  today: ISODate;
+}): DueStatus {
+  const { due, confirmedPaid, pendingPaid, year, month, today } = args;
+  if (due <= 0) return 'paid';
+  if (confirmedPaid >= due) return 'paid';
+  if (pendingPaid > 0) return 'review';
+  if (isMonthOverdue(today, year, month)) return 'overdue';
+  return 'awaiting';
 }
 
 /* --------------------------------------------- گزارش واریز ماهانه */
@@ -65,9 +99,12 @@ export function statusOf(due: number, paid: number): MonthStatus {
 export interface MonthlyReportRow {
   member: Member;
   due: number;
+  /** واریزی تأییدشده (روی موجودی صندوق) */
   paid: number;
+  /** واریزی در حال بررسی (هنوز تأیید نشده) */
+  pending: number;
   shortage: number;
-  status: MonthStatus;
+  status: DueStatus;
 }
 
 export interface MonthlyReport {
@@ -78,26 +115,37 @@ export interface MonthlyReport {
   shareCount: number;
   totalDue: number;
   totalPaid: number;
+  totalPending: number;
   totalShortage: number;
   rows: MonthlyReportRow[];
 }
 
-export function monthlyReport(data: AppData, year: number, month: number): MonthlyReport {
+export function monthlyReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): MonthlyReport {
   const rows: MonthlyReportRow[] = [];
   let shareCount = 0;
   let totalDue = 0;
   let totalPaid = 0;
+  let totalPending = 0;
   let totalShortage = 0;
 
   for (const member of [...data.members].sort((a, b) => a.code.localeCompare(b.code))) {
     const due = dueOfMember(data.settings, member, year, month);
     const paid = paidOfMember(data.payments, member.id, year, month);
+    const pending = pendingOfMember(data.payments, member.id, year, month);
     const shortage = shortageOf(due, paid);
     shareCount += member.shares;
     totalDue += due;
     totalPaid += paid;
+    totalPending += pending;
     totalShortage += shortage;
-    rows.push({ member, due, paid, shortage, status: statusOf(due, paid) });
+    rows.push({
+      member,
+      due,
+      paid,
+      pending,
+      shortage,
+      status: dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year, month, today }),
+    });
   }
 
   return {
@@ -108,6 +156,7 @@ export function monthlyReport(data: AppData, year: number, month: number): Month
     shareCount,
     totalDue,
     totalPaid,
+    totalPending,
     totalShortage,
     rows,
   };
@@ -120,8 +169,9 @@ export interface MemberMonthRow {
   month: number;
   due: number;
   paid: number;
+  pending: number;
   shortage: number;
-  status: MonthStatus;
+  status: DueStatus;
 }
 
 export interface MemberReport {
@@ -132,15 +182,18 @@ export interface MemberReport {
   selectedMonth: number;
   selectedDue: number;
   selectedPaid: number;
+  selectedPending: number;
   selectedShortage: number;
-  selectedStatus: MonthStatus;
+  selectedStatus: DueStatus;
   /** ریز ماه‌ها از آذر ۱۴۰۵ تا ماه انتخابی */
   rows: MemberMonthRow[];
-  /** جمع واریزی‌های ماهانهٔ ثبت‌شده از آذر تا ماه انتخابی */
+  /** جمع واریزی‌های تأییدشدهٔ ماهانه از آذر تا ماه انتخابی */
   monthlyPaidTotal: number;
+  /** جمع واریزی‌های در حال بررسی — تا تأیید حسابدار در موجودی صندوق لحاظ نمی‌شود */
+  pendingTotal: number;
   /** ماندهٔ پایه تا پایان آبان ۱۴۰۵ — مقدار ثبت‌شدهٔ عضو (برای تطبیق دقیق) */
   baseUntilAban: number;
-  /** کل واریزی = ماندهٔ پایه + جمع واریزی‌های ماهانه */
+  /** کل واریزی = ماندهٔ پایه + جمع واریزی‌های تأییدشده */
   totalContributions: number;
   /** مجموع سهم‌های صندوق */
   totalShares: number;
@@ -152,20 +205,37 @@ export interface MemberReport {
   combinedCalc: number;
 }
 
-export function memberReport(data: AppData, memberId: string, year: number, month: number): MemberReport | null {
+export function memberReport(
+  data: AppData,
+  memberId: string,
+  year: number,
+  month: number,
+  today: ISODate = todayISO(),
+): MemberReport | null {
   const member = data.members.find((m) => m.id === memberId);
   if (!member) return null;
 
   const rows: MemberMonthRow[] = [];
   let monthlyPaidTotal = 0;
+  let pendingTotal = 0;
 
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
   while (compareYearMonth(y, m, year, month) <= 0) {
     const due = dueOfMember(data.settings, member, y, m);
     const paid = paidOfMember(data.payments, member.id, y, m);
+    const pending = pendingOfMember(data.payments, member.id, y, m);
     monthlyPaidTotal += paid;
-    rows.push({ year: y, month: m, due, paid, shortage: shortageOf(due, paid), status: statusOf(due, paid) });
+    pendingTotal += pending;
+    rows.push({
+      year: y,
+      month: m,
+      due,
+      paid,
+      pending,
+      shortage: shortageOf(due, paid),
+      status: dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year: y, month: m, today }),
+    });
     m += 1;
     if (m > 12) {
       m = 1;
@@ -183,6 +253,7 @@ export function memberReport(data: AppData, memberId: string, year: number, mont
 
   const selectedDue = dueOfMember(data.settings, member, year, month);
   const selectedPaid = paidOfMember(data.payments, member.id, year, month);
+  const selectedPending = pendingOfMember(data.payments, member.id, year, month);
 
   return {
     member,
@@ -192,10 +263,19 @@ export function memberReport(data: AppData, memberId: string, year: number, mont
     selectedMonth: month,
     selectedDue,
     selectedPaid,
+    selectedPending,
     selectedShortage: shortageOf(selectedDue, selectedPaid),
-    selectedStatus: statusOf(selectedDue, selectedPaid),
+    selectedStatus: dueStatusFor({
+      due: selectedDue,
+      confirmedPaid: selectedPaid,
+      pendingPaid: selectedPending,
+      year,
+      month,
+      today,
+    }),
     rows,
     monthlyPaidTotal,
+    pendingTotal,
     baseUntilAban,
     totalContributions,
     totalShares,

@@ -13,6 +13,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { SyncButton } from '@/shared/components/sync-button';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { useApp, type MemberInput } from '@/shared/domain/store';
 import { confirmDialog } from '@/shared/utils/dialog';
@@ -159,6 +160,7 @@ export default function MembersScreen() {
             </ThemedText>
           </View>
           <PdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
+          <SyncButton />
           <AppButton label={formOpen ? 'بستن فرم' : '＋ عضو جدید'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
           <AppButton
             label="خروج"

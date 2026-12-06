@@ -28,6 +28,12 @@ export interface Member {
 
 export type PaymentMethod = 'card' | 'sheba' | 'hesab';
 
+/**
+ * وضعیت تأیید واریز توسط حسابدار/مدیر.
+ * فقط «confirmed» روی موجودی صندوق می‌نشیند؛ «pending» یعنی «در حال بررسی».
+ */
+export type PaymentReview = 'pending' | 'confirmed' | 'rejected';
+
 export const PAYMENT_METHODS: { key: PaymentMethod; label: string }[] = [
   { key: 'card', label: 'کارت' },
   { key: 'sheba', label: 'شبا' },
@@ -44,6 +50,10 @@ export interface Payment {
   method: PaymentMethod | null; // روش واریز — فقط با سند
   trackingNumber: string | null; // شمارهٔ پیگیری — فقط با سند
   receiptImage: string | null; // عکس فیش — در صورت وجود
+  /** وضعیت تأیید حسابدار — فقط «confirmed» در موجودی صندوق لحاظ می‌شود */
+  review: PaymentReview;
+  /** تاریخ تأیید/برگشت — وقتی هنوز بررسی نشده باشد null */
+  reviewedAt: ISODate | null;
 }
 
 export interface FundSettings {

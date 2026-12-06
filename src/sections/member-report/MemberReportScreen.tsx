@@ -12,20 +12,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MemberPicker } from '@/shared/components/member-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ThemedText } from '@/shared/components/themed-text';
-import { Card, EmptyState, Pill, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
+import { Card, EmptyState, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { StatusPill } from '@/shared/components/status-pill';
+import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, STATUS_LABELS, memberReport, type MonthStatus } from '@/shared/domain/calc';
+import { ERA_START, memberReport } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS } from '@/shared/utils/jalali';
-
-const STATUS_TONES: Record<MonthStatus, 'success' | 'warning' | 'danger'> = {
-  complete: 'success',
-  incomplete: 'warning',
-  not_paid: 'danger',
-};
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: string }) {
   return (
@@ -66,6 +62,7 @@ export default function MemberReportScreen() {
           {report ? (
             <PdfButton captureRef={exportRef} filename={`sandogh-member-${report.member.id}.pdf`} />
           ) : null}
+          <SyncButton />
         </View>
 
         <MemberPicker members={data.members} selectedId={memberId} onSelect={setMemberId} label="انتخاب عضو" />
@@ -96,11 +93,18 @@ export default function MemberReportScreen() {
                 value={formatRial(report.selectedShortage)}
                 tone={report.selectedShortage > 0 ? theme.danger : undefined}
               />
+              {report.selectedPending > 0 ? (
+                <InfoRow
+                  label="در انتظار تأیید (همان ماه)"
+                  value={formatRial(report.selectedPending)}
+                  tone={theme.warning}
+                />
+              ) : null}
               <View style={styles.infoRow}>
                 <ThemedText type="small" themeColor="textSecondary">
                   وضعیت ماه انتخابی
                 </ThemedText>
-                <Pill label={STATUS_LABELS[report.selectedStatus]} tone={STATUS_TONES[report.selectedStatus]} />
+                <StatusPill status={report.selectedStatus} />
               </View>
             </Card>
 
@@ -116,6 +120,9 @@ export default function MemberReportScreen() {
                 value={formatRial(report.monthlyPaidTotal)}
               />
               <InfoRow label="کل واریزی" value={formatRial(report.totalContributions)} strong />
+              {report.pendingTotal > 0 ? (
+                <InfoRow label="در انتظار تأیید حسابدار (شمرده نمی‌شود)" value={formatRial(report.pendingTotal)} tone={theme.warning} />
+              ) : null}
               <ThemedText type="small" themeColor="textSecondary">
                 مبلغ پایه فقط یک‌بار در کل واریزی لحاظ می‌شود و به ردیف‌های ماهانه اضافه نمی‌شود.
               </ThemedText>
@@ -154,24 +161,29 @@ export default function MemberReportScreen() {
             {/* ریز ماه‌ها */}
             <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
             <Card style={{ padding: 0, overflow: 'hidden' }}>
-              <TableHead cells={['ماه', 'واریزی', 'کسری', 'وضعیت']} widths={[1.6, 1.8, 1.8, 1.2]} />
+              <TableHead cells={['ماه', 'واریزی تأییدشده', 'در انتظار', 'کسری', 'وضعیت']} widths={[1.4, 1.6, 1.3, 1.5, 1.3]} />
               {report.rows.map((r, i) => (
                 <ZebraRow key={`${r.year}-${r.month}`} index={i}>
-                  <View style={{ flex: 1.6 }}>
+                  <View style={{ flex: 1.4 }}>
                     <ThemedText type="small">
                       {JALALI_MONTHS[r.month - 1]} {toFaDigits(r.year)}
                     </ThemedText>
                   </View>
-                  <View style={{ flex: 1.8 }}>
+                  <View style={{ flex: 1.6 }}>
                     <ThemedText type="small">{formatRial(r.paid)}</ThemedText>
                   </View>
-                  <View style={{ flex: 1.8 }}>
+                  <View style={{ flex: 1.3 }}>
+                    <ThemedText type="small" style={{ color: r.pending > 0 ? theme.warning : theme.textSecondary }}>
+                      {r.pending > 0 ? formatRial(r.pending) : '—'}
+                    </ThemedText>
+                  </View>
+                  <View style={{ flex: 1.5 }}>
                     <ThemedText type="small" style={{ color: r.shortage > 0 ? theme.danger : theme.textSecondary }}>
                       {formatRial(r.shortage)}
                     </ThemedText>
                   </View>
-                  <View style={{ flex: 1.2 }}>
-                    <Pill label={STATUS_LABELS[r.status]} tone={STATUS_TONES[r.status]} />
+                  <View style={{ flex: 1.3 }}>
+                    <StatusPill status={r.status} />
                   </View>
                 </ZebraRow>
               ))}

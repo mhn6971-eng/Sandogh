@@ -10,10 +10,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Card, EmptyState, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { StatusPill } from '@/shared/components/status-pill';
+import { SyncButton } from '@/shared/components/sync-button';
+import {
+  ERA_START,
+  compareYearMonth,
+  dueOfMember,
+  dueStatusFor,
+  paidOfMember,
+  pendingOfMember,
+} from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { PAYMENT_METHODS, isAnnounced } from '@/shared/domain/types';
 import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
-import { JALALI_MONTHS, formatJalaliShort } from '@/shared/utils/jalali';
+import { JALALI_MONTHS, formatJalaliShort, isoToJalali, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -42,7 +52,30 @@ export default function PaymentsScreen() {
     () => [...data.payments].sort((a, b) => (a.year === b.year ? b.month - a.month : b.year - a.year)),
     [data.payments],
   );
-  const grandTotal = allPayments.reduce((s, p) => s + p.amount, 0);
+  const grandConfirmed = allPayments.filter((p) => p.review === 'confirmed').reduce((s, p) => s + p.amount, 0);
+  const grandPending = allPayments.filter((p) => p.review === 'pending').reduce((s, p) => s + p.amount, 0);
+
+  // «ماه جاری» برای وضعیت رنگی هر عضو (حداقل: شروع دوره)
+  const today = todayISO();
+  const t = isoToJalali(today);
+  let curYear = t.jy;
+  let curMonth = t.jm;
+  if (compareYearMonth(curYear, curMonth, ERA_START.year, ERA_START.month) < 0) {
+    curYear = ERA_START.year;
+    curMonth = ERA_START.month;
+  }
+
+  const statusOfMember = (id: string) => {
+    const member = data.members.find((m) => m.id === id);
+    return dueStatusFor({
+      due: member ? dueOfMember(data.settings, member, curYear, curMonth) : 0,
+      confirmedPaid: paidOfMember(data.payments, id, curYear, curMonth),
+      pendingPaid: pendingOfMember(data.payments, id, curYear, curMonth),
+      year: curYear,
+      month: curMonth,
+      today,
+    });
+  };
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -55,6 +88,7 @@ export default function PaymentsScreen() {
             </ThemedText>
           </View>
           <PdfButton captureRef={exportRef} filename="sandogh-payments.pdf" />
+          <SyncButton />
         </View>
 
         <TextField label="جستجو" value={query} onChangeText={setQuery} placeholder="جستجوی نام یا نام کاربری…" />
@@ -85,6 +119,7 @@ export default function PaymentsScreen() {
                         {formatNumber(m.shares)} سهم · {formatNumber(paidCount)} واریز ثبت‌شده
                       </ThemedText>
                     </View>
+                    <StatusPill status={statusOfMember(m.id)} />
                     <Pill label={open ? 'بستن' : 'ثبت واریز'} tone={open ? 'neutral' : 'primary'} />
                   </Pressable>
                   {open ? (
@@ -99,16 +134,17 @@ export default function PaymentsScreen() {
         )}
 
         <ThemedText type="small" themeColor="textSecondary">
-          جمع کل واریزی‌های ثبت‌شده: {formatRial(grandTotal)} · {formatNumber(allPayments.length)} رکورد
+          جمع تأییدشده (روی موجودی صندوق): {formatRial(grandConfirmed)} · در انتظار تأیید: {formatRial(grandPending)} ·{' '}
+          {formatNumber(allPayments.length)} رکورد
         </ThemedText>
 
         {/* ناحیهٔ خروجی PDF (بیرون از دید) */}
         <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
           <ExportHeader
             title="فهرست واریزهای ماهانه"
-            subtitle={`جمع کل: ${formatRial(grandTotal)} · ${formatNumber(allPayments.length)} رکورد`}
+            subtitle={`جمع تأییدشده: ${formatRial(grandConfirmed)} · در انتظار تأیید: ${formatRial(grandPending)} · ${formatNumber(allPayments.length)} رکورد`}
           />
-          <TableHead cells={['عضو', 'ماه', 'مبلغ', 'تاریخ واریز', 'روش', 'شماره پیگیری', 'وضعیت']} widths={[1.8, 1.2, 1.6, 1.3, 0.9, 1.3, 1]} />
+          <TableHead cells={['عضو', 'ماه', 'مبلغ', 'تاریخ واریز', 'روش', 'شماره پیگیری', 'سند', 'تأیید']} widths={[1.8, 1.2, 1.6, 1.3, 0.9, 1.3, 1, 1.1]} />
           {allPayments.map((p, i) => (
             <ZebraRow key={`x${p.id}`} index={i}>
               <View style={{ flex: 1.8 }}>
@@ -133,6 +169,11 @@ export default function PaymentsScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <ThemedText type="small">{isAnnounced(p) ? 'اعلامی' : 'دارای سند'}</ThemedText>
+              </View>
+              <View style={{ flex: 1.1 }}>
+                <ThemedText type="small">
+                  {p.review === 'confirmed' ? 'تأیید شد' : p.review === 'pending' ? 'در حال بررسی' : 'برگشت خورد'}
+                </ThemedText>
               </View>
             </ZebraRow>
           ))}

@@ -5,10 +5,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { ISODate } from '@/shared/utils/jalali';
+import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData } from './storage';
-import type { AppData, Member, Payment, PaymentMethod } from './types';
+import type { AppData, Member, Payment, PaymentMethod, PaymentReview } from './types';
 
 export interface MemberInput {
   username: string;
@@ -30,6 +31,8 @@ export interface PaymentInput {
   method: PaymentMethod | null;
   trackingNumber: string | null;
   receiptImage: string | null;
+  /** وضعیت تأیید؛ پیش‌فرض «در حال بررسی» تا حسابدار تأیید کند */
+  review?: PaymentReview;
 }
 
 export type AddPaymentResult = { ok: true } | { ok: false; error: string };
@@ -42,6 +45,10 @@ export interface AppApi {
   deleteMember: (id: string) => void;
   addPayment: (input: PaymentInput) => AddPaymentResult;
   deletePayment: (id: string) => void;
+  /** تغییر وضعیت تأیید واریز توسط حسابدار/مدیر */
+  setPaymentReview: (id: string, review: PaymentReview) => void;
+  /** بروزرسانی و همگام‌سازی داده‌ها با نسخهٔ اصلی (فعلاً: بازخوانی از ذخیرهٔ دستگاه؛ بعداً با سرور) */
+  syncData: () => Promise<void>;
 }
 
 const AppContext = createContext<AppApi | null>(null);
@@ -131,10 +138,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
         }
 
+        const review: PaymentReview = input.review ?? 'pending';
         const payment: Payment = {
           id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
           ...input,
           trackingNumber: input.trackingNumber || null,
+          review,
+          reviewedAt: review === 'pending' ? null : todayISO(),
         };
         setData((prev) => ({ ...prev, payments: [...prev.payments, payment] }));
         return { ok: true };
@@ -142,6 +152,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       deletePayment: (id) => {
         setData((prev) => ({ ...prev, payments: prev.payments.filter((p) => p.id !== id) }));
+      },
+
+      setPaymentReview: (id, review) => {
+        setData((prev) => ({
+          ...prev,
+          payments: prev.payments.map((p) =>
+            p.id === id ? { ...p, review, reviewedAt: review === 'pending' ? null : todayISO() } : p,
+          ),
+        }));
+      },
+
+      syncData: async () => {
+        // فعلاً: بازخوانی داده‌های ذخیره‌شدهٔ دستگاه (همگام‌سازی بین تب‌ها/دستگاه‌ها).
+        // در مرحلهٔ آنلاین: کشیدن داده‌ها از سرور (Supabase) و همگام‌سازی کامل.
+        try {
+          const loaded = await loadData();
+          setData(loaded);
+        } catch {
+          // اگر خواندن شکست بخورد، داده‌های فعلی دست‌نخورده می‌مانند.
+        }
       },
     }),
     [data, hydrated],

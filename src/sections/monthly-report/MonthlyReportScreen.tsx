@@ -8,31 +8,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ThemedText } from '@/shared/components/themed-text';
-import { Card, EmptyState, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { Card, EmptyState, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { StatusPill } from '@/shared/components/status-pill';
+import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, STATUS_LABELS, monthlyReport, type MonthStatus } from '@/shared/domain/calc';
+import { ERA_START, monthlyReport } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS } from '@/shared/utils/jalali';
 
-const STATUS_TONES: Record<MonthStatus, 'success' | 'warning' | 'danger'> = {
-  complete: 'success',
-  incomplete: 'warning',
-  not_paid: 'danger',
-};
-
-function SummaryCard({ label, value, tone }: { label: string; value: string; tone?: 'primary' | 'danger' }) {
+function SummaryCard({ label, value, tone }: { label: string; value: string; tone?: 'primary' | 'danger' | 'warning' }) {
   const theme = useTheme();
+  const color = tone === 'danger' ? theme.danger : tone === 'warning' ? theme.warning : theme.text;
   return (
     <Card style={styles.summaryCard}>
       <ThemedText type="small" themeColor="textSecondary">
         {label}
       </ThemedText>
-      <ThemedText style={[styles.summaryValue, tone === 'danger' ? { color: theme.danger } : { color: theme.text }]}>
-        {value}
-      </ThemedText>
+      <ThemedText style={[styles.summaryValue, { color }]}>{value}</ThemedText>
     </Card>
   );
 }
@@ -63,6 +58,7 @@ export default function MonthlyReportScreen() {
             </ThemedText>
           </View>
           <PdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
+          <SyncButton />
         </View>
 
         <MonthYearPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
@@ -72,7 +68,7 @@ export default function MonthlyReportScreen() {
         <View ref={exportRef} collapsable={false} style={{ gap: Spacing.three }}>
           <ExportHeader
             title={`گزارش واریز ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`جمع مقرر: ${formatRial(report.totalDue)} · جمع واریزی: ${formatRial(report.totalPaid)} · جمع کسری: ${formatRial(report.totalShortage)}`}
+            subtitle={`جمع مقرر: ${formatRial(report.totalDue)} · جمع واریزی تأییدشده: ${formatRial(report.totalPaid)} · در انتظار تأیید: ${formatRial(report.totalPending)} · جمع کسری: ${formatRial(report.totalShortage)}`}
           />
 
         {/* خلاصهٔ بالای گزارش */}
@@ -81,7 +77,12 @@ export default function MonthlyReportScreen() {
           <SummaryCard label="تعداد سهم‌ها" value={formatNumber(report.shareCount)} />
           <SummaryCard label="نرخ ماهانهٔ هر سهم" value={formatRial(report.ratePerShare)} />
           <SummaryCard label="جمع مبلغ مقرر" value={formatRial(report.totalDue)} />
-          <SummaryCard label="جمع واریزی ثبت‌شده" value={formatRial(report.totalPaid)} />
+          <SummaryCard label="جمع واریزی تأییدشده" value={formatRial(report.totalPaid)} />
+          <SummaryCard
+            label="در انتظار تأیید"
+            value={formatRial(report.totalPending)}
+            tone={report.totalPending > 0 ? 'warning' : undefined}
+          />
           <SummaryCard
             label="جمع کسری"
             value={formatRial(report.totalShortage)}
@@ -94,32 +95,42 @@ export default function MonthlyReportScreen() {
           <EmptyState title="عضوی پیدا نشد" message="عبارت دیگری جستجو کنید." />
         ) : (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
-            <TableHead cells={['نام عضو', 'سهم', 'واریزی ماه', 'کسری ماه', 'وضعیت']} widths={[2.4, 0.8, 1.8, 1.8, 1.2]} />
+            <TableHead cells={['نام عضو', 'سهم', 'واریزی تأییدشده', 'در انتظار', 'کسری ماه', 'وضعیت']} widths={[2.2, 0.7, 1.7, 1.5, 1.5, 1.3]} />
             {rows.map((r, i) => (
               <ZebraRow key={r.member.id} index={i}>
-                <View style={{ flex: 2.4 }}>
+                <View style={{ flex: 2.2 }}>
                   <ThemedText type="smallBold" numberOfLines={1}>
                     {r.member.fullName}
                   </ThemedText>
                 </View>
-                <View style={{ flex: 0.8 }}>
+                <View style={{ flex: 0.7 }}>
                   <ThemedText type="small">{formatNumber(r.member.shares)}</ThemedText>
                 </View>
-                <View style={{ flex: 1.8 }}>
+                <View style={{ flex: 1.7 }}>
                   <ThemedText type="small">{formatRial(r.paid)}</ThemedText>
                 </View>
-                <View style={{ flex: 1.8 }}>
+                <View style={{ flex: 1.5 }}>
+                  <ThemedText type="small" style={{ color: r.pending > 0 ? theme.warning : theme.textSecondary }}>
+                    {r.pending > 0 ? formatRial(r.pending) : '—'}
+                  </ThemedText>
+                </View>
+                <View style={{ flex: 1.5 }}>
                   <ThemedText type="small" style={{ color: r.shortage > 0 ? theme.danger : theme.textSecondary }}>
                     {formatRial(r.shortage)}
                   </ThemedText>
                 </View>
-                <View style={{ flex: 1.2 }}>
-                  <Pill label={STATUS_LABELS[r.status]} tone={STATUS_TONES[r.status]} />
+                <View style={{ flex: 1.3 }}>
+                  <StatusPill status={r.status} />
                 </View>
               </ZebraRow>
             ))}
             <View style={[styles.totalsRow, { backgroundColor: theme.backgroundSelected }]}>
-              <ThemedText type="smallBold">جمع: {formatRial(report.totalPaid)} واریزی</ThemedText>
+              <ThemedText type="smallBold">جمع: {formatRial(report.totalPaid)} تأییدشده</ThemedText>
+              {report.totalPending > 0 ? (
+                <ThemedText type="smallBold" style={{ color: theme.warning }}>
+                  {formatRial(report.totalPending)} در انتظار تأیید
+                </ThemedText>
+              ) : null}
               <ThemedText type="smallBold" style={{ color: report.totalShortage > 0 ? theme.danger : theme.text }}>
                 {formatRial(report.totalShortage)} کسری
               </ThemedText>
@@ -129,7 +140,7 @@ export default function MonthlyReportScreen() {
         </View>
 
         <ThemedText type="small" themeColor="textSecondary">
-          واریزی‌های «اعلامی» (بدون فیش) نیز در جمع واریزی ثبت‌شده لحاظ شده‌اند؛ تفکیک آن‌ها در صفحهٔ «ثبت واریز» مشخص است.
+          فقط واریزی‌های «تأییدشده» روی موجودی صندوق می‌نشینند؛ مبالغ «در انتظار تأیید» تا تأیید شما شمرده نمی‌شوند. واریزی‌های «اعلامی» (بدون فیش) در صفحهٔ «ثبت واریز» تفکیک شده‌اند.
         </ThemedText>
       </ScrollView>
     </SafeAreaView>

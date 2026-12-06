@@ -60,6 +60,9 @@ function sanitize(parsed: unknown): AppData | null {
       method: p.method === 'card' || p.method === 'sheba' || p.method === 'hesab' ? p.method : null,
       trackingNumber: typeof p.trackingNumber === 'string' && p.trackingNumber ? p.trackingNumber : null,
       receiptImage: typeof p.receiptImage === 'string' && p.receiptImage ? p.receiptImage : null,
+      // داده‌های قدیمی بدون وضعیت تأیید → «تأییدشده» (قبلاً در حساب‌ها لحاظ می‌شدند)
+      review: p.review === 'pending' || p.review === 'confirmed' || p.review === 'rejected' ? p.review : 'confirmed',
+      reviewedAt: typeof p.reviewedAt === 'string' && p.reviewedAt ? p.reviewedAt : null,
     });
   }
 

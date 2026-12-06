@@ -74,6 +74,9 @@ export function seedPayments(): Payment[] {
       method: null,
       trackingNumber: null,
       receiptImage: null,
+      // واریزی‌های اولیه قبلاً در حساب‌ها لحاظ شده‌اند → تأییدشده
+      review: 'confirmed',
+      reviewedAt: null,
     });
   }
   return payments;
