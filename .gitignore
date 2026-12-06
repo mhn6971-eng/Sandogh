@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# فایل‌های موقت دانلود از Drive (فقط‌خواندنی، خارج از مخزن)
+google_drive/

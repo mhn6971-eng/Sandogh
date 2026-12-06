@@ -6,7 +6,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
@@ -46,6 +46,10 @@ export default function MembersScreen() {
   const [sharesText, setSharesText] = useState('1');
   const [baseText, setBaseText] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+
+  const { width } = useWindowDimensions();
+  const isNarrow = width < 720;
 
   const totalShares = useMemo(() => data.members.reduce((s, m) => s + m.shares, 0), [data.members]);
 
@@ -252,9 +256,27 @@ export default function MembersScreen() {
         {/* جستجو */}
         <TextField label="جستجو" value={query} onChangeText={setQuery} placeholder="جستجوی نام، نام کاربری یا کد ملی…" />
 
-        {/* جدول اطلاعات اعضا */}
+        {/* جدول اطلاعات اعضا — دسکتاپ: جدول · موبایل: کارت‌های کم‌شلوغ + «اطلاعات» در صفحهٔ جدا */}
         {rows.length === 0 ? (
           <EmptyState title="عضوی پیدا نشد" message="عبارت دیگری جستجو کنید یا عضو جدید ثبت کنید." />
+        ) : isNarrow ? (
+          <View style={{ gap: Spacing.two }}>
+            {rows.map((m) => (
+              <Card key={m.id} style={{ gap: Spacing.two }}>
+                <View style={styles.cardHeader}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <ThemedText type="smallBold" numberOfLines={1}>
+                      {m.fullName}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {m.username || '—'} · {toFaDigits(m.shares)} سهم
+                    </ThemedText>
+                  </View>
+                  <AppButton label="اطلاعات" variant="ghost" onPress={() => setDetailId(m.id)} />
+                </View>
+              </Card>
+            ))}
+          </View>
         ) : (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -346,6 +368,75 @@ export default function MembersScreen() {
           <ThemedText type="smallBold">مجموع سهم‌ها: {formatNumber(totalShares)} سهم</ThemedText>
         </View>
       </ScrollView>
+
+      {/* صفحهٔ جدا: اطلاعات کامل عضو (نمای موبایل) */}
+      <Modal visible={detailId !== null} animationType="slide" onRequestClose={() => setDetailId(null)}>
+        <SafeAreaView edges={['top', 'bottom']} style={[styles.modalContainer, { backgroundColor: theme.background }]}>
+          <View style={styles.modalHeader}>
+            <ThemedText type="subtitle" style={{ flex: 1 }}>
+              اطلاعات عضو
+            </ThemedText>
+            <AppButton label="بستن ✕" variant="secondary" onPress={() => setDetailId(null)} />
+          </View>
+          <ScrollView contentContainerStyle={styles.modalContent}>
+            {(() => {
+              const m = data.members.find((x) => x.id === detailId);
+              if (!m) return <EmptyState title="عضوی نیست" message="عضو موردنظر پیدا نشد." />;
+              return (
+                <Card style={{ gap: Spacing.two }}>
+                  <SectionTitle>{m.fullName}</SectionTitle>
+                  <View style={styles.detailRow}>
+                    <ThemedText type="small" themeColor="textSecondary">نام کاربری</ThemedText>
+                    <ThemedText type="smallBold">{m.username || '—'}</ThemedText>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <ThemedText type="small" themeColor="textSecondary">نام پدر</ThemedText>
+                    <ThemedText type="smallBold">{m.fatherName || '—'}</ThemedText>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <ThemedText type="small" themeColor="textSecondary">تعداد سهم</ThemedText>
+                    <Pill label={toFaDigits(m.shares)} tone="primary" />
+                  </View>
+                  <View style={styles.detailRow}>
+                    <ThemedText type="small" themeColor="textSecondary">شماره تماس</ThemedText>
+                    <ThemedText type="smallBold">{m.phone || '—'}</ThemedText>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <ThemedText type="small" themeColor="textSecondary">کد ملی</ThemedText>
+                    <ThemedText type="smallBold">{m.nationalId || '—'}</ThemedText>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <ThemedText type="small" themeColor="textSecondary">تاریخ عضویت</ThemedText>
+                    <ThemedText type="smallBold">{m.joinedAt ? formatJalaliShort(m.joinedAt) : '—'}</ThemedText>
+                  </View>
+                  <View style={styles.formActions}>
+                    <AppButton
+                      label="ویرایش"
+                      variant="secondary"
+                      style={{ flex: 1 }}
+                      onPress={() => {
+                        setDetailId(null);
+                        openEdit(m.id);
+                      }}
+                    />
+                    <AppButton
+                      label="حذف"
+                      variant="danger"
+                      style={{ flex: 1 }}
+                      onPress={() =>
+                        confirmDialog('حذف عضو', `${m.fullName} و همهٔ واریزی‌هایش حذف می‌شوند. مطمئن هستید؟`, () => {
+                          setDetailId(null);
+                          deleteMember(m.id);
+                        }, { confirmLabel: 'حذف' })
+                      }
+                    />
+                  </View>
+                </Card>
+              );
+            })()}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -369,6 +460,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     gap: Spacing.two,
   },
+  cardHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  detailRow: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: 4,
+  },
+  modalContainer: { flex: 1 },
+  modalHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.two,
+    padding: Spacing.three,
+  },
+  modalContent: { padding: Spacing.three, paddingTop: 0 },
   rowActions: {
     flexDirection: 'row-reverse',
     gap: Spacing.one,

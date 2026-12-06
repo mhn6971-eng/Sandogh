@@ -95,10 +95,10 @@ export default function MonthlyReportScreen() {
           <EmptyState title="عضوی پیدا نشد" message="عبارت دیگری جستجو کنید." />
         ) : (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
-            <TableHead cells={['نام عضو', 'سهم', 'واریزی تأییدشده', 'در انتظار', 'کسری ماه', 'وضعیت']} widths={[2.2, 0.7, 1.7, 1.5, 1.5, 1.3]} />
+            <TableHead cells={['نام عضو', 'سهم', 'واریزی ماه انتخابی', 'کسری همان ماه', 'وضعیت']} widths={[2.4, 0.7, 2, 1.7, 1.4]} />
             {rows.map((r, i) => (
               <ZebraRow key={r.member.id} index={i}>
-                <View style={{ flex: 2.2 }}>
+                <View style={{ flex: 2.4 }}>
                   <ThemedText type="smallBold" numberOfLines={1}>
                     {r.member.fullName}
                   </ThemedText>
@@ -106,13 +106,13 @@ export default function MonthlyReportScreen() {
                 <View style={{ flex: 0.7 }}>
                   <ThemedText type="small">{formatNumber(r.member.shares)}</ThemedText>
                 </View>
-                <View style={{ flex: 1.7 }}>
+                <View style={{ flex: 2 }}>
                   <ThemedText type="small">{formatRial(r.paid)}</ThemedText>
-                </View>
-                <View style={{ flex: 1.5 }}>
-                  <ThemedText type="small" style={{ color: r.pending > 0 ? theme.warning : theme.textSecondary }}>
-                    {r.pending > 0 ? formatRial(r.pending) : '—'}
-                  </ThemedText>
+                  {r.pending > 0 ? (
+                    <ThemedText type="small" style={{ color: theme.warning }}>
+                      +{formatRial(r.pending)} در انتظار
+                    </ThemedText>
+                  ) : null}
                 </View>
                 <View style={{ flex: 1.5 }}>
                   <ThemedText type="small" style={{ color: r.shortage > 0 ? theme.danger : theme.textSecondary }}>

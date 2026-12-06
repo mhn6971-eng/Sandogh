@@ -3,11 +3,12 @@
  * ۱) آذر ۱۴۰۵: ۲۲ سهم، مقرر ۸۸۰,۰۰۰,۰۰۰، واریزی ۸۴۰,۰۰۰,۰۰۰، کسری ۴۰,۰۰۰,۰۰۰ (بهنام بیگی)
  * ۲) محمد صافی: ۲ سهم، کل واریزی ۱,۹۱۰,۰۰۰,۰۰۰، سود قراردادی ۸۵۸,۰۰۰,۰۰۰، جمع ۲,۷۶۸,۰۰۰,۰۰۰
  * ۳) چرخهٔ تأیید واریز و وضعیت‌های رنگی (پرداخت/در انتظار/معوق/در حال بررسی)
+ * ۴) بردارهای پذیرش تطبیق با اکسل: تعهد کل ۲۱٬۰۱۰٬۰۰۰٬۰۰۰ و پرداخت اعلامی ۲۰٬۹۷۰٬۰۰۰٬۰۰۰
  *
  * اجرا: npx tsx tests/calc.test.ts
  */
 
-import { memberReport, monthlyReport } from '../src/shared/domain/calc';
+import { DUE_STATUS_LABELS, memberReport, monthlyReport } from '../src/shared/domain/calc';
 import { seedData } from '../src/shared/domain/seed';
 import type { Payment } from '../src/shared/domain/types';
 
@@ -130,6 +131,68 @@ pendingPay.review = 'rejected';
 const azarRejected = monthlyReport(data2, 1405, 9, '2026-12-06');
 check('واریز «برگشت‌خورده» شمرده نمی‌شود', azarRejected.totalPaid, 840_000_000);
 check('واریز «برگشت‌خورده» در انتظار هم نیست', azarRejected.totalPending, 0);
+
+console.log('');
+console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+console.log('آزمون ۵ — بردارهای پذیرش (تطبیق با اکسل)');
+console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+// تعهد کل اعلامی = ماندهٔ پایهٔ همه + مقرر آذر | پرداخت اعلامی = ماندهٔ پایه + واریزی تأییدشده
+const baseTotal = data.members.reduce(
+  (s, m) => s + (m.baseUntilAban > 0 ? m.baseUntilAban : m.shares * data.settings.basePerShareUntilAban1405),
+  0,
+);
+check('ماندهٔ پایهٔ همهٔ اعضا (۲۲ سهم × ۹۱۵ میلیون)', baseTotal, 20_130_000_000);
+check('تعهد کل اعلامی اعضا تا پایان آذر', baseTotal + azar.totalDue, 21_010_000_000);
+check('پرداخت اعلامی تا پایان آذر', baseTotal + azar.totalPaid, 20_970_000_000);
+
+// برچسب وضعیت‌ها مطابق مشخصات/اکسل
+const labelsOk =
+  DUE_STATUS_LABELS.awaiting === 'واریز نکرده' &&
+  DUE_STATUS_LABELS.partial === 'ناقص' &&
+  DUE_STATUS_LABELS.paid === 'تکمیل' &&
+  DUE_STATUS_LABELS.overdue === 'معوق' &&
+  DUE_STATUS_LABELS.future === 'آینده';
+console.log(`  ${labelsOk ? '✅' : '❌'} برچسب وضعیت‌ها: واریز نکرده / ناقص / تکمیل / معوق / آینده`);
+if (!labelsOk) failures += 1;
+
+// ناقص: واریز تأییدشدهٔ کمتر از مبلغ مقرر
+const data3 = seedData();
+const n008Payment = data3.payments.find((p) => p.memberId === 'N008' && p.year === 1405 && p.month === 9);
+if (!n008Payment) {
+  data3.payments.push({
+    id: 'T-PARTIAL-1',
+    memberId: 'N008',
+    year: 1405,
+    month: 9,
+    amount: 20_000_000,
+    depositDate: null,
+    method: null,
+    trackingNumber: null,
+    receiptImage: null,
+    review: 'confirmed',
+    reviewedAt: null,
+  });
+} else {
+  n008Payment.amount = 20_000_000;
+}
+const azarPartial = monthlyReport(data3, 1405, 9, '2026-12-06');
+const partialRow = azarPartial.rows.find((r) => r.member.id === 'N008');
+const okPartial = partialRow?.status === 'partial' && partialRow.shortage === 20_000_000;
+console.log(`  ${okPartial ? '✅' : '❌'} واریز کمتر از مبلغ مقرر → «ناقص» با کسری ۲۰٬۰۰۰٬۰۰۰`);
+if (!okPartial) failures += 1;
+
+// ریز ماه‌های گزارش عضو: «جمع از پایه» + ماه آینده
+const azarRow = safavi?.rows.find((r) => r.year === 1405 && r.month === 9);
+const okCum = azarRow?.cumulative === 1_910_000_000;
+console.log(`  ${okCum ? '✅' : '❌'} «جمع از پایه» ردیف آذر محمد صافی: ${fmt(azarRow?.cumulative ?? -1)} (۱٬۹۱۰٬۰۰۰٬۰۰۰)`);
+if (!okCum) failures += 1;
+
+const safaviWithFuture = memberReport(data, 'N014', 1405, 10, '2026-12-06'); // تا دی (ماه آینده)
+const deyRow = safaviWithFuture?.rows.find((r) => r.year === 1405 && r.month === 10);
+const okFuture = deyRow?.status === 'future' && deyRow.shortage === null && deyRow.cumulative === 1_910_000_000;
+console.log(`  ${okFuture ? '✅' : '❌'} ماه آینده (دی): وضعیت «آینده» + کسری «—» + جمع از پایه بدون تغییر`);
+if (!okFuture) failures += 1;
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');

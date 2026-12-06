@@ -18,12 +18,14 @@ export const ERA_START = { year: 1405, month: 9 } as const;
 /** پایان دورهٔ پایه: آبان ۱۴۰۵ */
 export const BASE_CUTOFF = { year: 1405, month: 8 } as const;
 
-export type DueStatus = 'paid' | 'review' | 'awaiting' | 'overdue';
+export type DueStatus = 'future' | 'paid' | 'partial' | 'awaiting' | 'review' | 'overdue';
 
 export const DUE_STATUS_LABELS: Record<DueStatus, string> = {
-  paid: 'پرداخت شد',
+  future: 'آینده',
+  paid: 'تکمیل',
+  partial: 'ناقص',
+  awaiting: 'واریز نکرده',
   review: 'در حال بررسی',
-  awaiting: 'در انتظار پرداخت',
   overdue: 'معوق',
 };
 
@@ -75,8 +77,8 @@ export function isMonthOverdue(today: ISODate, year: number, month: number): boo
 }
 
 /**
- * وضعیت رنگی مقرر ماهانه:
- * سبز «پرداخت شد» · زرد «در انتظار پرداخت» (تا پایان ماه) یا «در حال بررسی» · قرمز «معوق» (بعد از پایان ماهِ بدون پرداخت)
+ * وضعیت رنگی مقرر ماهانه (هماهنگ با اکسل + رنگ‌های توافقی):
+ * 🟢 «تکمیل» · 🟡 «ناقص»/«واریز نکرده»/«در حال بررسی» · 🔴 «معوق» (بعد از پایان ماهِ بدون پرداخت) · ⚪ «آینده»
  */
 export function dueStatusFor(args: {
   due: number;
@@ -87,11 +89,13 @@ export function dueStatusFor(args: {
   today: ISODate;
 }): DueStatus {
   const { due, confirmedPaid, pendingPaid, year, month, today } = args;
-  if (due <= 0) return 'paid';
+  const t = isoToJalali(today);
+  if (compareYearMonth(year, month, t.jy, t.jm) > 0) return 'future';
+  if (due <= 0) return 'future';
   if (confirmedPaid >= due) return 'paid';
   if (pendingPaid > 0) return 'review';
   if (isMonthOverdue(today, year, month)) return 'overdue';
-  return 'awaiting';
+  return confirmedPaid > 0 ? 'partial' : 'awaiting';
 }
 
 /* --------------------------------------------- گزارش واریز ماهانه */
@@ -170,7 +174,10 @@ export interface MemberMonthRow {
   due: number;
   paid: number;
   pending: number;
-  shortage: number;
+  /** کسری ماهِ سررسیدشده؛ برای ماه‌های آینده null (هنوز موعد نرسیده) */
+  shortage: number | null;
+  /** جمع واریزی از پایه تا همین ماه (همان «جمع واریزی از پایه» اکسل) */
+  cumulative: number;
   status: DueStatus;
 }
 
@@ -219,6 +226,9 @@ export function memberReport(
   let monthlyPaidTotal = 0;
   let pendingTotal = 0;
 
+  const baseUntilAban =
+    member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
+
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
   while (compareYearMonth(y, m, year, month) <= 0) {
@@ -227,14 +237,16 @@ export function memberReport(
     const pending = pendingOfMember(data.payments, member.id, y, m);
     monthlyPaidTotal += paid;
     pendingTotal += pending;
+    const status = dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year: y, month: m, today });
     rows.push({
       year: y,
       month: m,
       due,
       paid,
       pending,
-      shortage: shortageOf(due, paid),
-      status: dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year: y, month: m, today }),
+      shortage: status === 'future' ? null : shortageOf(due, paid),
+      cumulative: baseUntilAban + monthlyPaidTotal,
+      status,
     });
     m += 1;
     if (m > 12) {
@@ -243,8 +255,6 @@ export function memberReport(
     }
   }
 
-  const baseUntilAban =
-    member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
   const totalContributions = baseUntilAban + monthlyPaidTotal;
 
   const totalShares = data.members.reduce((sum, m) => sum + m.shares, 0);
