@@ -19,6 +19,8 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanReport } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
+import { useAuth } from '@/shared/domain/auth';
+import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
@@ -52,6 +54,10 @@ function SummaryBox({ label, value, tone }: { label: string; value: string; tone
 
 export default function LoansScreen() {
   const { data, addLoan, updateLoan, deleteLoan, addInstallmentReceipt, deleteInstallmentReceipt } = useApp();
+  const { user } = useAuth();
+  const role = user?.role ?? 'member';
+  /** فقط حسابدار وام ثبت/ویرایش/حذف می‌کند و فیش قسط می‌گذارد */
+  const canEdit = role === 'accountant';
   const theme = useTheme();
   const exportRef = useExportRef();
 
@@ -71,18 +77,20 @@ export default function LoansScreen() {
 
   const report = useMemo(() => loanReport(data, year, month), [data, year, month]);
 
-  // جستجو در فهرست وام‌ها (نام، شماره وام، کد عضو)
+  // جستجو در فهرست وام‌ها (نام، شماره وام، کد عضو) — عضو فقط وام‌های خودش را می‌بیند
   const [loanQuery, setLoanQuery] = useState('');
+  const [scheduleLoanId, setScheduleLoanId] = useState<string | null>(null);
   const visibleLoans = useMemo(() => {
+    const base = role === 'member' ? report.rows.filter(({ loan }) => loan.memberUsername === user?.memberId) : report.rows;
     const q = loanQuery.trim().toLowerCase();
-    if (!q) return report.rows;
-    return report.rows.filter(
+    if (!q) return base;
+    return base.filter(
       ({ loan }) =>
         loan.id.toLowerCase().includes(q) ||
         loan.borrowerName.toLowerCase().includes(q) ||
         (loan.memberUsername ?? '').toLowerCase().includes(q),
     );
-  }, [report, loanQuery]);
+  }, [report, loanQuery, role, user?.memberId]);
 
   const loanOptions = data.loans.map((l) => ({ key: l.id, label: `${l.id} — ${l.borrowerName}` }));
 
@@ -199,6 +207,7 @@ export default function LoansScreen() {
           </View>
         </Card>
 
+        {canEdit ? (
         <View style={styles.headerButtons}>
           <AppButton label={formOpen ? 'بستن فرم' : '＋ ثبت وام'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
           <AppButton
@@ -210,6 +219,7 @@ export default function LoansScreen() {
             }}
           />
         </View>
+        ) : null}
 
         {formOpen ? (
           <Card style={{ gap: Spacing.two }}>
@@ -245,6 +255,21 @@ export default function LoansScreen() {
               onChangeText={(t) => setForm({ ...form, profit: parseAmount(normalizeDigits(t)) ?? 0 })}
               keyboardType="number-pad"
             />
+            {form.borrowerType === 'other' ? (
+              <View style={{ gap: Spacing.one }}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  نرخ پیش‌فرض سود وام‌های بیرون از صندوق: {toFaDigits(data.settings.defaultLoanProfitRateOther)}٪ مبلغ اصل (قابل تغییر در
+                  تنظیمات).
+                </ThemedText>
+                <AppButton
+                  label={`محاسبهٔ سود با نرخ ${toFaDigits(data.settings.defaultLoanProfitRateOther)}٪`}
+                  variant="ghost"
+                  onPress={() =>
+                    setForm({ ...form, profit: Math.round((form.principal * data.settings.defaultLoanProfitRateOther) / 100) })
+                  }
+                />
+              </View>
+            ) : null}
             <TextField
               label="تعداد اقساط"
               value={String(form.installments)}
@@ -324,17 +349,22 @@ export default function LoansScreen() {
                     </ThemedText>
                   </View>
                   <View style={styles.rowActions}>
-                    <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(loan.id)} style={styles.rowButton} />
-                    <AppButton
-                      label="حذف"
-                      variant="danger"
-                      onPress={() =>
-                        confirmDialog('حذف وام', `${loan.id} (${loan.borrowerName}) حذف شود؟ رسیدهای آن هم حذف می‌شوند.`, () => deleteLoan(loan.id), {
-                          confirmLabel: 'حذف',
-                        })
-                      }
-                      style={styles.rowButton}
-                    />
+                    <AppButton label="جدول اقساط" variant="ghost" onPress={() => setScheduleLoanId(loan.id)} style={styles.rowButton} />
+                    {canEdit ? (
+                      <>
+                        <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(loan.id)} style={styles.rowButton} />
+                        <AppButton
+                          label="حذف"
+                          variant="danger"
+                          onPress={() =>
+                            confirmDialog('حذف وام', `${loan.id} (${loan.borrowerName}) حذف شود؟ رسیدهای آن هم حذف می‌شوند.`, () => deleteLoan(loan.id), {
+                              confirmLabel: 'حذف',
+                            })
+                          }
+                          style={styles.rowButton}
+                        />
+                      </>
+                    ) : null}
                   </View>
                 </View>
                 <View style={styles.summaryGrid}>
@@ -368,13 +398,15 @@ export default function LoansScreen() {
                       {rc.date ? formatJalaliShort(rc.date) : '—'} · پیگیری: {rc.trackingNumber || '—'}
                     </ThemedText>
                   </View>
-                  <AppButton
-                    label="حذف"
-                    variant="ghost"
-                    onPress={() =>
-                      confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
-                    }
-                  />
+                  {canEdit ? (
+                    <AppButton
+                      label="حذف"
+                      variant="ghost"
+                      onPress={() =>
+                        confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
+                      }
+                    />
+                  ) : null}
                 </View>
               );
             })}
@@ -410,6 +442,10 @@ export default function LoansScreen() {
             </View>
           ))}
         </View>
+        <LoanScheduleModal
+          loan={data.loans.find((l) => l.id === scheduleLoanId) ?? null}
+          onClose={() => setScheduleLoanId(null)}
+        />
       </ScrollView>
     </SafeAreaView>
   );

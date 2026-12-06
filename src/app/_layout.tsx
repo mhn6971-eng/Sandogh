@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '@/shared/domain/auth';
 import { AppProvider, useApp } from '@/shared/domain/store';
+import { SyncStatusBanner } from '@/shared/components/sync-status';
 import { UpdateBanner } from '@/shared/components/update-banner';
 import { useTheme } from '@/theme/use-theme';
 
@@ -31,6 +32,7 @@ function RootNavigator() {
           contentStyle: { backgroundColor: theme.background },
         }}
       />
+      <SyncStatusBanner />
       <UpdateBanner />
     </>
   );
@@ -41,11 +43,11 @@ export default function RootLayout() {
   // تا در حالت تاریک سیستم، رنگ‌ها به‌هم نریزد.
   return (
     <ThemeProvider value={DefaultTheme}>
-      <AuthProvider>
-        <AppProvider>
+      <AppProvider>
+        <AuthProvider>
           <RootNavigator />
-        </AppProvider>
-      </AuthProvider>
+        </AuthProvider>
+      </AppProvider>
     </ThemeProvider>
   );
 }

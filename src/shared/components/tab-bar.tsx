@@ -6,31 +6,36 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
 import { ThemedText } from '@/shared/components/themed-text';
+import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { toFaDigits } from '@/shared/utils/format';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import type { UserRole } from '@/shared/domain/types';
 
-/** همهٔ گزینه‌ها در نوار پایین — اسکرول چپ‌و‌راست */
-const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean }[] = [
-  { name: 'home', label: 'اعضا', icon: '👥' },
-  { name: 'payments', label: 'واریز ماهانه', icon: '💰' },
-  { name: 'member-report', label: 'گزارش عضو', icon: '👤' },
-  { name: 'loans', label: 'وام‌ها', icon: '🏦' },
-  { name: 'loan-breakdown', label: 'تفکیک وام', icon: '📊' },
-  { name: 'payment-breakdown', label: 'تفکیک واریز', icon: '💳' },
-  { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true },
-  { name: 'expenses', label: 'هزینه‌ها', icon: '🧾' },
-  { name: 'balance', label: 'موجودی', icon: '📈' },
-  { name: 'cash', label: 'پول ماه', icon: '💵' },
-  { name: 'settings', label: 'تنظیمات', icon: '⚙️' },
+/** همهٔ گزینه‌ها در نوار پایین — اسکرول چپ‌و‌راست — هر نقش فقط گزینه‌های خودش را می‌بیند */
+const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; roles: UserRole[] }[] = [
+  { name: 'home', label: 'اعضا', icon: '👥', roles: ['accountant', 'manager'] },
+  { name: 'payments', label: 'واریز ماهانه', icon: '💰', roles: ['accountant', 'manager', 'member'] },
+  { name: 'member-report', label: 'گزارش عضو', icon: '👤', roles: ['accountant', 'manager', 'member'] },
+  { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['accountant', 'manager', 'member'] },
+  { name: 'loan-breakdown', label: 'تفکیک وام', icon: '📊', roles: ['accountant', 'manager'] },
+  { name: 'payment-breakdown', label: 'تفکیک واریز', icon: '💳', roles: ['accountant', 'manager'] },
+  { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true, roles: ['accountant'] },
+  { name: 'expenses', label: 'هزینه‌ها', icon: '🧾', roles: ['accountant', 'manager'] },
+  { name: 'balance', label: 'موجودی', icon: '📈', roles: ['accountant', 'manager'] },
+  { name: 'cash', label: 'پول ماه', icon: '💵', roles: ['accountant', 'manager'] },
+  { name: 'settings', label: 'تنظیمات', icon: '⚙️', roles: ['accountant'] },
+  { name: 'profile', label: 'پروفایل', icon: '👤', roles: ['accountant', 'manager', 'member'] },
 ];
 
 export function AppTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   const theme = useTheme();
   const { data } = useApp();
+  const { user } = useAuth();
   const focusedKey = state.routes[state.index]?.key;
   const unread = data.notifications.filter((n) => !n.read).length;
+  const role = user?.role ?? 'member';
 
   return (
     <View
@@ -46,7 +51,7 @@ export function AppTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}>
-        {TAB_ORDER.map((tab) => {
+        {TAB_ORDER.filter((tab) => tab.roles.includes(role)).map((tab) => {
           const route = state.routes.find((r) => r.name === tab.name);
           if (!route) return null;
           const focused = route.key === focusedKey;

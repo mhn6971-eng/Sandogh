@@ -120,6 +120,8 @@ export interface FundSettings {
   plannedExpenseNextMonth: number;
   /** درصد پیش‌فرض سود وام (کمکی برای محاسبهٔ سود هنگام ثبت وام جدید) */
   defaultLoanProfitRate: number;
+  /** درصد پیش‌فرض سود وام برای «افراد خارج از صندوق» (معمولاً متفاوت) */
+  defaultLoanProfitRateOther: number;
   /** قسط ماهانهٔ وامی که خود صندوق گرفته (ریال) — 0 = ندارد */
   fundLoanMonthlyInstallment: number;
   /** تعداد اقساط وام صندوق (مثلاً ۳۶ ماه) */
@@ -151,6 +153,22 @@ export interface AppNotification {
   read: boolean;
 }
 
+/** نقش کاربر: حسابدار (همه‌چیز) · مدیر (گزارش‌ها + تأیید واریز) · عضو (فقط اطلاعات خودش) */
+export type UserRole = 'accountant' | 'manager' | 'member';
+
+/** حساب کاربری ورود — رمز به‌صورت هش ذخیره می‌شود */
+export interface AppAccount {
+  username: string;
+  role: UserRole;
+  passwordHash: string;
+  /** اولین ورود: تا تغییر رمز، ورود به بقیهٔ برنامه ممکن نیست */
+  mustChangePassword: boolean;
+  /** ایمیل برای بازیابی رمز */
+  email: string;
+  /** برای عضو: کد عضو (مثل N001) */
+  memberId: string | null;
+}
+
 export interface AppData {
   version: 1;
   settings: FundSettings;
@@ -160,6 +178,7 @@ export interface AppData {
   expenses: Expense[];
   installmentReceipts: InstallmentReceipt[];
   notifications: AppNotification[];
+  accounts: AppAccount[];
 }
 
 /** آیا این رکورد «اعلامی» است (بدون فیش/سند)؟ */

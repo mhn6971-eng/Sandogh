@@ -12,6 +12,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { StatusPill } from '@/shared/components/status-pill';
 import { ERA_START, dueStatusFor, isPaymentLate, paidOfMember, pendingOfMember } from '@/shared/domain/calc';
+import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { PAYMENT_METHODS, isAnnounced, type Member, type PaymentMethod, type PaymentReview } from '@/shared/domain/types';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
@@ -31,7 +32,14 @@ const REVIEW_META: Record<PaymentReview, { label: string; tone: 'success' | 'war
 
 export function MemberPaymentPanel({ member }: { member: Member }) {
   const { data, addPayment, updatePayment, deletePayment, setPaymentReview } = useApp();
+  const { user } = useAuth();
   const theme = useTheme();
+
+  // نقش‌ها: حسابدار = همه‌چیز · مدیر = فقط تأیید واریز · عضو = ثبت واریز خودش
+  const role = user?.role ?? 'member';
+  const canApprove = role === 'accountant' || role === 'manager';
+  const canEdit = role === 'accountant';
+  const canAdd = role === 'accountant' || role === 'member';
 
   const [year, setYear] = useState<number>(ERA_START.year);
   const [month, setMonth] = useState<number>(ERA_START.month);
@@ -189,7 +197,8 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
         <StatusPill status={monthStatus} />
       </View>
 
-      {/* فرم ثبت واریز */}
+      {/* فرم ثبت واریز — حسابدار و خود عضو */}
+      {canAdd ? (
       <Card style={{ gap: Spacing.three, borderColor: theme.border, borderWidth: 1 }}>
         <SectionTitle>ثبت واریز جدید</SectionTitle>
 
@@ -268,6 +277,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
           برای واریزِ «اعلامی» بدون فیش، فیلدهای سند را خالی بگذارید.
         </ThemedText>
 
+        {canEdit ? (
         <View style={{ gap: Spacing.one }}>
           <ThemedText type="smallBold" themeColor="textSecondary">
             وضعیت تأیید
@@ -300,12 +310,14 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
             })}
           </View>
         </View>
+        ) : null}
 
         <View style={styles.formActions}>
           <AppButton label="ثبت واریز" onPress={handleSubmit} style={{ flex: 1 }} />
           <AppButton label="پاک کردن فرم" variant="ghost" onPress={resetForm} style={{ flex: 1 }} />
         </View>
       </Card>
+      ) : null}
 
       {/* فهرست واریزهای عضو */}
       <SectionTitle
@@ -360,7 +372,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
                       <AppButton label="انصراف" variant="ghost" onPress={() => setEditId(null)} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
                     </View>
                   </View>
-                ) : (
+                ) : canEdit ? (
                   <View style={styles.reviewActions}>
                     <AppButton
                       label="✏️ ویرایش"
@@ -369,8 +381,8 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
                       style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
                     />
                   </View>
-                )}
-                {p.review === 'pending' ? (
+                ) : null}
+                {p.review === 'pending' && canApprove ? (
                   <View style={styles.reviewActions}>
                     <AppButton
                       label="✓ تأیید شد"
@@ -386,6 +398,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
                   </View>
                 ) : null}
               </View>
+              {canEdit ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="حذف واریز"
@@ -399,6 +412,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
                   ✕
                 </ThemedText>
               </Pressable>
+              ) : null}
             </Card>
           ))}
         </View>

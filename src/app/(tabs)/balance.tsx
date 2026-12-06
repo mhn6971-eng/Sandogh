@@ -1,4 +1,11 @@
-/** تب «balance» */
-import BalanceScreen from '@/sections/balance/BalanceScreen';
+import { Redirect } from 'expo-router';
 
-export default BalanceScreen;
+import Screen from '@/sections/balance/BalanceScreen';
+import { useAuth } from '@/shared/domain/auth';
+
+export default function Route() {
+  const { user } = useAuth();
+  // عضو فقط اطلاعات خودش را می‌بیند — نه گزارش‌های کل صندوق.
+  if (user?.role === 'member') return <Redirect href="/member-report" />;
+  return <Screen />;
+}

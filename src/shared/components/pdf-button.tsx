@@ -173,7 +173,7 @@ export function SendPdfButton({
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
 
-  if (user?.role !== 'manager') return null;
+  if (user?.role !== 'accountant') return null;
 
   const handleSend = async () => {
     const target = { token: data.settings.baleBotToken, channelId: data.settings.baleChannelId };

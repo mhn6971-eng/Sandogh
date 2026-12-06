@@ -6,6 +6,7 @@
  * ۲) عکس‌برداری تکه‌تکه به اندازهٔ هر صفحهٔ A4 — از حد مجاز بوم گوشی‌ها رد نمی‌شود (تصویر خراب/نیمه‌خالی نمی‌شود).
  * ۳) رندر با html-to-image (موتور خود مرورگر) — حروف فارسی درست به‌هم می‌پیوندند و راست‌به‌چپ درست است.
  * ۴) JPEG با کیفیت بالا (بدون فشرده‌سازی «سریع») — جدول‌ها و خط‌ها خوانا می‌مانند.
+ * ۵) خروجی «سیاه‌وسفید» (grayscale) و جهت صفحهٔ خودکار: جدول‌های پهن/بلند «افقی» چاپ می‌شوند.
  */
 
 import { jsPDF } from 'jspdf/dist/jspdf.es.min.js';
@@ -57,15 +58,22 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
   }
 
   const totalHeight = measureHeightAtWidth(el);
-  const sliceCount = Math.max(1, Math.ceil(totalHeight / PAGE_CONTENT_PX - 1e-6));
+
+  // جهت صفحه خودکار: جدول‌های پهن/بلند (هر خروجیِ بیش از نصف صفحه) «افقی» چاپ می‌شوند
+  // تا ستون‌ها و خط‌ها جا بیفتند؛ خروجی‌های کوتاه عمودی می‌مانند.
+  const landscape = totalHeight > PAGE_CONTENT_PX * 0.6;
+  // ارتفاع محتوای هر صفحه با جهت انتخابی (افقی: 900 × 210/297 ≈ 636px)
+  const pageContentPx = landscape ? (CAPTURE_WIDTH_PX * 210) / 297 : PAGE_CONTENT_PX;
+  const sliceCount = Math.max(1, Math.ceil(totalHeight / pageContentPx - 1e-6));
 
   const { toJpeg } = await import('html-to-image');
 
   const sliceImages: { dataUrl: string; heightPx: number }[] = [];
   for (let i = 0; i < sliceCount; i += 1) {
-    const offset = i * PAGE_CONTENT_PX;
-    const sliceHeight = Math.min(PAGE_CONTENT_PX, totalHeight - offset);
-    // رندر موتور خود مرورگر؛ viewBox برابر اندازهٔ صفحه → برش دقیقاً یک صفحهٔ A4
+    const offset = i * pageContentPx;
+    const sliceHeight = Math.min(pageContentPx, totalHeight - offset);
+    // رندر موتور خود مرورگر؛ viewBox برابر اندازهٔ صفحه → برش دقیقاً یک صفحه
+    // خروجی «سیاه‌وسفید» (grayscale) تا چاپ خوانا و کم‌هزینه باشد.
     const dataUrl = await toJpeg(el, {
       width: CAPTURE_WIDTH_PX,
       height: Math.round(sliceHeight),
@@ -77,19 +85,20 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
         width: `${CAPTURE_WIDTH_PX}px`,
         margin: '0',
         marginTop: `${-offset}px`,
+        filter: 'grayscale(1)',
       },
     });
     sliceImages.push({ dataUrl, heightPx: sliceHeight });
   }
 
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pdf = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
 
   sliceImages.forEach((slice, i) => {
     if (i > 0) pdf.addPage();
     // برش‌های کامل دقیقاً یک صفحه‌اند؛ آخرین برش کوتاه‌تر، با ارتفاع متناسب (بدون کشیدگی)
-    const drawHeight = (slice.heightPx / PAGE_CONTENT_PX) * pageHeight;
+    const drawHeight = (slice.heightPx / pageContentPx) * pageHeight;
     pdf.addImage(slice.dataUrl, 'JPEG', 0, 0, pageWidth, drawHeight);
   });
 

@@ -15,7 +15,7 @@ import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
-import { useAuth } from '@/shared/domain/auth';
+import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import type { Loan, Member } from '@/shared/domain/types';
@@ -29,7 +29,7 @@ export default function SettingsScreen() {
   const { user } = useAuth();
   const theme = useTheme();
 
-  if (user?.role !== 'manager') {
+  if (user?.role !== 'accountant') {
     return (
       <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
         <ScreenHeader title="تنظیمات" subtitle="این بخش فقط برای حسابدار است">
@@ -51,6 +51,7 @@ export default function SettingsScreen() {
         <FinancialValuesCard />
         <FundLoanCard />
         <MembersManager />
+        <AccountsManager />
         <LoansManager />
         <BaleCard />
 
@@ -63,6 +64,70 @@ export default function SettingsScreen() {
         </Card>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/* ------------------------------------------ مدیریت حساب‌های ورود (رمز/ایمیل) */
+
+function AccountsManager() {
+  const { data, setAccountEmail, resetAccountPassword } = useApp();
+  const theme = useTheme();
+  const [emails, setEmails] = useState<Record<string, string>>({});
+
+  const accounts = [...data.accounts].sort((a, b) => a.username.localeCompare(b.username));
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>حساب‌های ورود</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        رمز اولیهٔ مدیرها و اعضا «۱۲۳۴» است و با اولین ورود باید عوض شود. با «بازنشانی رمز»، رمز به «۱۲۳۴» برمی‌گردد.
+      </ThemedText>
+      {accounts.map((a) => (
+        <View key={a.username} style={{ gap: Spacing.one, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: Spacing.one }}>
+          <ThemedText type="smallBold">
+            {a.username} — {ROLE_LABELS[a.role]}
+            {a.memberId ? ` (${data.members.find((m) => m.id === a.memberId)?.fullName ?? ''})` : ''}
+            {a.mustChangePassword ? ' · رمز اولیه' : ''}
+          </ThemedText>
+          <View style={{ flexDirection: 'row-reverse', gap: Spacing.one, alignItems: 'flex-end' }}>
+            <View style={{ flex: 1 }}>
+              <TextField
+                label="ایمیل بازیابی"
+                value={emails[a.username] ?? a.email ?? ''}
+                onChangeText={(t) => setEmails({ ...emails, [a.username]: t })}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+            </View>
+            <AppButton
+              label="ذخیره"
+              variant="ghost"
+              onPress={() => {
+                setAccountEmail(a.username, emails[a.username] ?? a.email ?? '');
+                alertDialog('ذخیره شد ✓', `ایمیل بازیابی «${a.username}» ذخیره شد.`);
+              }}
+              style={{ paddingVertical: Spacing.two, paddingHorizontal: Spacing.three }}
+            />
+            <AppButton
+              label="بازنشانی رمز"
+              variant="danger"
+              onPress={() =>
+                confirmDialog(
+                  'بازنشانی رمز',
+                  `رمز «${a.username}» به ۱۲۳۴ برمی‌گردد و کاربر در ورود بعدی باید رمز جدید تعریف کند؟`,
+                  () => {
+                    resetAccountPassword(a.username);
+                    alertDialog('انجام شد ✓', `رمز «${a.username}» به ۱۲۳۴ بازنشانی شد.`);
+                  },
+                  { confirmLabel: 'بازنشانی' },
+                )
+              }
+              style={{ paddingVertical: Spacing.two, paddingHorizontal: Spacing.three }}
+            />
+          </View>
+        </View>
+      ))}
+    </Card>
   );
 }
 
@@ -120,6 +185,7 @@ function FinancialValuesCard() {
   const [profit, setProfit] = useState(String(s.totalContractualProfit));
   const [planned, setPlanned] = useState(String(s.plannedExpenseNextMonth));
   const [pct, setPct] = useState(String(s.defaultLoanProfitRate));
+  const [pctOther, setPctOther] = useState(String(s.defaultLoanProfitRateOther));
   const [saved, setSaved] = useState(false);
 
   const save = () => {
@@ -128,17 +194,19 @@ function FinancialValuesCard() {
     const totalContractualProfit = parseAmount(profit);
     const plannedExpenseNextMonth = parseAmount(planned);
     const defaultLoanProfitRate = parseAmount(pct);
+    const defaultLoanProfitRateOther = parseAmount(pctOther);
     if (
       monthlyRatePerShare === null ||
       basePerShareUntilAban1405 === null ||
       totalContractualProfit === null ||
       plannedExpenseNextMonth === null ||
-      defaultLoanProfitRate === null
+      defaultLoanProfitRate === null ||
+      defaultLoanProfitRateOther === null
     ) {
       alertDialog('مبلغ نامعتبر', 'همهٔ مقادیر باید عدد معتبر باشند.');
       return;
     }
-    updateSettings({ monthlyRatePerShare, basePerShareUntilAban1405, totalContractualProfit, plannedExpenseNextMonth, defaultLoanProfitRate });
+    updateSettings({ monthlyRatePerShare, basePerShareUntilAban1405, totalContractualProfit, plannedExpenseNextMonth, defaultLoanProfitRate, defaultLoanProfitRateOther });
     setSaved(true);
   };
 
@@ -192,6 +260,16 @@ function FinancialValuesCard() {
         }}
         keyboardType="numeric"
         hint="هنگام ثبت وام جدید، سود از این درصد پیشنهاد می‌شود"
+      />
+      <TextField
+        label="درصد پیش‌فرض سود وام‌های بیرون از صندوق"
+        value={pctOther}
+        onChangeText={(t) => {
+          setPctOther(t);
+          setSaved(false);
+        }}
+        keyboardType="numeric"
+        hint="وام به غیرعضو — سود می‌تواند متفاوت باشد"
       />
       <View style={styles.row}>
         <AppButton label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ مقادیر'} variant="primary" onPress={save} style={{ flex: 1 }} />

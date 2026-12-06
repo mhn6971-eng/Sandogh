@@ -1,99 +1,53 @@
 /**
- * صفحهٔ ورود — لوگوی صندوق، خوش‌آمد، تیک «عضو/مدیر»، نام کاربری و رمز.
+ * صفحهٔ ورود — نام کاربری + رمز.
+ * حسابدار: Admin · مدیر: modir1 / modir2 · عضو: کد عضو (مثل N001)
+ * رمز اولیهٔ مدیر/عضو: ۱۲۳۴ → با اولین ورود، تغییر رمز اجباری.
  */
 
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, TextField } from '@/shared/components/ui';
+import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ROLE_LABELS, useAuth, type UserRole } from '@/shared/domain/auth';
 import { useTheme } from '@/theme/use-theme';
 
 const LOGO = require('@/assets/images/shabzendeh-logo.webp');
-
-const ROLES: { key: UserRole; icon: string; hint: string }[] = [
-  { key: 'member', icon: '👥', hint: 'ورود اعضا' },
-  { key: 'manager', icon: '🛡️', hint: 'ورود مدیران' },
-];
 
 export default function LoginScreen() {
   const { user, login } = useAuth();
   const theme = useTheme();
 
-  const [role, setRole] = useState<UserRole | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  // اگر قبلاً وارد شده، مستقیم به برنامه برو.
   if (user) {
-    return <Redirect href="/home" />;
+    return <Redirect href={user.mustChangePassword ? '/change-password' : '/home'} />;
   }
 
   const handleLogin = () => {
-    if (!role) {
-      setError('ابتدا یکی از گزینه‌های «عضو» یا «مدیر» را انتخاب کنید.');
-      return;
-    }
-    const result = login(username, password, role);
+    const result = login(username, password);
     if (!result.ok) {
       setError(result.error);
       return;
     }
     setError(null);
-    router.replace('/home');
+    router.replace('/home'); // صفحه‌ها خودشان کاربرِ باید-رمز-عوض-کند را به «تغییر رمز» می‌فرستند
   };
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Card style={styles.card}>
-          {/* لوگوی صندوق */}
           <Image source={LOGO} style={styles.logo} resizeMode="contain" accessibilityLabel="لوگوی صندوق شب زنده داران" />
-
           <ThemedText type="subtitle" style={styles.welcome}>
-            به صندوق قرض‌الحسنه شب زنده داران خوش آمدید
+            ورود به صندوق قرض‌الحسنه شب زنده داران
           </ThemedText>
 
-          {/* تیک نقش ورود */}
-          <View style={styles.roleRow}>
-            {ROLES.map((r) => {
-              const active = role === r.key;
-              return (
-                <Pressable
-                  key={r.key}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => {
-                    setRole(r.key);
-                    if (error) setError(null);
-                  }}
-                  style={({ pressed }) => [
-                    styles.roleCard,
-                    {
-                      backgroundColor: active ? theme.backgroundSelected : theme.background,
-                      borderColor: active ? theme.primary : theme.border,
-                      opacity: pressed ? 0.8 : 1,
-                    },
-                  ]}>
-                  <ThemedText style={{ fontSize: 26, textAlign: 'center' }}>{r.icon}</ThemedText>
-                  <ThemedText type="smallBold" style={{ color: active ? theme.primary : theme.text, textAlign: 'center' }}>
-                    {active ? '✓ ' : ''}
-                    {ROLE_LABELS[r.key]}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-                    {r.hint}
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* نام کاربری و رمز */}
           <TextField
             label="نام کاربری"
             value={username}
@@ -101,7 +55,7 @@ export default function LoginScreen() {
               setUsername(t);
               if (error) setError(null);
             }}
-            placeholder="mhn"
+            placeholder="N001 یا Admin یا modir1"
             autoCapitalize="none"
             autoCorrect={false}
           />
@@ -122,10 +76,12 @@ export default function LoginScreen() {
             </ThemedText>
           ) : null}
 
-          <AppButton label="ورود به صندوق" onPress={handleLogin} style={{ marginTop: Spacing.one }} />
+          <AppButton label="ورود" onPress={handleLogin} style={{ marginTop: Spacing.one }} />
+
+          <AppButton label="فراموشی رمز عبور؟" variant="ghost" onPress={() => router.push('/forgot-password')} />
 
           <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-            ورود موقت تا راه‌اندازی حساب‌های اعضا
+            رمز اولیهٔ اعضا و مدیرها: ۱۲۳۴ — با اولین ورود، رمز جدید (۴ تا ۸ رقم) تعریف کنید.
           </ThemedText>
         </Card>
       </ScrollView>
@@ -151,23 +107,11 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   logo: {
-    width: 170,
-    height: 170,
+    width: 150,
+    height: 150,
     alignSelf: 'center',
   },
   welcome: {
     textAlign: 'center',
-  },
-  roleRow: {
-    flexDirection: 'row-reverse',
-    gap: Spacing.two,
-  },
-  roleCard: {
-    flex: 1,
-    gap: Spacing.one,
-    borderWidth: 2,
-    borderRadius: 16,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.two,
   },
 });

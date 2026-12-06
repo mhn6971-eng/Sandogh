@@ -9,7 +9,8 @@
  *   بدون مدرک پر نمی‌شوند و خالی می‌مانند تا از اکسل وارد شوند.
  */
 
-import type { AppData, Loan, Member, Payment } from './types';
+import type { AppAccount, AppData, Loan, Member, Payment } from './types';
+import { hashPassword } from '@/shared/utils/password';
 
 export const FUND_NAME = 'صندوق شب زنده‌داران';
 
@@ -21,6 +22,7 @@ export const SETTINGS: AppData['settings'] = {
   announcedAccountBalance: 6_770_439_000, // ماندهٔ اعلامی حساب‌ها (شیت ۰۵ — مبنای ثابت)
   plannedExpenseNextMonth: 0, // هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵)
   defaultLoanProfitRate: 30, // درصد پیش‌فرض سود وام (کمکی — قابل تنظیم در «تنظیمات»)
+  defaultLoanProfitRateOther: 40, // درصد سود وام «افراد خارج از صندوق» (معمولاً متفاوت)
   // وامی که خود صندوق گرفته (بدهی صندوق): ماهانه ۱۵ میلیون تومان = ۱۵۰٬۰۰۰٬۰۰۰ ریال تا ۳۶ ماه — شروع اقساط: دی ۱۴۰۵
   fundLoanMonthlyInstallment: 150000000,
   fundLoanMonths: 36,
@@ -147,15 +149,57 @@ export function seedLoans(): Loan[] {
   }));
 }
 
+/**
+ * حساب‌های کاربری:
+ * - حسابدار: Admin / 5597
+ * - مدیرها: modir1 و modir2 / 1234 (با تغییر رمز اجباری)
+ * - اعضا: N001..N018 / 1234 (با تغییر رمز اجباری)
+ */
+export function seedAccounts(members: Member[]): AppAccount[] {
+  const accounts: AppAccount[] = [
+    {
+      username: 'Admin',
+      role: 'accountant',
+      passwordHash: hashPassword('5597'),
+      mustChangePassword: false,
+      email: '',
+      memberId: null,
+    },
+  ];
+  for (const name of ['modir1', 'modir2']) {
+    accounts.push({
+      username: name,
+      role: 'manager',
+      passwordHash: hashPassword('1234'),
+      mustChangePassword: true,
+      email: '',
+      memberId: null,
+    });
+  }
+  for (const m of members) {
+    accounts.push({
+      username: m.code,
+      role: 'member',
+      passwordHash: hashPassword('1234'),
+      mustChangePassword: true,
+      email: '',
+      memberId: m.id,
+    });
+  }
+  return accounts;
+}
+
 export function seedData(): AppData {
+  const members = seedMembers();
   return {
     version: 1,
     settings: { ...SETTINGS },
-    members: seedMembers(),
+    members,
     payments: seedPayments(),
     loans: seedLoans(),
     expenses: [], // شیت «۰۸-ثبت هزینه‌ها» فعلاً خالی است
     installmentReceipts: [], // وصول فیش‌دار اقساط فعلاً ثبت نشده (شیت ۰۴: «ثبت نشده»)
     notifications: [], // پیام‌های «فیش جدید» — با ارسال فیش توسط اعضا ساخته می‌شود
+    accounts: seedAccounts(members),
   };
 }

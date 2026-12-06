@@ -16,6 +16,7 @@ import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef }
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ERA_START, monthlyReport } from '@/shared/domain/calc';
+import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { PAYMENT_METHODS, isAnnounced } from '@/shared/domain/types';
 import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
@@ -40,6 +41,7 @@ function SummaryBox({ label, value, tone }: { label: string; value: string; tone
 
 export default function PaymentsScreen() {
   const { data } = useApp();
+  const { user } = useAuth();
   const theme = useTheme();
   const exportRef = useExportRef();
 
@@ -83,6 +85,21 @@ export default function PaymentsScreen() {
   );
   const grandConfirmed = allPayments.filter((p) => p.review === 'confirmed').reduce((s, p) => s + p.amount, 0);
   const grandPending = allPayments.filter((p) => p.review === 'pending').reduce((s, p) => s + p.amount, 0);
+
+  // عضو: فقط پرداخت‌های خودش (ثبت واریز + فیش و توضیحات + تاریخچه)
+  const myMember = user?.role === 'member' ? data.members.find((m) => m.id === user.memberId) : null;
+  if (myMember) {
+    return (
+      <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <ScreenHeader title="پرداخت‌های من" subtitle="ثبت واریز، ارسال فیش و توضیحات — تاریخچهٔ واریزهای قبل">
+            <SyncButton />
+          </ScreenHeader>
+          <MemberPaymentPanel member={myMember} />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>

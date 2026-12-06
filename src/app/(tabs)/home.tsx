@@ -1,5 +1,11 @@
-/**
- * روت «اعضا» — کد این بخش در src/sections/members است.
- */
+import { Redirect } from 'expo-router';
 
-export { default } from '@/sections/members/MembersScreen';
+import MembersScreen from '@/sections/members/MembersScreen';
+import { useAuth } from '@/shared/domain/auth';
+
+export default function Route() {
+  const { user } = useAuth();
+  // عضو به «گزارش من» می‌رود؛ لیست اعضا برای مدیر/حسابدار است.
+  if (user?.role === 'member') return <Redirect href="/member-report" />;
+  return <MembersScreen />;
+}

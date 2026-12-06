@@ -5,8 +5,8 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { seedData, seedLoans, SETTINGS } from './seed';
-import type { AppData, AppNotification, Expense, InstallmentReceipt, Loan, Member, Payment } from './types';
+import { seedAccounts, seedData, seedLoans, SETTINGS } from './seed';
+import type { AppAccount, AppData, AppNotification, Expense, InstallmentReceipt, Loan, Member, Payment } from './types';
 
 const STORAGE_KEY = 'sandogh-shab:data:v1';
 
@@ -136,6 +136,24 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     }
   }
 
+  // حساب‌های کاربری — دادهٔ قدیمی بدون این فیلد → حساب‌های پیش‌فرض
+  const accounts: AppAccount[] = [];
+  if (Array.isArray(parsed.accounts)) {
+    for (const a of parsed.accounts) {
+      if (!isRecord(a)) continue;
+      if (typeof a.username !== 'string' || !a.username) continue;
+      accounts.push({
+        username: a.username,
+        role: a.role === 'accountant' || a.role === 'manager' ? a.role : 'member',
+        passwordHash: str(a.passwordHash),
+        mustChangePassword: a.mustChangePassword === true,
+        email: str(a.email),
+        memberId: typeof a.memberId === 'string' && a.memberId ? a.memberId : null,
+      });
+    }
+  }
+  if (accounts.length === 0) accounts.push(...seedAccounts(members));
+
   // پیام‌های «فیش جدید» — دادهٔ قدیمی بدون این فیلد → خالی
   const notifications: AppNotification[] = [];
   if (Array.isArray(parsed.notifications)) {
@@ -175,6 +193,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       announcedAccountBalance: num(saved.announcedAccountBalance, SETTINGS.announcedAccountBalance),
       plannedExpenseNextMonth: num(saved.plannedExpenseNextMonth, SETTINGS.plannedExpenseNextMonth),
       defaultLoanProfitRate: num(saved.defaultLoanProfitRate, SETTINGS.defaultLoanProfitRate),
+      defaultLoanProfitRateOther: num(saved.defaultLoanProfitRateOther, SETTINGS.defaultLoanProfitRateOther),
       fundLoanMonthlyInstallment: num(saved.fundLoanMonthlyInstallment, SETTINGS.fundLoanMonthlyInstallment),
       fundLoanMonths: num(saved.fundLoanMonths, SETTINGS.fundLoanMonths),
       fundLoanStartYear: num(saved.fundLoanStartYear, SETTINGS.fundLoanStartYear),
@@ -189,6 +208,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     expenses,
     installmentReceipts,
     notifications,
+    accounts,
   };
 }
 

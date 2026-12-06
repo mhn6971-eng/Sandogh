@@ -18,6 +18,7 @@ import { AppButton, Card, EmptyState, SectionTitle, TableHead, ZebraRow } from '
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
+import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanSchedule, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
@@ -85,6 +86,7 @@ function RowsTable({ rows }: { rows: MemberMonthRow[] }) {
 
 export default function MemberReportScreen() {
   const { data } = useApp();
+  const { user } = useAuth();
   const theme = useTheme();
   const exportRef = useExportRef();
   const [memberId, setMemberId] = useState<string | null>(null);
@@ -92,9 +94,12 @@ export default function MemberReportScreen() {
   const [month, setMonth] = useState<number>(ERA_START.month);
   const [rowsOpen, setRowsOpen] = useState(false);
 
+  // عضو فقط گزارش خودش را می‌بیند؛ مدیر/حسابدار هر عضوی را انتخاب می‌کنند.
+  const selectedId = user?.role === 'member' ? user.memberId : memberId;
+
   const report = useMemo(
-    () => (memberId ? memberReport(data, memberId, year, month) : null),
-    [data, memberId, year, month],
+    () => (selectedId ? memberReport(data, selectedId, year, month) : null),
+    [data, selectedId, year, month],
   );
 
   return (
@@ -106,8 +111,8 @@ export default function MemberReportScreen() {
         >
           <View style={styles.headerButtons}>
             <SyncButton />
-            <PdfButton captureRef={exportRef} label="PDF گزارش عضو" filename={`sandogh-member-${memberId ?? 'none'}.pdf`} />
-            <SendPdfButton captureRef={exportRef} filename={`sandogh-member-${memberId ?? 'none'}.pdf`} />
+            <PdfButton captureRef={exportRef} label="PDF گزارش عضو" filename={`sandogh-member-${selectedId ?? 'none'}.pdf`} />
+            <SendPdfButton captureRef={exportRef} filename={`sandogh-member-${selectedId ?? 'none'}.pdf`} />
           </View>
         </ScreenHeader>
 
@@ -119,7 +124,7 @@ export default function MemberReportScreen() {
             setMonth(m);
           }}
         />
-        <MemberPicker members={data.members} selectedId={memberId} onSelect={setMemberId} />
+        {user?.role === 'member' ? null : <MemberPicker members={data.members} selectedId={memberId} onSelect={setMemberId} />}
 
         {!report ? (
           <EmptyState title="عضوی انتخاب نشده" message="یک عضو را انتخاب کنید تا گزارش دقیق او نمایش داده شود." />

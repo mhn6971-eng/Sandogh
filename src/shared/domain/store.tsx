@@ -10,6 +10,7 @@ import { todayISO } from '@/shared/utils/jalali';
 import { seedData } from './seed';
 import { loadData, saveData } from './storage';
 import { parseBackup } from '@/shared/utils/backup';
+import { hashPassword } from '@/shared/utils/password';
 import type { AppData, Expense, InstallmentReceipt, Loan, Member, Payment, PaymentMethod, PaymentReview } from './types';
 
 export interface MemberInput {
@@ -106,6 +107,12 @@ export interface AppApi {
   restoreBackup: (text: string) => { ok: true } | { ok: false; error: string };
   /** ذخیرهٔ تنظیمات بله (توکن + کانال) — فقط حسابدار */
   setBaleSettings: (input: { token: string; channelId: string }) => void;
+  /** تغییر رمز یک حساب (هش ذخیره می‌شود) */
+  setAccountPassword: (username: string, passwordHash: string, mustChange: boolean) => void;
+  /** ثبت/ویرایش ایمیل بازیابی یک حساب */
+  setAccountEmail: (username: string, email: string) => void;
+  /** بازنشانی رمز حساب به ۱۲۳۴ با تغییر رمز اجباری (فقط حسابدار) */
+  resetAccountPassword: (username: string) => void;
   /** خواندن همهٔ پیام‌ها (حذف نشان «پیغام جدید») */
   markNotificationsRead: () => void;
   /** بروزرسانی و همگام‌سازی داده‌ها با نسخهٔ اصلی (فعلاً: بازخوانی از ذخیرهٔ دستگاه؛ بعداً با سرور) */
@@ -167,7 +174,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
           status: 'active',
           closedAt: null,
         };
-        setData((prev) => ({ ...prev, members: [...prev.members, member] }));
+        setData((prev) => ({
+          ...prev,
+          members: [...prev.members, member],
+          // برای عضو جدید حساب ورود ساخته می‌شود (رمز اولیه ۱۲۳۴ با تغییر اجباری)
+          accounts: [
+            ...prev.accounts,
+            {
+              username: member.code,
+              role: 'member' as const,
+              passwordHash: hashPassword('1234'),
+              mustChangePassword: true,
+              email: '',
+              memberId: member.id,
+            },
+          ],
+        }));
         return member;
       },
 
@@ -193,6 +215,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           members: prev.members.filter((m) => m.id !== id),
           payments: prev.payments.filter((p) => p.memberId !== id),
           notifications: prev.notifications.filter((n) => n.memberId !== id),
+          accounts: prev.accounts.filter((a) => a.memberId !== id),
         }));
       },
 
@@ -358,6 +381,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       setBaleSettings: ({ token, channelId }) => {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, baleBotToken: token.trim(), baleChannelId: channelId.trim() } }));
+      },
+
+      setAccountPassword: (username, passwordHash, mustChange) => {
+        setData((prev) => ({
+          ...prev,
+          accounts: prev.accounts.map((a) => (a.username === username ? { ...a, passwordHash, mustChangePassword: mustChange } : a)),
+        }));
+      },
+
+      setAccountEmail: (username, email) => {
+        setData((prev) => ({
+          ...prev,
+          accounts: prev.accounts.map((a) => (a.username === username ? { ...a, email: email.trim() } : a)),
+        }));
+      },
+
+      resetAccountPassword: (username) => {
+        setData((prev) => ({
+          ...prev,
+          accounts: prev.accounts.map((a) =>
+            a.username === username ? { ...a, passwordHash: hashPassword('1234'), mustChangePassword: true } : a,
+          ),
+        }));
       },
 
       markNotificationsRead: () => {

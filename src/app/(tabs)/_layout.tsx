@@ -12,6 +12,11 @@ export default function TabsLayout() {
     return <Redirect href="/" />;
   }
 
+  // اولین ورود: تا تعریف رمز جدید، ورود به برنامه ممکن نیست.
+  if (user.mustChangePassword) {
+    return <Redirect href="/change-password" />;
+  }
+
   return (
     <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <AppTabBar {...props} />}>
       <Tabs.Screen name="home" />

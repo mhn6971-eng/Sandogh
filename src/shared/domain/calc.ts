@@ -545,6 +545,36 @@ export function isPaymentLate(p: Payment): boolean {
   return compareYearMonth(d.jy, d.jm, p.year, p.month) > 0;
 }
 
+export type InstallmentStatus = 'paid' | 'due' | 'upcoming';
+
+export interface InstallmentRow {
+  n: number;
+  /** سررسید قسط (شمسی) */
+  due: { jy: number; jm: number; jd: number };
+  amount: number;
+  status: InstallmentStatus;
+}
+
+/** جدول اقساط وام — «لیست اقساط» برای عضو و حسابدار */
+export function installmentSchedule(loan: Loan, today: ISODate = todayISO()): InstallmentRow[] {
+  const amount = loanInstallment(loan);
+  const t = isoToJalali(today);
+  const rows: InstallmentRow[] = [];
+  for (let n = 1; n <= loan.installments; n += 1) {
+    const due = installmentDueJalali(loan, n);
+    if (!due) continue;
+    const cmp = compareYearMonth(due.jy, due.jm, t.jy, t.jm);
+    const isPast = cmp < 0 || (cmp === 0 && due.jd <= t.jd);
+    rows.push({
+      n,
+      due,
+      amount,
+      status: n <= loan.paidInstallments ? 'paid' : isPast ? 'due' : 'upcoming',
+    });
+  }
+  return rows;
+}
+
 /* ============================================================
  * موجودی ماه بعد (شیت «۰۵») و پول همین ماه (شیت «۰۹»)
  * قاعدهٔ ضد دوباره‌شماری: ماندهٔ اعلامی حساب مبنای ثابت است؛
