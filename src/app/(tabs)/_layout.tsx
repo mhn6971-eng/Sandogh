@@ -1,11 +1,20 @@
+import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 
 import { AppTabBar } from '@/shared/components/tab-bar';
+import { useAuth } from '@/shared/domain/auth';
 
 export default function TabsLayout() {
+  const { user } = useAuth();
+
+  // بدون ورود، هیچ صفحه‌ای از برنامه نمایش داده نمی‌شود.
+  if (!user) {
+    return <Redirect href="/" />;
+  }
+
   return (
     <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <AppTabBar {...props} />}>
-      <Tabs.Screen name="index" />
+      <Tabs.Screen name="home" />
       <Tabs.Screen name="payments" />
       <Tabs.Screen name="monthly-report" />
       <Tabs.Screen name="member-report" />

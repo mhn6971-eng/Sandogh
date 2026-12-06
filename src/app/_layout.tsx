@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { AuthProvider, useAuth } from '@/shared/domain/auth';
 import { AppProvider, useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 
@@ -12,13 +13,14 @@ SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
   const { hydrated } = useApp();
+  const { hydrated: authHydrated } = useAuth();
   const theme = useTheme();
 
   useEffect(() => {
-    if (hydrated) {
+    if (hydrated && authHydrated) {
       SplashScreen.hideAsync();
     }
-  }, [hydrated]);
+  }, [hydrated, authHydrated]);
 
   return (
     <>
@@ -38,9 +40,11 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AppProvider>
-        <RootNavigator />
-      </AppProvider>
+      <AuthProvider>
+        <AppProvider>
+          <RootNavigator />
+        </AppProvider>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

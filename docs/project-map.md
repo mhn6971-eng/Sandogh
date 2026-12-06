@@ -6,6 +6,7 @@
 
 | اگر کار دربارهٔ… | به این پوشه برو |
 |---|---|
+| 🔐 ورود (نام کاربری/رمز، تیک عضو/مدیر) | `src/sections/login/` |
 | 👥 اعضا، سهم‌ها، افزودن/ویرایش عضو | `src/sections/members/` |
 | 💰 ثبت واریز ماهانه، فیش، شماره پیگیری | `src/sections/payments/` |
 | 📊 گزارش ماهانه (جمع مقرر/واریزی/کسری) | `src/sections/monthly-report/` |
@@ -33,7 +34,8 @@ src/
 │       └── member-report.tsx         → sections/member-report
 │
 ├── sections/                     📁 هر قسمت، کد مخصوص خودش
-│   ├── members/MembersScreen.tsx     صفحهٔ «اعضا»
+│   ├── login/LoginScreen.tsx        صفحهٔ ورود («/») — لوگو + خوش‌آمد
+│   ├── members/MembersScreen.tsx     صفحهٔ «اعضا» («/home»)
 │   ├── payments/PaymentsScreen.tsx   صفحهٔ «ثبت واریز ماهانه»
 │   ├── monthly-report/MonthlyReportScreen.tsx
 │   └── member-report/MemberReportScreen.tsx
@@ -48,6 +50,7 @@ src/
 │   │   └── themed-*.tsx              متن/ویو با تم
 │   ├── domain/
 │   │   ├── calc.ts                   ⭐ قلب محاسباتی مالی
+│   │   ├── auth.tsx                  ورود و نقش‌ها (عضو/مدیر)
 │   │   ├── seed.ts                   داده‌های اولیه (اعضا + واریزهای آذر)
 │   │   ├── storage.ts                خواندن/نوشتن روی دستگاه
 │   │   ├── store.tsx                 وضعیت سراسری + عملیات

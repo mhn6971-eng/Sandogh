@@ -13,11 +13,13 @@ import { useApp, type MemberInput } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { confirmDialog } from '@/shared/utils/dialog';
 import { formatNumber, formatRial, parsePositiveInt } from '@/shared/utils/format';
+import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 
 const EMPTY_FORM: MemberInput = { fullName: '', shares: 1, note: '' };
 
 export default function MembersScreen() {
   const { data, addMember, updateMember, deleteMember } = useApp();
+  const { user, logout } = useAuth();
   const theme = useTheme();
 
   const [query, setQuery] = useState('');
@@ -82,9 +84,15 @@ export default function MembersScreen() {
             <ThemedText type="subtitle">{data.settings.fundName}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {formatNumber(data.members.length)} عضو · {formatNumber(totalShares)} سهم
+              {user ? ` · کاربر: ${user.username} (${ROLE_LABELS[user.role]})` : ''}
             </ThemedText>
           </View>
           <AppButton label={formOpen ? 'بستن فرم' : '＋ عضو جدید'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
+          <AppButton
+            label="خروج"
+            variant="ghost"
+            onPress={() => confirmDialog('خروج از حساب', 'از حساب خود خارج می‌شوید؟', logout, { confirmLabel: 'خروج', destructive: false })}
+          />
         </View>
 
         {/* فرم افزودن/ویرایش */}

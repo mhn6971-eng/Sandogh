@@ -10,7 +10,7 @@ import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const TAB_ORDER: { name: string; label: string; icon: string }[] = [
-  { name: 'index', label: 'اعضا', icon: '👥' },
+  { name: 'home', label: 'اعضا', icon: '👥' },
   { name: 'payments', label: 'ثبت واریز', icon: '💰' },
   { name: 'monthly-report', label: 'گزارش ماهانه', icon: '📊' },
   { name: 'member-report', label: 'گزارش عضو', icon: '👤' },
