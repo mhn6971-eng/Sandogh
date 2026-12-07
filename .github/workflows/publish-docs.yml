@@ -1,0 +1,46 @@
+name: Publish docs (GitHub Pages)
+
+# با هر push، خروجی وب در docs/ ساخته و جایگزین می‌شود؛
+# GitHub Pages (منبع: شاخه + پوشهٔ docs) آن را خودکار منتشر می‌کند.
+
+on:
+  push:
+    branches: [arena/61e113e6-sandogh]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-docs
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build web export (subpath /Sandogh)
+        run: node scripts/build-web.mjs
+        env:
+          EXPO_BASE_URL: /Sandogh
+          NODE_OPTIONS: --max-old-space-size=4096
+      - name: Sync docs/
+        run: |
+          rm -rf docs
+          mkdir docs
+          (cd dist && find . -type f ! -name "*.map" -exec cp --parents {} ../docs/ \;)
+          touch docs/.nojekyll
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A docs
+          if git diff --cached --quiet; then
+            echo "docs unchanged — nothing to publish"
+          else
+            git commit -m "chore: publish docs [skip ci]"
+            git push
+          fi

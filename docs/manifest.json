@@ -1,0 +1,20 @@
+{
+  "name": "صندوق قرض‌الحسنه شب‌زنده‌داران",
+  "short_name": "شب‌زنده‌داران",
+  "description": "مدیریت اعضا، واریز ماهانه، وام‌ها، هزینه‌ها و موجودی صندوق",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/Sandogh/",
+  "scope": "/Sandogh/",
+  "display": "standalone",
+  "background_color": "#F4F6F9",
+  "theme_color": "#0F766E",
+  "icons": [
+    {
+      "src": "/Sandogh/icon.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
