@@ -35,6 +35,7 @@ export const SETTINGS: AppData['settings'] = {
   cloudUrl: 'https://eetqijxiskgyagqtsmcp.supabase.co', // پروژهٔ Supabase صندوق
   cloudSyncToken: '', // توکن همگام‌سازی — در «تنظیمات» وارد می‌شود
   paymentReviewers: { manager: '', accountant: '' }, // خالی = خودکار: اولین مدیر/حسابدار (بر اساس نام کاربری)
+  lockedMonths: [], // ماه‌های قفل‌شده مثل '1405-09'
   driveClientId: '', // شناسهٔ کلاینت گوگل برای پشتیبان خودکار درایو
   driveFolderId: '', // پوشهٔ گوگل‌درایو فایل‌های پشتیبان
   autoDriveBackup: false, // پشتیبان خودکار درایو در چرخهٔ ۵ دقیقه‌ای
@@ -215,5 +216,6 @@ export function seedData(): AppData {
     accounts: seedAccounts(members),
     messages: [], // پیام‌های انتقاد/پیشنهاد کاربران به مدیر/حسابدار
     loanRequests: [], // درخواست‌های وام اعضا
+    balanceReviews: [], // تأییدیه‌های بازبینی مانده
   };
 }

@@ -11,9 +11,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Money, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountField, AppButton, Card, EmptyState, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
+import { downloadExcel } from '@/shared/utils/excel';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { fundBalanceReport } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
@@ -111,6 +112,22 @@ export default function ExpensesScreen() {
             <SyncButton />
             <PdfButton captureRef={exportRef} filename="sandogh-expenses.pdf" />
             <SendPdfButton captureRef={exportRef} filename="sandogh-expenses.pdf" />
+            <AppButton
+              label="📊 خروجی اکسل"
+              variant="secondary"
+              onPress={() =>
+                downloadExcel('sandogh-expenses', [
+                  {
+                    title: 'ثبت هزینه‌ها',
+                    headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'دسته', 'فیش'],
+                    rows: [
+                      ...visibleExpenses.map((e) => [e.date ?? '', e.title, String(e.amount), e.category || '', e.receiptImage ? 'دارد' : '']),
+                      ['', 'جمع کل', String(total), '', ''],
+                    ],
+                  },
+                ])
+              }
+            />
           </View>
         </ScreenHeader>
 
@@ -165,7 +182,7 @@ export default function ExpensesScreen() {
             </ThemedText>
             <JalaliDatePicker label="تاریخ هزینه (شمسی)" value={date} onChange={setDate} />
             <TextField label="شرح هزینه" value={title} onChangeText={setTitle} />
-            <TextField label="مبلغ (ریال)" value={amountText} onChangeText={setAmountText} keyboardType="number-pad" />
+            <AmountField label="مبلغ (ریال)" value={amountText} onChangeText={setAmountText} keyboardType="number-pad" />
             <TextField label="دسته" value={category} onChangeText={setCategory} />
             <TextField label="شماره پیگیری/فیش" value={tracking} onChangeText={setTracking} />
             <TextField label="یادداشت" value={notes} onChangeText={setNotes} />

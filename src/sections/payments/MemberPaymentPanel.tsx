@@ -13,6 +13,7 @@ import { AmountField, AppButton, Card, Money, Pill, SectionTitle, TextField } fr
 import { StatusPill } from '@/shared/components/status-pill';
 import { ERA_START, dueStatusFor, isPaymentLate, paidOfMember, pendingOfMember } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
+import { isMonthLocked } from '@/shared/domain/lock';
 import { useApp } from '@/shared/domain/store';
 import { PAYMENT_METHODS, isAnnounced, type Member, type PaymentMethod, type PaymentReview } from '@/shared/domain/types';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
@@ -43,6 +44,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
 
   const [year, setYear] = useState<number>(ERA_START.year);
   const [month, setMonth] = useState<number>(ERA_START.month);
+  const monthLocked = isMonthLocked(data.settings.lockedMonths, year, month);
   const [amountText, setAmountText] = useState('');
   const [depositDate, setDepositDate] = useState<ISODate | null>(null);
   const [method, setMethod] = useState<PaymentMethod | null>(null);
@@ -230,8 +232,18 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
         <StatusPill status={monthStatus} />
       </View>
 
+      {/* قفل ماه — ثبت/ویرایش بسته است */}
+      {canAdd && monthLocked ? (
+        <Card style={{ gap: Spacing.one, borderColor: theme.warning, borderWidth: 1, backgroundColor: theme.warning + '14' }}>
+          <SectionTitle>🔒 این ماه قفل است</SectionTitle>
+          <ThemedText type="small" themeColor="textSecondary">
+            {`ثبت واریز جدید و ویرایش برای ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} بسته است. برای تغییر، مدیر/حسابدار قفل ماه را باز کند.`}
+          </ThemedText>
+        </Card>
+      ) : null}
+
       {/* فرم ثبت واریز — حسابدار و خود عضو */}
-      {canAdd ? (
+      {canAdd && !monthLocked ? (
       <Card style={{ gap: Spacing.three, borderColor: theme.border, borderWidth: 1 }}>
         <SectionTitle>ثبت واریز جدید</SectionTitle>
 
@@ -422,7 +434,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                       <AppButton label="انصراف" variant="ghost" onPress={() => setEditId(null)} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
                     </View>
                   </View>
-                ) : canEdit ? (
+                ) : canEdit && !monthLocked ? (
                   <View style={styles.reviewActions}>
                     <AppButton
                       label="✏️ ویرایش"
@@ -448,7 +460,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                   </View>
                 ) : null}
               </View>
-              {canEdit ? (
+              {canEdit && !monthLocked ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="حذف واریز"

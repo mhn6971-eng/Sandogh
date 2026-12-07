@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 
 import { useAuth } from '@/shared/domain/auth';
 import { filterNewSeeds, loanInstallmentReminders, monthlyDepositReminders, type ReminderSeed } from '@/shared/domain/reminders';
+import { isMonthLocked } from '@/shared/domain/lock';
 import { useApp } from '@/shared/domain/store';
 import { confirmDialog } from '@/shared/utils/dialog';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -67,10 +68,16 @@ export function ReminderRunner() {
 
       const t = todayISO();
       const j = isoToJalali(t);
+      const locked = data.settings.lockedMonths ?? [];
       const seeds = [
         ...monthlyDepositReminders(data.members, data.payments, j.jy, j.jm, j.jd),
         ...loanInstallmentReminders(data.loans, data.installmentReceipts, t),
-      ];
+      ].filter((seed) => {
+        // ماه‌های قفل‌شده یادآور واریز نمی‌گیرند (فرمت برچسب: rem:dep:{id}:{سال}-{ماه}-{روز})
+        const m = /^rem:dep:[^:]+:(\d+)-(\d+)-/.exec(seed.tag);
+        if (!m) return true;
+        return !isMonthLocked(locked, Number(m[1]), Number(m[2]));
+      });
       const fresh = filterNewSeeds(seeds, data.messages.map((m) => m.tag));
       for (const seed of fresh) {
         addUserMessage({
@@ -84,7 +91,10 @@ export function ReminderRunner() {
           body: seed.body,
           tag: seed.tag,
         });
-        void showPush(seed);
+        // اعلان گوشی فقط برای «صاحب همان حسابِ فعال» — نه دیگران
+        if (user?.role === 'member' && user.memberId === seed.toMemberId) {
+          void showPush(seed);
+        }
       }
     };
 
@@ -99,7 +109,7 @@ export function ReminderRunner() {
       clearTimeout(t);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [data, addUserMessage]);
+  }, [data, addUserMessage, user]);
 
   return null;
 }

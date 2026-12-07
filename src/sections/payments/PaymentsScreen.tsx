@@ -11,13 +11,16 @@ import { router } from 'expo-router';
 
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { FOCUS_PAYMENT_EVENT } from '@/shared/components/pending-review-banner';
+import { isMonthLocked, monthLockKey } from '@/shared/domain/lock';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
+import { confirmDialog } from '@/shared/utils/dialog';
+import { downloadExcel } from '@/shared/utils/excel';
 import { AppButton, Card, EmptyState, Money, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
-import { ERA_START, monthlyReport } from '@/shared/domain/calc';
+import { DUE_STATUS_LABELS, ERA_START, monthlyReport } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { PAYMENT_METHODS, isAnnounced } from '@/shared/domain/types';
@@ -42,7 +45,7 @@ function SummaryBox({ label, value, tone }: { label: string; value: ReactNode; t
 }
 
 export default function PaymentsScreen() {
-  const { data } = useApp();
+  const { data, updateSettings } = useApp();
   const { user } = useAuth();
   const theme = useTheme();
   const exportRef = useExportRef();
@@ -129,6 +132,28 @@ export default function PaymentsScreen() {
         >
           <PdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
             <SendPdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
+            <AppButton
+              label="📊 خروجی اکسل"
+              variant="secondary"
+              onPress={() =>
+                downloadExcel(`sandogh-monthly-${year}-${String(month).padStart(2, '0')}`, [
+                  {
+                    title: `واریز ماهانه — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`,
+                    headers: ['نام', 'نام کاربری', 'سهم', 'مقرر (ریال)', 'واریزی (ریال)', 'در انتظار (ریال)', 'کسری (ریال)', 'وضعیت'],
+                    rows: report.rows.map((r) => [
+                      r.member.fullName,
+                      r.member.username,
+                      String(r.member.shares),
+                      String(r.due),
+                      String(r.paid),
+                      String(r.pending),
+                      String(r.shortage),
+                      DUE_STATUS_LABELS[r.status],
+                    ]),
+                  },
+                ])
+              }
+            />
           <AppButton label="📚 آرشیو رسیدها" variant="secondary" onPress={() => router.push('/receipts-archive')} />
           <SyncButton />
         </ScreenHeader>
@@ -141,6 +166,38 @@ export default function PaymentsScreen() {
             setMonth(m);
           }}
         />
+
+        {/* قفل/باز کردن ماه (مدیر/حسابدار) */}
+        <View style={styles.lockRow}>
+          {isMonthLocked(data.settings.lockedMonths, year, month) ? (
+            <AppButton
+              label={`🔓 باز کردن قفل ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+              variant="secondary"
+              onPress={() => {
+                const key = monthLockKey(year, month);
+                confirmDialog('باز کردن قفل ماه', `ثبت و ویرایش واریزهای ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} دوباره باز شود؟`, () => {
+                  updateSettings({ lockedMonths: (data.settings.lockedMonths ?? []).filter((k) => k !== key) });
+                });
+              }}
+            />
+          ) : (
+            <AppButton
+              label={`🔒 قفل ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+              variant="secondary"
+              onPress={() => {
+                const key = monthLockKey(year, month);
+                confirmDialog('قفل ماه', `پس از قفل، ثبت/ویرایش واریز برای ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} بسته می‌شود (تأیید واریزها باز می‌مانَد). قفل شود؟`, () => {
+                  updateSettings({ lockedMonths: [...new Set([...(data.settings.lockedMonths ?? []), key])] });
+                });
+              }}
+            />
+          )}
+          {(data.settings.lockedMonths ?? []).length > 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              ماه‌های قفل: {(data.settings.lockedMonths ?? []).map((k) => toFaDigits(k.replace('-', '/'))).join('، ')}
+            </ThemedText>
+          ) : null}
+        </View>
 
         {/* خلاصهٔ ماه انتخابی (گزارش ماهانه) */}
         <Card style={{ gap: Spacing.two }}>
@@ -363,6 +420,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(127,127,127,0.06)',
     borderRadius: 10,
     padding: Spacing.two,
+  },
+  lockRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
   },
   rowAmounts: {
     flexDirection: 'row-reverse',

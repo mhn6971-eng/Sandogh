@@ -153,6 +153,8 @@ export interface FundSettings {
   driveFolderId: string;
   /** پشتیبان خودکار گوگل‌درایو در هر چرخهٔ همگام‌سازی (هر ۵ دقیقه) */
   autoDriveBackup: boolean;
+  /** ماه‌های قفل‌شده (مثل '1405-09') — ثبت/ویرایش واریز و یادآور آن ماه بسته است */
+  lockedMonths: string[];
 }
 
 /** پیام داخلی (مثلاً «فیش جدید» از طرف عضو) — نشان «پیغام جدید» برای حسابدار */
@@ -224,6 +226,20 @@ export interface AppAccount {
   memberId: string | null;
 }
 
+/** تأییدیهٔ بازبینی ماندهٔ صندوق (چه کسی، چه زمانی، کدام ماه) */
+export interface BalanceReview {
+  id: string;
+  year: number;
+  month: number;
+  /** ماندهٔ خالص ثبت‌شده هنگام بازبینی */
+  netBalance: number;
+  /** ماندهٔ ناخالص ثبت‌شده هنگام بازبینی */
+  grossBalance: number;
+  by: string;
+  at: string;
+  note: string;
+}
+
 export interface AppData {
   version: 1;
   settings: FundSettings;
@@ -236,6 +252,8 @@ export interface AppData {
   accounts: AppAccount[];
   messages: UserMessage[];
   loanRequests: LoanRequest[];
+  /** تأییدیه‌های بازبینی مانده */
+  balanceReviews: BalanceReview[];
 }
 
 /** آیا این رکورد «اعلامی» است (بدون فیش/سند)؟ */

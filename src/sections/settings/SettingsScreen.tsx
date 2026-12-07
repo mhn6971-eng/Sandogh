@@ -56,6 +56,10 @@ export default function SettingsScreen() {
 
           <Card style={{ gap: Spacing.one }}>
             <SectionTitle>درباره</SectionTitle>
+            <ThemedText type="small" style={{ color: theme.primary }}>
+              حسابِ این دستگاه: {user?.username} ({ROLE_LABELS[user?.role ?? 'member']}) — اعلان‌ها فقط برای همین حساب نمایش
+              داده می‌شود؛ با «خروج از حساب» و ورود نفر بعدی، اعلان‌های او جدا می‌شود.
+            </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               صندوق قرض‌الحسنه شب‌زنده‌داران — نسخهٔ عضو. سوابق واریز و وام خود را در برگه‌های «واریز ماهانه»، «وام‌ها» و
               «گزارش عضو» ببینید. مدیریت مالی صندوق فقط در نسخهٔ حسابدار است.
@@ -98,6 +102,10 @@ export default function SettingsScreen() {
 
         <Card style={{ gap: Spacing.one }}>
           <SectionTitle>درباره</SectionTitle>
+          <ThemedText type="small" style={{ color: theme.primary }}>
+            حسابِ این دستگاه: {user?.username} ({ROLE_LABELS[user?.role ?? 'accountant']}) — اعلان‌ها فقط برای همین حساب نمایش
+            داده می‌شود؛ با «خروج از حساب» و ورود نفر بعدی، اعلان‌های او جدا می‌شود.
+          </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             صندوق قرض‌الحسنه شب‌زنده‌داران — نسخهٔ حسابدار. داده‌ها روی همین دستگاه ذخیره می‌شوند؛ از صفحهٔ «اعضا» فایل
             پشتیبان بگیرید.
@@ -124,8 +132,8 @@ function CloudCard() {
         با فعال‌سازی، داده‌های صندوق روی سرور ذخیره می‌شود و همهٔ دستگاه‌ها (اعضا، مدیرها) به‌روز می‌مانند. داده ابتدا روی
         همین دستگاه ذخیره می‌شود و سپس همگام می‌شود.
       </ThemedText>
-      <TextField label="آدرس سرور (Supabase)" value={url} onChangeText={(t) => { setUrl(t); setSaved(false); }} autoCapitalize="none" />
-      <TextField
+      <AmountField label="آدرس سرور (Supabase)" value={url} onChangeText={(t) => { setUrl(t); setSaved(false); }} autoCapitalize="none" />
+      <AmountField
         label="توکن همگام‌سازی (سری)"
         value={token}
         onChangeText={(t) => { setToken(t); setSaved(false); }}
@@ -213,7 +221,7 @@ function DriveBackupCard() {
         درایو به‌روز می‌شود (فایل تکراری ساخته نمی‌شود). «شناسهٔ کلاینت گوگل» (Client ID) را یک‌بار در Google Cloud Console
         می‌سازید و «شناسهٔ پوشه» (Folder ID) را از آدرس پوشهٔ گوگل‌درایو برمی‌دارید.
       </ThemedText>
-      <TextField
+      <AmountField
         label="شناسهٔ کلاینت گوگل (Client ID)"
         value={clientId}
         onChangeText={(t) => {
@@ -222,7 +230,7 @@ function DriveBackupCard() {
         }}
         autoCapitalize="none"
       />
-      <TextField
+      <AmountField
         label="شناسهٔ پوشهٔ درایو (Folder ID)"
         value={folderId}
         onChangeText={(t) => {
@@ -276,7 +284,7 @@ function AccountsManager() {
           </ThemedText>
           <View style={{ flexDirection: 'row-reverse', gap: Spacing.one, alignItems: 'flex-end' }}>
             <View style={{ flex: 1 }}>
-              <TextField
+              <AmountField
                 label="ایمیل بازیابی"
                 value={emails[a.username] ?? a.email ?? ''}
                 onChangeText={(t) => setEmails({ ...emails, [a.username]: t })}
@@ -697,7 +705,7 @@ function MembersManager() {
           <TextField label="نام پدر" value={fatherName} onChangeText={setFatherName} />
           <TextField label="تعداد سهم (۱ تا ۱۰) *" value={sharesText} onChangeText={setSharesText} keyboardType="numeric" />
           <TextField label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <TextField label="کد ملی" value={nationalId} onChangeText={setNationalId} keyboardType="numeric" />
+          <AmountField label="کد ملی" value={nationalId} onChangeText={setNationalId} keyboardType="numeric" />
           <AmountField
             label="ماندهٔ پایه تا پایان آبان (ریال)"
             value={baseText}

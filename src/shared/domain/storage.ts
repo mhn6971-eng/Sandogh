@@ -6,7 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { seedAccounts, seedData, seedLoans, SETTINGS } from './seed';
-import type { AppAccount, AppData, AppNotification, Expense, InstallmentReceipt, Loan, LoanRequest, Member, Payment, UserMessage } from './types';
+import type { AppAccount, AppData, AppNotification, BalanceReview, Expense, InstallmentReceipt, Loan, LoanRequest, Member, Payment, UserMessage } from './types';
 
 const STORAGE_KEY = 'sandogh-shab:data:v1';
 
@@ -223,6 +223,23 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     }
   }
 
+  const balanceReviews: BalanceReview[] = [];
+  if (Array.isArray(parsed.balanceReviews)) {
+    for (const r of parsed.balanceReviews) {
+      if (!isRecord(r) || typeof r.id !== 'string') continue;
+      balanceReviews.push({
+        id: r.id,
+        year: Number(r.year) || 1405,
+        month: Number(r.month) || 1,
+        netBalance: Number(r.netBalance) || 0,
+        grossBalance: Number(r.grossBalance) || 0,
+        by: str(r.by),
+        at: typeof r.at === 'string' ? r.at : new Date().toISOString(),
+        note: str(r.note),
+      });
+    }
+  }
+
   // تنظیمات ذخیره‌شده روی پیش‌فرض‌ها (مثل ماندهٔ اعلامیِ قابل ویرایش) اولویت دارند
   const saved = isRecord(parsed.settings) ? parsed.settings : {};
   const num = (v: unknown, fallback: number): number => (Number(v) >= 0 ? Number(v) : fallback);
@@ -249,6 +266,18 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       baleChannelId: str(saved.baleChannelId),
       cloudUrl: str(saved.cloudUrl) || SETTINGS.cloudUrl,
       cloudSyncToken: str(saved.cloudSyncToken),
+      paymentReviewers: isRecord(saved.paymentReviewers)
+        ? {
+            manager: str((saved.paymentReviewers as Record<string, unknown>).manager),
+            accountant: str((saved.paymentReviewers as Record<string, unknown>).accountant),
+          }
+        : { ...SETTINGS.paymentReviewers },
+      driveClientId: str(saved.driveClientId),
+      driveFolderId: str(saved.driveFolderId),
+      autoDriveBackup: saved.autoDriveBackup === true,
+      lockedMonths: Array.isArray(saved.lockedMonths)
+        ? saved.lockedMonths.filter((x): x is string => typeof x === 'string')
+        : [],
     },
     members,
     payments,
@@ -259,6 +288,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     accounts,
     messages,
     loanRequests,
+    balanceReviews,
   };
 }
 

@@ -20,6 +20,7 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['accountant', 'manager', 'member'] },
   { name: 'member-report', label: 'گزارش عضو', icon: '👤', roles: ['accountant', 'manager', 'member'] },
   { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true, roles: ['accountant', 'manager', 'member'] },
+  { name: 'notifications', label: 'اعلان‌ها', icon: '🔔', badge: true, roles: ['accountant', 'manager', 'member'] },
   { name: 'loan-requests', label: 'درخواست وام', icon: '📝', roles: ['accountant', 'manager', 'member'] },
   { name: 'home', label: 'اعضا', icon: '👥', roles: ['accountant', 'manager'] },
   { name: 'loan-breakdown', label: 'تفکیک وام', icon: '📊', roles: ['accountant', 'manager'] },

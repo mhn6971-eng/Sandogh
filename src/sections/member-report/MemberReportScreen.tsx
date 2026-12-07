@@ -24,7 +24,7 @@ import { ERA_START, loanPenalty, loanSchedule, memberLoans, memberReport, type M
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
-import { JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
+import { formatJalaliShort, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
@@ -89,6 +89,7 @@ export default function MemberReportScreen() {
   const { user } = useAuth();
   const theme = useTheme();
   const exportRef = useExportRef();
+  const closureRef = useExportRef();
   const [memberId, setMemberId] = useState<string | null>(null);
   const [year, setYear] = useState<number>(ERA_START.year);
   const [month, setMonth] = useState<number>(ERA_START.month);
@@ -122,6 +123,7 @@ export default function MemberReportScreen() {
             <SyncButton />
             <PdfButton captureRef={exportRef} label="PDF گزارش عضو" filename={`sandogh-member-${selectedId ?? 'none'}.pdf`} />
             <SendPdfButton captureRef={exportRef} filename={`sandogh-member-${selectedId ?? 'none'}.pdf`} />
+            <PdfButton captureRef={closureRef} label="📄 صورت‌حساب پایان عضویت" filename={`sandogh-settlement-${selectedId ?? 'none'}.pdf`} />
           </View>
         </ScreenHeader>
 
@@ -286,6 +288,55 @@ export default function MemberReportScreen() {
               <InfoRow label="کل واریزی + سود قراردادی" value=<Money value={report.combinedCalc} /> />
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
               <RowsTable rows={report.rows} />
+            </View>
+          ) : null}
+        </View>
+
+        {/* ناحیهٔ خروجی «صورت‌حساب پایان عضویت» — تسویهٔ عضو با صندوق */}
+        <View ref={closureRef} style={styles.exportArea} collapsable={false}>
+          <ExportHeader
+            title={`صورت‌حساب پایان عضویت — ${report?.member.fullName ?? ''}`}
+            subtitle={`نام کاربری: ${report?.member.username ?? ''} · ${toFaDigits(report?.member.shares ?? 0)} سهم · تاریخ صدور: ${formatJalaliShort(todayISO())}`}
+          />
+          {report ? (
+            <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
+              <SectionTitle>خلاصهٔ مالی عضو</SectionTitle>
+              <InfoRow label="ماندهٔ پایه تا پایان آبان ۱۴۰۵" value=<Money value={report.baseUntilAban} /> />
+              <InfoRow label="جمع واریزهای تأییدشده (از آذر ۱۴۰۵)" value=<Money value={report.monthlyPaidTotal} /> />
+              <InfoRow label="کل واریزی عضو" value=<Money value={report.totalContributions} /> strong />
+              <InfoRow label="سود قراردادی سهم‌ها (خالص)" value=<Money value={report.memberProfit} /> />
+              <InfoRow label="جمع محاسباتی (کل واریزی + سود)" value=<Money value={report.combinedCalc} /> strong />
+              {report.pendingTotal > 0 ? (
+                <InfoRow label="واریزهای در انتظار بررسی (پس از تأیید اضافه می‌شود)" value=<Money value={report.pendingTotal} /> />
+              ) : null}
+              <SectionTitle>بدهی وام‌ها (در صورت تسویه کسر می‌شود)</SectionTitle>
+              {(() => {
+                const loans = memberLoans(data, report.member.username);
+                if (loans.length === 0) return <InfoRow label="وام جاری" value="ندارد" />;
+                let debt = 0;
+                const rows = loans.map((l) => {
+                  const sched = loanSchedule(l, report.selectedYear, report.selectedMonth, todayISO());
+                  debt += sched.remainingTotal;
+                  return (
+                    <InfoRow key={l.id} label={`وام ${l.id} — ${l.borrowerName}`} value=<Money value={sched.remainingTotal} /> />
+                  );
+                });
+                return (
+                  <>
+                    {rows}
+                    <InfoRow label="جمع ماندهٔ بدهی وام‌ها" value=<Money value={debt} /> strong tone={theme.danger} />
+                    <InfoRow label="ماندهٔ نهایی قابل تسویه (جمع محاسباتی − بدهی وام)" value=<Money value={report.combinedCalc - debt} /> strong />
+                  </>
+                );
+              })()}
+              <ThemedText type="small" themeColor="textSecondary">
+                سود ماه‌های آینده تا روز تسویه جداً محاسبه و اعلام می‌شود. وام‌ها «بدهی» عضو به صندوق‌اند و به موجودی شخصی او
+                اضافه نمی‌شوند.
+              </ThemedText>
+              <View style={{ marginTop: Spacing.four, flexDirection: 'row-reverse', justifyContent: 'space-between' }}>
+                <ThemedText type="small">امضای حسابدار/مدیر: ………………………</ThemedText>
+                <ThemedText type="small">امضای عضو: ………………………</ThemedText>
+              </View>
             </View>
           ) : null}
         </View>

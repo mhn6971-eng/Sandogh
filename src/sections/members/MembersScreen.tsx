@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { AmountField, AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
@@ -215,7 +215,7 @@ export default function MembersScreen() {
               keyboardType="numeric"
             />
             <JalaliDatePicker label="تاریخ عضویت" value={form.joinedAt} onChange={(iso: ISODate | null) => setForm((f) => ({ ...f, joinedAt: iso }))} optional />
-            <TextField
+            <AmountField
               label="ماندهٔ پایه تا پایان آبان ۱۴۰۵ (ریال)"
               value={baseText}
               onChangeText={(t) => {

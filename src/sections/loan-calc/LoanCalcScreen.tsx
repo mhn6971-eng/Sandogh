@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { Card, Money, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { AmountField, Card, Money, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { loanCalcPreview } from '@/shared/domain/loan-calc';
 import { useApp } from '@/shared/domain/store';
 import { formatNumber, formatRialOnly, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
@@ -64,7 +64,7 @@ export default function LoanCalcScreen() {
         <ScreenHeader title="ماشین‌حساب وام" subtitle="محاسبهٔ سود، قسط ماهانه و جدول سررسید — بدون ثبت وام" />
 
         <Card style={{ gap: Spacing.two }}>
-          <TextField
+          <AmountField
             label="اصل وام (ریال)"
             value={principalText ? toFaDigits(parseAmount(normalizeDigits(principalText)) ?? 0) : ''}
             onChangeText={setPrincipalText}

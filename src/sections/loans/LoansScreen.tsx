@@ -17,6 +17,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, EmptyState, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
+import { downloadExcel } from '@/shared/utils/excel';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanReport } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
@@ -203,6 +204,27 @@ export default function LoansScreen() {
             <PdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
             <SendPdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
           </View>
+            <AppButton
+              label="📊 خروجی اکسل"
+              variant="secondary"
+              onPress={() =>
+                downloadExcel('sandogh-loans', [
+                  {
+                    title: `گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`,
+                    headers: ['شماره', 'نام وام‌گیرنده', 'نام کاربری', 'اصل (ریال)', 'سود (ریال)', 'مانده (ریال)', 'معوق (ریال)'],
+                    rows: visibleLoans.map(({ loan, schedule }) => [
+                      loan.id,
+                      loan.borrowerName,
+                      loan.memberUsername ?? '',
+                      String(loan.principal),
+                      String(loan.profit),
+                      String(schedule.remainingTotal),
+                      String(schedule.overdueAmount),
+                    ]),
+                  },
+                ])
+              }
+            />
         </ScreenHeader>
 
         <MonthYearPicker
@@ -284,7 +306,7 @@ export default function LoansScreen() {
                 label="عضو وام‌گیرنده"
               />
             ) : null}
-            <TextField
+            <AmountField
               label="اصل وام (ریال)"
               value={form.principal ? toFaDigits(form.principal) : ''}
               onChangeText={(t) => setForm({ ...form, principal: parseAmount(normalizeDigits(t)) ?? 0 })}
@@ -301,7 +323,7 @@ export default function LoansScreen() {
               keyboardType="numeric"
               hint="سود = اصل × درصد ÷ ۱۰۰ — درصد هر وام را خودتان انتخاب می‌کنید"
             />
-            <TextField
+            <AmountField
               label="سود قرارداد (ریال)"
               value={form.profit ? toFaDigits(form.profit) : ''}
               onChangeText={(t) => {
@@ -349,7 +371,7 @@ export default function LoansScreen() {
             </ThemedText>
             <SelectField label="شماره وام" value={receiptLoanId} options={loanOptions} onSelect={setReceiptLoanId} />
             <JalaliDatePicker label="تاریخ فیش (شمسی)" value={receiptDate} onChange={setReceiptDate} />
-            <TextField
+            <AmountField
               label="مبلغ رسید (ریال)"
               value={receiptAmount}
               onChangeText={setReceiptAmount}

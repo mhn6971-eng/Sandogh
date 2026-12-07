@@ -9,15 +9,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, Money, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountField, AppButton, Card, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, fundBalanceReport } from '@/shared/domain/calc';
+import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { normalizeDigits, parseAmount } from '@/shared/utils/format';
-import { JALALI_MONTHS } from '@/shared/utils/jalali';
+import { normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
+import { formatJalaliShort, JALALI_MONTHS } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
@@ -33,7 +34,9 @@ function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNo
 }
 
 export default function BalanceScreen() {
-  const { data, setAnnouncedBalance, setPlannedExpense } = useApp();
+  const { data, setAnnouncedBalance, setPlannedExpense, addBalanceReview } = useApp();
+  const { user } = useAuth();
+  const [reviewNote, setReviewNote] = useState('');
   const theme = useTheme();
   const exportRef = useExportRef();
   const [editing, setEditing] = useState(false);
@@ -76,7 +79,7 @@ export default function BalanceScreen() {
             }}
           />
           {editing ? (
-            <TextField label="ماندهٔ اعلامی حساب‌ها (ریال)" value={balanceText} onChangeText={setBalanceText} keyboardType="number-pad" />
+            <AmountField label="ماندهٔ اعلامی حساب‌ها (ریال)" value={balanceText} onChangeText={setBalanceText} keyboardType="number-pad" />
           ) : null}
           <InfoRow label="اقساط باقی‌مانده نزد مردم (طلب)" value=<Money value={report.remainingInstallmentsTotal} /> tone={theme.danger} />
           <InfoRow label="سود کل قراردادهای وام" value=<Money value={report.totalProfitContracts} /> />
@@ -126,7 +129,7 @@ export default function BalanceScreen() {
             }}
           />
           {editingPlanned ? (
-            <TextField
+            <AmountField
               label="هزینهٔ برنامه‌ایِ ماه بعد (ریال)"
               value={plannedText}
               onChangeText={setPlannedText}
@@ -169,12 +172,68 @@ export default function BalanceScreen() {
           <InfoRow label="پول احتمالیِ آخر ماه بعد (پس از هزینه‌ها و اقساط وام صندوق)" value=<Money value={report.nextMonthExpectedEnd} /> />
           <InfoRow label="حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد)" value=<Money value={report.accountIfAllRemainingArrive} /> />
         </View>
+
+        {/* بازبینی مانده — ثبت تأییدیهٔ ماندهٔ صندوق با تاریخ و مسئول */}
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>🔍 بازبینی مانده</SectionTitle>
+          <ThemedText type="small" themeColor="textSecondary">
+            با «ثبت تأییدیه»، ماندهٔ فعلی (خالص و ناخالص) همراه با تاریخ و نام شما ذخیره می‌شود تا مانده در طول زمان قابل
+            رهگیری و مقایسه باشد. اعداد بالا (اعلامی، خالص، ناخالص) مبنای همین بازبینی است.
+          </ThemedText>
+          <TextField label="یادداشت بازبینی (اختیاری)" value={reviewNote} onChangeText={setReviewNote} placeholder="مثلاً تطبیق با فیش بانکی" />
+          <AppButton
+            label="✓ ثبت تأییدیهٔ مانده"
+            onPress={() => {
+              addBalanceReview({
+                year: ERA_START.year,
+                month: ERA_START.month,
+                netBalance: report.netBalance,
+                grossBalance: report.grossBalance,
+                by: user?.username ?? 'نامشخص',
+                note: reviewNote,
+              });
+              setReviewNote('');
+            }}
+          />
+          {data.balanceReviews.length > 0 ? (
+            <>
+              <SectionTitle>تأییدیه‌های ثبت‌شده ({toFaDigits(data.balanceReviews.length)})</SectionTitle>
+              {data.balanceReviews.slice(0, 8).map((r) => (
+                <View key={r.id} style={styles.reviewRow}>
+                  <ThemedText type="small" themeColor="textSecondary" style={{ width: '26%' }}>
+                    {formatJalaliShort(r.at.slice(0, 10))} — {r.by}
+                  </ThemedText>
+                  <ThemedText type="small" style={{ width: '34%' }}>
+                    {JALALI_MONTHS[r.month - 1]} {toFaDigits(r.year)}
+                  </ThemedText>
+                  <ThemedText type="small" style={{ width: '40%' }}>
+                    خالص: <Money value={r.netBalance} /> · ناخالص: <Money value={r.grossBalance} />
+                  </ThemedText>
+                  {r.note ? (
+                    <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%' }}>
+                      {r.note}
+                    </ThemedText>
+                  ) : null}
+                </View>
+              ))}
+            </>
+          ) : null}
+        </Card>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  reviewRow: {
+    flexDirection: 'row-reverse',
+    flexWrap: 'wrap',
+    gap: Spacing.one,
+    paddingVertical: Spacing.one,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(127,127,127,0.2)',
+    alignItems: 'flex-start',
+  },
   container: { flex: 1 },
   content: {
     padding: Spacing.three,

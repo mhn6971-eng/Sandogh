@@ -104,6 +104,15 @@ export interface AppApi {
   setAnnouncedBalance: (amount: number) => void;
   /** ویرایش هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) */
   setPlannedExpense: (amount: number) => void;
+  /** ثبت تأییدیهٔ بازبینی ماندهٔ صندوق */
+  addBalanceReview: (input: {
+    year: number;
+    month: number;
+    netBalance: number;
+    grossBalance: number;
+    by: string;
+    note: string;
+  }) => void;
   /** ویرایش مقادیر مالی تنظیمات (نرخ ماهانه، پایه، سود قراردادی، درصد سود وام و…) */
   updateSettings: (patch: Partial<AppData['settings']>) => void;
   /** بازیابی داده‌ها از فایل پشتیبان (JSON) */
@@ -435,6 +444,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       setPlannedExpense: (amount) => {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, plannedExpenseNextMonth: amount } }));
+      },
+
+      addBalanceReview: ({ year, month, netBalance, grossBalance, by, note }) => {
+        setData((prev) => ({
+          ...prev,
+          balanceReviews: [
+            {
+              id: `br${Date.now().toString(36)}`,
+              year,
+              month,
+              netBalance,
+              grossBalance,
+              by,
+              at: new Date().toISOString(),
+              note: note.trim(),
+            },
+            ...prev.balanceReviews,
+          ],
+        }));
       },
 
       updateSettings: (patch) => {
