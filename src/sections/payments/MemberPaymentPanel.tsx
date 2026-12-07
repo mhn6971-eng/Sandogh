@@ -324,7 +324,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
       <SectionTitle
         right={
           <ThemedText type="small" themeColor="textSecondary">
-            تأییدشده: {formatRial(totalConfirmed)} · در انتظار: {formatRial(totalPending)}
+            تأییدشده: {formatRial(totalConfirmed)}{'\n'}در انتظار: {formatRial(totalPending)}
           </ThemedText>
         }>
         واریزهای ثبت‌شده ({formatNumber(payments.length)})
@@ -350,8 +350,8 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
                   {formatRial(p.amount)}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {p.depositDate ? `واریز ${formatJalaliShort(p.depositDate)} · ` : ''}
-                  {p.method ? `${PAYMENT_METHODS.find((m) => m.key === p.method)?.label} · ` : ''}
+                  {p.depositDate ? `واریز ${formatJalaliShort(p.depositDate)}\n` : ''}
+                  {p.method ? `${PAYMENT_METHODS.find((m) => m.key === p.method)?.label}\n` : ''}
                   {p.trackingNumber ? `پیگیری ${p.trackingNumber}` : ''}
                 </ThemedText>
                 {p.notes ? (

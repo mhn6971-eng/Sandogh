@@ -26,7 +26,12 @@ export function UpdateBanner() {
 
     const register = async () => {
       try {
-        const registration = await navigator.serviceWorker.register('/sw.js');
+        // مسیر sw از روی manifest تعیین می‌شود تا در زیرمسیر (مثل /Sandogh/) هم درست باشد
+        const manifestHref =
+          (typeof document !== 'undefined' && document.querySelector('link[rel="manifest"]')?.getAttribute('href')) ||
+          '/manifest.json';
+        const base = manifestHref.replace(/manifest\.json$/, '');
+        const registration = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
 
         const checkWaiting = () => {
           if (registration.waiting && navigator.serviceWorker.controller) {

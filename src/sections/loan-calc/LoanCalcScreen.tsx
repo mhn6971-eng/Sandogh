@@ -13,7 +13,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { Card, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { loanCalcPreview } from '@/shared/domain/loan-calc';
 import { useApp } from '@/shared/domain/store';
-import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRial, formatRialOnly, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, isoToJalali, jalaliToISO, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -102,7 +102,7 @@ export default function LoanCalcScreen() {
             <ResultBox label="قسط ماهانه" value={formatRial(preview.installment)} highlight />
           </View>
           <ThemedText type="small" themeColor="textSecondary">
-            {toFaDigits(installments)} قسط × {formatRial(preview.installment)} = {formatRial(preview.total)} · سود ساده (flat) طبق قرارداد
+            {toFaDigits(installments)} قسط × {formatRialOnly(preview.installment)} = {formatRialOnly(preview.total)} · سود ساده (flat) طبق قرارداد
           </ThemedText>
         </Card>
 

@@ -73,7 +73,7 @@ const byId = (id: string) => {
   const msg = baleMessage({ memberName: 'رضا اکبری', username: 'N008', year: 1405, month: 9, amount: 880_000_000, notes: 'کارت به کارت' });
   assert.ok(msg.includes('رضا اکبری'));
   assert.ok(msg.includes('N008'));
-  assert.ok(msg.includes(formatRial(880_000_000).replace(' ریال', '')));
+  assert.ok(msg.includes(formatRial(880_000_000)));
   assert.ok(msg.includes(toFaDigits(1405)));
   assert.ok(msg.includes('کارت به کارت'));
 

@@ -13,6 +13,26 @@ export interface PdfImage {
 }
 
 /**
+ * استایل عکس‌برداری html-to-image — حتماً باید موقعیت مطلق ناحیهٔ خروجی (left:-10000)
+ * بازنشانی شود وگرنه عکس داخل کادر سفید می‌افتد (PDF خالی!).
+ */
+const CAPTURE_WIDTH_PX_EXPORT = 900;
+
+export function captureStyleFor(offset: number): Record<string, string> {
+  return {
+    position: 'static',
+    left: 'auto',
+    top: 'auto',
+    right: 'auto',
+    bottom: 'auto',
+    width: `${CAPTURE_WIDTH_PX_EXPORT}px`,
+    margin: '0',
+    marginTop: `${-offset}px`,
+    filter: 'grayscale(1)',
+  };
+}
+
+/**
  * ساخت PDF چندصفحه‌ای A4 از یک تصویر بلند.
  * هر صفحه یک برش عمودی از همان تصویر است؛ ساختار خروجی استاندارد و قابل‌بازشدن است.
  */

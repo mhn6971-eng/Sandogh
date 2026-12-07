@@ -11,6 +11,8 @@
 
 import { jsPDF } from 'jspdf/dist/jspdf.es.min.js';
 
+import { captureStyleFor } from '@/shared/utils/pdf-core';
+
 export interface PdfResult {
   url: string;
   filename: string;
@@ -81,12 +83,8 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
       backgroundColor: '#ffffff',
       quality: 0.95,
       skipFonts: false,
-      style: {
-        width: `${CAPTURE_WIDTH_PX}px`,
-        margin: '0',
-        marginTop: `${-offset}px`,
-        filter: 'grayscale(1)',
-      },
+      // position/left بازنشانی می‌شوند وگرنه ناحیهٔ مطلقِ بیرون از دید → عکس/PDF سفید
+      style: captureStyleFor(offset),
     });
     sliceImages.push({ dataUrl, heightPx: sliceHeight });
   }

@@ -120,11 +120,11 @@ export default function LoanBreakdownScreen() {
                   {loan.borrowerType === 'other' ? ' (غیرعضو)' : ''}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  اصل: {formatRial(loan.principal)} · مانده: {formatRial(schedule.remainingTotal)} · قسط:{' '}
+                  اصل: {formatRial(loan.principal)}{'\n'}مانده: {formatRial(schedule.remainingTotal)}{'\n'}قسط:{' '}
                   {formatRial(schedule.installment)}
                 </ThemedText>
                 <ThemedText type="small" style={{ color: schedule.overdueAmount > 0 ? theme.danger : theme.textSecondary }}>
-                  معوق تا روز بررسی: {formatRial(schedule.overdueAmount)} · اقساط پرداخت‌شده: {formatNumber(loan.paidInstallments)} از{' '}
+                  معوق تا روز بررسی: {formatRial(schedule.overdueAmount)}{'\n'}اقساط پرداخت‌شده: {formatNumber(loan.paidInstallments)} از{' '}
                   {formatNumber(loan.installments)}
                 </ThemedText>
               </Card>
@@ -136,7 +136,7 @@ export default function LoanBreakdownScreen() {
         <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
           <ExportHeader
             title={`${title} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`تعداد: ${formatNumber(rows.length)} · جمع مانده: ${formatRial(totalRemaining)} · جمع معوق: ${formatRial(totalOverdue)}`}
+            subtitle={`تعداد: ${formatNumber(rows.length)}\nجمع مانده: ${formatRial(totalRemaining)}\nجمع معوق: ${formatRial(totalOverdue)}`}
           />
           <TableHead cells={['شماره وام', 'وام‌گیرنده', 'اصل', 'مانده', 'قسط', 'معوق', 'اقساط']} widths={[1.2, 2, 1.6, 1.6, 1.4, 1.4, 1]} />
           {rows.map(({ loan, schedule }, i) => (

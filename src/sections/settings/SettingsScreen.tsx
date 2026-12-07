@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
@@ -26,7 +27,7 @@ import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export default function SettingsScreen() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const theme = useTheme();
 
   if (user?.role !== 'accountant') {
@@ -44,6 +45,16 @@ export default function SettingsScreen() {
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <ScreenHeader title="تنظیمات" subtitle="موجودی، مقادیر مالی، اعضا، وام‌ها و بله">
+          <AppButton
+            label="خروج از حساب"
+            variant="ghost"
+            onPress={() =>
+              confirmDialog('خروج', 'از حساب خود خارج می‌شوید؟', () => {
+                logout();
+                router.replace('/');
+              })
+            }
+          />
           <SyncButton />
         </ScreenHeader>
 
@@ -795,7 +806,7 @@ function LoansManager() {
                   {l.id} — {l.borrowerName}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  اصل {formatRial(l.principal)} · سود {formatRial(l.profit)} (
+                  اصل {formatRial(l.principal)}{'\n'}سود {formatRial(l.profit)} (
                   {l.principal > 0 ? toFaDigits(Math.round((l.profit / l.principal) * 1000) / 10) : '۰'}٪) ·{' '}
                   {formatNumberFa(l.paidInstallments)}/{formatNumberFa(l.installments)} قسط
                 </ThemedText>

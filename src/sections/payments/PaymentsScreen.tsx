@@ -223,15 +223,16 @@ export default function PaymentsScreen() {
         )}
 
         <ThemedText type="small" themeColor="textSecondary">
-          جمع تأییدشدهٔ همهٔ ماه‌ها (روی موجودی صندوق): {formatRial(grandConfirmed)} · در انتظار تأیید: {formatRial(grandPending)} ·{' '}
-          {formatNumber(allPayments.length)} رکورد. فقط واریزی‌های «تأییدشده» روی موجودی می‌نشینند.
+          جمع تأییدشدهٔ همهٔ ماه‌ها (روی موجودی صندوق): {formatRial(grandConfirmed)}
+          {'\n'}در انتظار تأیید: {formatRial(grandPending)}
+          {'\n'}{formatNumber(allPayments.length)} رکورد. فقط واریزی‌های «تأییدشده» روی موجودی می‌نشینند.
         </ThemedText>
 
         {/* ناحیهٔ خروجی PDF (بیرون از دید) — گزارش ماه + ریز واریزها */}
         <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
           <ExportHeader
             title={`گزارش واریز ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`جمع مقرر: ${formatRial(report.totalDue)} · واریزی تأییدشده: ${formatRial(report.totalPaid)} · در انتظار: ${formatRial(report.totalPending)} · کسری: ${formatRial(report.totalShortage)}`}
+            subtitle={`جمع مقرر: ${formatRial(report.totalDue)}\nواریزی تأییدشده: ${formatRial(report.totalPaid)}\nدر انتظار: ${formatRial(report.totalPending)}\nکسری: ${formatRial(report.totalShortage)}`}
           />
           <TableHead cells={['نام عضو', 'سهم', 'واریزی ماه انتخابی', 'کسری همان ماه', 'وضعیت']} widths={[2.4, 0.7, 2, 1.7, 1.4]} />
           {report.rows.map((r, i) => (

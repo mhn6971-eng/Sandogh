@@ -458,7 +458,7 @@ export default function LoansScreen() {
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader
             title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`اصل: ${formatRial(report.principalTotal)} · قراردادها: ${formatRial(report.contractsTotal)} · مانده: ${formatRial(report.remainingTotal)} · معوق: ${formatRial(report.overdueTotal)}`}
+            subtitle={`اصل: ${formatRial(report.principalTotal)}\nقراردادها: ${formatRial(report.contractsTotal)}\nمانده: ${formatRial(report.remainingTotal)}\nمعوق: ${formatRial(report.overdueTotal)}`}
           />
           {visibleLoans.map(({ loan, schedule }) => (
             <View key={`x${loan.id}`} style={styles.exportRow}>

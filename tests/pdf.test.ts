@@ -7,7 +7,7 @@
 
 import { writeFileSync } from 'node:fs';
 
-import { buildPdfFromImage } from '../src/shared/utils/pdf-core';
+import { buildPdfFromImage, captureStyleFor } from '../src/shared/utils/pdf-core';
 
 // یک JPEG کوچک و معتبر (۱×۱) برای تست
 const TINY_JPEG =
@@ -41,6 +41,13 @@ const tallBytes = Buffer.from(tall.output('arraybuffer') as ArrayBuffer);
 writeFileSync('/tmp/sandogh-pdf-test-2.pdf', tallBytes);
 // ارتفاع تصویر در mm = 6000*A4width/800 ≈ 1587mm؛ A4 ≈ 297mm → 6 صفحه
 pdfChecks('تصویر بلند', tallBytes, 6);
+
+// ۳) استایل عکس‌برداری: بازنشانی position/left (وگرنه PDF خالی/سفید می‌شود)
+const capStyle = captureStyleFor(1274);
+check('captureStyle: position=static', capStyle.position === 'static');
+check('captureStyle: left=auto', capStyle.left === 'auto');
+check('captureStyle: top=auto', capStyle.top === 'auto');
+check('captureStyle: marginTop منفی برش صفحه', capStyle.marginTop === '-1274px');
 
 console.log('━━━━━━━━━━━━━━━━━━━━');
 if (failures === 0) {

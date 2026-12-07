@@ -128,7 +128,7 @@ export default function PaymentBreakdownScreen() {
                 {formatNumber(report.shareCount)} سهم
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                مقرر: {formatRial(report.totalDue)} · واریزی: {formatRial(report.totalPaid)} · کسری:{' '}
+                مقرر: {formatRial(report.totalDue)}{'\n'}واریزی: {formatRial(report.totalPaid)}{'\n'}کسری:{' '}
                 {formatRial(report.totalShortage)}
               </ThemedText>
             </Card>
@@ -141,7 +141,7 @@ export default function PaymentBreakdownScreen() {
                   <StatusPill status={r.status} />
                 </View>
                 <ThemedText type="small" themeColor="textSecondary">
-                  سهم: {formatNumber(r.member.shares)} · مقرر: {formatRial(r.due)} · واریزی: {formatRial(r.paid)} · کسری:{' '}
+                  سهم: {formatNumber(r.member.shares)}{'\n'}مقرر: {formatRial(r.due)}{'\n'}واریزی: {formatRial(r.paid)}{'\n'}کسری:{' '}
                   {formatRial(r.shortage)}
                 </ThemedText>
               </Card>
@@ -166,7 +166,7 @@ export default function PaymentBreakdownScreen() {
             </View>
             <Card style={{ gap: Spacing.two }}>
               <ThemedText type="smallBold">
-                {formatNumber(listRows.length)} رکورد · جمع: {formatRial(listTotal)}
+                {formatNumber(listRows.length)} رکورد{'\n'}جمع: {formatRial(listTotal)}
               </ThemedText>
             </Card>
             {listRows.length === 0 ? (
@@ -178,7 +178,7 @@ export default function PaymentBreakdownScreen() {
                     {memberName(p.memberId)} — {formatRial(p.amount)}
                   </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)} · واریز: {p.depositDate ? formatJalaliShort(p.depositDate) : '—'} ·{' '}
+                    {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)}{'\n'}واریز: {p.depositDate ? formatJalaliShort(p.depositDate) : '—'} ·{' '}
                     {p.review === 'confirmed' ? 'تأیید شد' : p.review === 'pending' ? 'در حال بررسی' : 'برگشت خورد'}
                     {isPaymentLate(p) ? ' · با تأخیر' : ''}
                   </ThemedText>
@@ -193,7 +193,7 @@ export default function PaymentBreakdownScreen() {
           <>
             <Card style={{ gap: Spacing.two }}>
               <ThemedText type="smallBold">
-                {formatNumber(overdueRows.length)} مورد کسری · جمع کسری: {formatRial(overdueTotal)}
+                {formatNumber(overdueRows.length)} مورد کسری{'\n'}جمع کسری: {formatRial(overdueTotal)}
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 ماه‌های گذشته که واریزی‌شان کامل نشده است. کسری ماه جاری «در انتظار» است و در تب «تفکیک ماه» دیده می‌شود.
@@ -208,7 +208,7 @@ export default function PaymentBreakdownScreen() {
                     {r.member.fullName} ({r.member.username}) — {JALALI_MONTHS[r.month - 1]} {toFaDigits(r.year)}
                   </ThemedText>
                   <ThemedText type="small" style={{ color: theme.danger }}>
-                    مقرر: {formatRial(r.due)} · واریزی: {formatRial(r.paid)} · کسری: {formatRial(r.shortage)}
+                    مقرر: {formatRial(r.due)}{'\n'}واریزی: {formatRial(r.paid)}{'\n'}کسری: {formatRial(r.shortage)}
                   </ThemedText>
                 </Card>
               ))

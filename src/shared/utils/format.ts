@@ -26,8 +26,32 @@ export function formatNumber(value: number): string {
   return sign + toFaDigits(grouped);
 }
 
-/** مبلغ ریالی همراه با واحد */
+/**
+ * مبلغ به تومان به‌صورت خوانا — مثال: ۴ میلیون تومان · ۳۸ میلیون و ۳۲۵ هزار تومان
+ */
+export function formatTomanHuman(value: number): string {
+  const sign = value < 0 ? '−' : '';
+  const toman = Math.round(Math.abs(value) / 10);
+  const parts: string[] = [];
+  const billion = Math.floor(toman / 1_000_000_000);
+  const million = Math.floor((toman % 1_000_000_000) / 1_000_000);
+  const thousand = Math.floor((toman % 1_000_000) / 1_000);
+  const rest = toman % 1_000;
+  if (billion) parts.push(`${toFaDigits(billion)} میلیارد`);
+  if (million) parts.push(`${toFaDigits(million)} میلیون`);
+  if (thousand) parts.push(`${toFaDigits(thousand)} هزار`);
+  if (rest) parts.push(toFaDigits(rest));
+  if (parts.length === 0) parts.push('۰');
+  return `${sign}${parts.join(' و ')} تومان`;
+}
+
+/** مبلغ ریالی همراه با واحد + معادل تومانی در خط زیر (برای همهٔ ارقام) */
 export function formatRial(value: number): string {
+  return `${formatNumber(value)} ریال\n${formatTomanHuman(value)}`;
+}
+
+/** فقط عدد ریالی (یک خط) — برای جاهایی که خط دوم جا ندارد */
+export function formatRialOnly(value: number): string {
   return `${formatNumber(value)} ریال`;
 }
 
