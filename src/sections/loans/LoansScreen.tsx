@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { MemberPicker } from '@/shared/components/member-picker';
@@ -198,6 +199,7 @@ export default function LoansScreen() {
         >
           <View style={styles.headerButtons}>
             <SyncButton />
+            <AppButton label="🧮 ماشین‌حساب وام" variant="secondary" onPress={() => router.push('/loan-calc')} />
             <PdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
             <SendPdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
           </View>

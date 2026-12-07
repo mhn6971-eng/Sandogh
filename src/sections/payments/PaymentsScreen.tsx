@@ -7,11 +7,12 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { Card, EmptyState, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
@@ -93,6 +94,7 @@ export default function PaymentsScreen() {
       <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <ScreenHeader title="پرداخت‌های من" subtitle="ثبت واریز، ارسال فیش و توضیحات — تاریخچهٔ واریزهای قبل">
+            <AppButton label="📚 آرشیو رسیدها" variant="secondary" onPress={() => router.push('/receipts-archive')} />
             <SyncButton />
           </ScreenHeader>
           <MemberPaymentPanel member={myMember} />
@@ -110,6 +112,7 @@ export default function PaymentsScreen() {
         >
           <PdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
             <SendPdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
+          <AppButton label="📚 آرشیو رسیدها" variant="secondary" onPress={() => router.push('/receipts-archive')} />
           <SyncButton />
         </ScreenHeader>
 
