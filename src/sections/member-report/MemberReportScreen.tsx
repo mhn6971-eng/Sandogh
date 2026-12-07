@@ -61,12 +61,12 @@ function RowsTable({ rows }: { rows: MemberMonthRow[] }) {
             </View>
             <View style={{ width: `${(ROW_WIDTHS[2] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
               <ThemedText type="small" themeColor={row.pending > 0 ? 'warning' : 'textSecondary'} numberOfLines={1}>
-                {row.pending > 0 ? formatRial(row.pending) : '—'}
+                {row.pending > 0 ? <Money value={row.pending} /> : '—'}
               </ThemedText>
             </View>
             <View style={{ width: `${(ROW_WIDTHS[3] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
               <ThemedText type="small" themeColor={row.shortage ? 'danger' : 'textSecondary'} numberOfLines={1}>
-                {row.shortage === null ? '—' : row.shortage > 0 ? formatRial(row.shortage) : '۰'}
+                {row.shortage === null ? '—' : row.shortage > 0 ? <Money value={row.shortage} /> : '۰'}
               </ThemedText>
             </View>
             <View style={{ width: `${(ROW_WIDTHS[4] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>

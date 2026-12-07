@@ -33,8 +33,8 @@ export function resolveElement(element: unknown): HTMLElement | null {
 }
 
 /** ارتفاع کل محتوا وقتی عرض ۹۰۰px باشد (اندازه‌گیری بیرون از صفحه) */
-/** ارتفاع کل محتوا + نقاط امن برش (شکاف بین عناصر) وقتی عرض ۹۰۰px باشد */
-function measureCapture(el: HTMLElement): { height: number; cutPoints: number[] } {
+/** ارتفاع کل محتوا + نقاط امن برش (شکاف بین عناصر) + پهنای جدول وقتی عرض ۹۰۰px باشد */
+function measureCapture(el: HTMLElement): { height: number; cutPoints: number[]; maxCells: number } {
   const wrapper = document.createElement('div');
   wrapper.style.cssText = `position:absolute;left:-99999px;top:0;width:${CAPTURE_WIDTH_PX}px;`;
   const clone = el.cloneNode(true) as HTMLElement;
@@ -47,14 +47,20 @@ function measureCapture(el: HTMLElement): { height: number; cutPoints: number[] 
   // لبهٔ پایین هر عنصر کوچک/متوسط = شکاف امن برای برش صفحه (متنی بین دو کاغذ نمی‌افتد)
   const base = clone.getBoundingClientRect().top;
   const cutPoints: number[] = [];
+  let maxCells = 0;
   const all = clone.querySelectorAll('*');
   for (let i = 0; i < all.length; i += 1) {
     const r = all[i].getBoundingClientRect();
     if (r.height >= 4 && r.height <= height * 0.7) cutPoints.push(r.bottom - base);
+    // سطرهای جدول (چند فرزند کوتاه) → شمار ستون‌ها برای تشخیص «پهن» بودن
+    const cells = all[i].children.length;
+    if (cells >= 3 && cells <= 12 && r.height <= 240 && r.height >= 10) {
+      if (cells > maxCells) maxCells = cells;
+    }
   }
 
   document.body.removeChild(wrapper);
-  return { height, cutPoints };
+  return { height, cutPoints, maxCells };
 }
 
 /**
@@ -70,11 +76,10 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
     throw new Error('ناحیهٔ خروجی هنوز آماده نیست؛ چند لحظه بعد دوباره تلاش کنید.');
   }
 
-  const { height: totalHeight, cutPoints } = measureCapture(el);
+  const { height: totalHeight, cutPoints, maxCells } = measureCapture(el);
 
-  // جهت صفحه خودکار: جدول‌های پهن/بلند (هر خروجیِ بیش از نصف صفحه) «افقی» چاپ می‌شوند
-  // تا ستون‌ها و خط‌ها جا بیفتند؛ خروجی‌های کوتاه عمودی می‌مانند.
-  const landscape = totalHeight > PAGE_CONTENT_PX * 0.6;
+  // جهت صفحه خودکار: جدول «پهن» (۵ ستون به بالا) افقی؛ محتوای دراز/باریک عمودی و چندصفحه‌ای
+  const landscape = maxCells >= 5;
   // ارتفاع محتوای هر صفحه با جهت انتخابی (افقی: 900 × 210/297 ≈ 636px)
   const pageContentPx = landscape ? (CAPTURE_WIDTH_PX * 210) / 297 : PAGE_CONTENT_PX;
   // برش‌ها روی شکاف بین عناصر می‌افتند تا متن/ردیفی بین دو کاغذ نیفتد

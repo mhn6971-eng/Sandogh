@@ -24,7 +24,7 @@ import { useAuth } from '@/shared/domain/auth';
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { confirmDialog } from '@/shared/utils/dialog';
-import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 const EMPTY_LOAN: LoanInput = {
@@ -237,7 +237,7 @@ export default function LoansScreen() {
             <SummaryBox label="جریمهٔ دیرکرد" value=<Money value={report.penaltyTotal} /> tone={report.penaltyTotal > 0 ? theme.warning : undefined} />
             <SummaryBox
               label="وصول با فیش تاریخ‌دار"
-              value={report.collectedThisMonth === null ? 'ثبت نشده' : formatRial(report.collectedThisMonth)}
+              value={report.collectedThisMonth === null ? 'ثبت نشده' : <Money value={report.collectedThisMonth} />}
             />
           </View>
         </Card>
@@ -417,7 +417,7 @@ export default function LoansScreen() {
                   <SummaryBox label="معوق" value=<Money value={schedule.overdueAmount} /> tone={schedule.overdueAmount > 0 ? theme.danger : undefined} />
                   <SummaryBox
                     label="وصول فیش‌دار ماه"
-                    value={collectedWithReceipt === null ? 'ثبت نشده' : formatRial(collectedWithReceipt)}
+                    value={collectedWithReceipt === null ? 'ثبت نشده' : <Money value={collectedWithReceipt} />}
                   />
                 </View>
               </Card>
@@ -455,34 +455,45 @@ export default function LoansScreen() {
           </Card>
         ) : null}
 
-        {/* ناحیهٔ خروجی PDF */}
+        {/* ناحیهٔ خروجی PDF — جدول مرتب برای چاپ A4 */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader
             title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`اصل: ${formatRial(report.principalTotal)}\nقراردادها: ${formatRial(report.contractsTotal)}\nمانده: ${formatRial(report.remainingTotal)}\nمعوق: ${formatRial(report.overdueTotal)}`}
+            subtitle={`اصل وام‌ها: ${formatNumber(report.principalTotal)} ریال · سود قراردادها: ${formatNumber(report.contractsTotal)} ریال · مانده: ${formatNumber(report.remainingTotal)} ریال · معوق: ${formatNumber(report.overdueTotal)} ریال`}
           />
-          {visibleLoans.map(({ loan, schedule }) => (
-            <View key={`x${loan.id}`} style={styles.exportRow}>
-              <ThemedText type="small" style={{ width: '18%' }}>
+          <View style={styles.exportHeadRow}>
+            <ThemedText type="smallBold" style={{ width: '12%' }}>شماره</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '26%' }}>نام وام‌گیرنده</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '15%' }}>اصل (ریال)</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '15%' }}>سود (ریال)</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '16%' }}>مانده (ریال)</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '16%' }}>معوق (ریال)</ThemedText>
+          </View>
+          {visibleLoans.map(({ loan, schedule }, i) => (
+            <View key={`x${loan.id}`} style={[styles.exportRow, i % 2 === 1 ? { backgroundColor: 'rgba(127,127,127,0.08)' } : null]}>
+              <ThemedText type="small" style={{ width: '12%' }}>
                 {loan.id}
               </ThemedText>
-              <ThemedText type="small" style={{ width: '22%' }} numberOfLines={1}>
+              <ThemedText type="small" style={{ width: '26%' }} numberOfLines={1}>
                 {loan.borrowerName}
               </ThemedText>
               <ThemedText type="small" style={{ width: '15%' }}>
-                <Money value={loan.principal} />
+                {formatNumber(loan.principal)}
               </ThemedText>
               <ThemedText type="small" style={{ width: '15%' }}>
-                <Money value={loan.profit} />
+                {formatNumber(loan.profit)}
               </ThemedText>
-              <ThemedText type="small" style={{ width: '15%' }}>
-                <Money value={schedule.remainingTotal} />
+              <ThemedText type="small" style={{ width: '16%' }}>
+                {formatNumber(schedule.remainingTotal)}
               </ThemedText>
-              <ThemedText type="small" style={{ width: '15%' }}>
-                <Money value={schedule.overdueAmount} />
+              <ThemedText type="small" style={{ width: '16%' }}>
+                {formatNumber(schedule.overdueAmount)}
               </ThemedText>
             </View>
           ))}
+          <ThemedText type="small" themeColor="textSecondary">
+            مبالغ به ریال · {formatNumber(visibleLoans.length)} وام
+          </ThemedText>
         </View>
         <LoanScheduleModal
           loan={data.loans.find((l) => l.id === scheduleLoanId) ?? null}
@@ -527,6 +538,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     padding: Spacing.four,
     gap: Spacing.two,
+  },
+  exportHeadRow: {
+    flexDirection: 'row-reverse',
+    gap: 4,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#444',
+    paddingBottom: 4,
   },
   exportRow: {
     flexDirection: 'row-reverse',

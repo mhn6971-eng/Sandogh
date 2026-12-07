@@ -3,7 +3,7 @@
  */
 
 import * as ImagePicker from 'expo-image-picker';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
@@ -30,7 +30,7 @@ const REVIEW_META: Record<PaymentReview, { label: string; tone: 'success' | 'war
   rejected: { label: 'برگشت خورد', tone: 'danger' },
 };
 
-export function MemberPaymentPanel({ member }: { member: Member }) {
+export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Member; highlightPaymentId?: string | null }) {
   const { data, addPayment, updatePayment, deletePayment, setPaymentReview } = useApp();
   const { user } = useAuth();
   const theme = useTheme();
@@ -59,6 +59,25 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
   const [editTracking, setEditTracking] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const submitLock = useRef(false);
+  // چشمک زدن کارت واریزِ انتخاب‌شده از هشدار «بررسی»
+  const [blinkOn, setBlinkOn] = useState(false);
+  useEffect(() => {
+    if (!highlightPaymentId) return;
+    let iv: ReturnType<typeof setInterval> | undefined;
+    const t0 = setTimeout(() => {
+      setBlinkOn(true);
+      iv = setInterval(() => setBlinkOn((v) => !v), 550);
+    }, 0);
+    const stop = setTimeout(() => {
+      if (iv) clearInterval(iv);
+      setBlinkOn(false);
+    }, 7000);
+    return () => {
+      clearTimeout(t0);
+      if (iv) clearInterval(iv);
+      clearTimeout(stop);
+    };
+  }, [highlightPaymentId]);
 
   const payments = [...data.payments]
     .filter((p) => p.memberId === member.id)
@@ -337,9 +356,20 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
       {/* فهرست واریزهای عضو */}
       <SectionTitle
         right={
-          <ThemedText type="small" themeColor="textSecondary">
-            تأییدشده: <Money value={totalConfirmed} />{'\n'}در انتظار: <Money value={totalPending} />
-          </ThemedText>
+          <View style={{ flexDirection: 'row-reverse', gap: Spacing.three }}>
+            <View style={{ alignItems: 'flex-end', gap: 1 }}>
+              <ThemedText type="small" themeColor="textSecondary">
+                تأییدشده
+              </ThemedText>
+              <Money value={totalConfirmed} />
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: 1 }}>
+              <ThemedText type="small" themeColor="textSecondary">
+                در انتظار
+              </ThemedText>
+              <Money value={totalPending} />
+            </View>
+          </View>
         }>
         واریزهای ثبت‌شده ({formatNumber(payments.length)})
       </SectionTitle>
@@ -350,7 +380,14 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
       ) : (
         <View style={{ gap: Spacing.two }}>
           {payments.map((p) => (
-            <Card key={p.id} style={styles.paymentRow}>
+            <Card
+              key={p.id}
+              style={[
+                styles.paymentRow,
+                highlightPaymentId === p.id && blinkOn
+                  ? { backgroundColor: 'rgba(250, 204, 21, 0.45)', borderWidth: 2, borderColor: '#F59E0B' }
+                  : null,
+              ]}>
               <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
                 <View style={styles.rowTop}>
                   <ThemedText type="smallBold">

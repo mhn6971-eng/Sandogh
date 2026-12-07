@@ -16,7 +16,7 @@ import { useAuth } from '@/shared/domain/auth';
 import { receiptArchive, receiptLabel, receiptMonths, type ReceiptRow } from '@/shared/domain/receipts';
 import { useApp } from '@/shared/domain/store';
 import type { PaymentReview } from '@/shared/domain/types';
-import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -73,14 +73,14 @@ function ReceiptPrintModal({ row, onClose }: { row: ReceiptRow | null; onClose: 
               {[
                 ['نام عضو', row.memberName],
                 ['بابت', receiptLabel(row)],
-                ['مبلغ', formatRial(row.amount)],
+                ['مبلغ', <Money key="amount" value={row.amount} />],
                 ['تاریخ واریز', row.date ? formatJalaliShort(row.date) : '—'],
                 ['روش واریز', row.method ? (row.method === 'card' ? 'کارت به کارت' : row.method === 'sheba' ? 'شبا' : 'حساب به حساب') : '—'],
                 ['شمارهٔ پیگیری', row.trackingNumber ?? '—'],
                 ['وضعیت', REVIEW_LABEL[row.review].label],
                 ['توضیحات', row.notes || '—'],
               ].map(([label, value]) => (
-                <View key={label} style={styles.detailRow}>
+                <View key={String(label)} style={styles.detailRow}>
                   <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
                     {label}
                   </ThemedText>

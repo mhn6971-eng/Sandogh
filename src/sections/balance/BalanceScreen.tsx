@@ -16,7 +16,7 @@ import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, fundBalanceReport } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { formatRial, normalizeDigits, parseAmount } from '@/shared/utils/format';
+import { normalizeDigits, parseAmount } from '@/shared/utils/format';
 import { JALALI_MONTHS } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
@@ -135,7 +135,7 @@ export default function BalanceScreen() {
           ) : null}
           <InfoRow
             label="اقساط وام صندوق (ماهانه)"
-            value={report.fundLoanInstallmentNextMonth > 0 ? formatRial(report.fundLoanInstallmentNextMonth) : '—'}
+            value={report.fundLoanInstallmentNextMonth > 0 ? <Money value={report.fundLoanInstallmentNextMonth} /> : '—'}
             tone={report.fundLoanInstallmentNextMonth > 0 ? theme.danger : undefined}
           />
           <InfoRow label="پول احتمالیِ آخر ماه (پس از هزینه‌ها و اقساط وام صندوق)" value=<Money value={report.nextMonthExpectedEnd} /> strong tone={theme.primary} />
@@ -165,7 +165,7 @@ export default function BalanceScreen() {
           <InfoRow label="حساب + اصل طلب − هزینه" value=<Money value={report.balancePlusReceivables} /> />
           <InfoRow label={`پیش‌بینی ${nextMonthName}: واریز + اقساط`} value=<Money value={report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue} /> />
           <InfoRow label="هزینهٔ برنامه‌ایِ ثبت‌نشده" value=<Money value={report.plannedExpenseNextMonth} /> />
-          <InfoRow label="اقساط وام صندوق (ماه بعد)" value={report.fundLoanInstallmentNextMonth > 0 ? formatRial(report.fundLoanInstallmentNextMonth) : '—'} />
+          <InfoRow label="اقساط وام صندوق (ماه بعد)" value={report.fundLoanInstallmentNextMonth > 0 ? <Money value={report.fundLoanInstallmentNextMonth} /> : '—'} />
           <InfoRow label="پول احتمالیِ آخر ماه بعد (پس از هزینه‌ها و اقساط وام صندوق)" value=<Money value={report.nextMonthExpectedEnd} /> />
           <InfoRow label="حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد)" value=<Money value={report.accountIfAllRemainingArrive} /> />
         </View>

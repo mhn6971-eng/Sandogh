@@ -4,12 +4,13 @@
  * خروجی PDF شامل گزارش ماه + ریز واریزهای ثبت‌شده است.
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
+import { FOCUS_PAYMENT_EVENT } from '@/shared/components/pending-review-banner';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Money, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
@@ -48,8 +49,24 @@ export default function PaymentsScreen() {
 
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  /** واریزی که از هشدار «بررسی» انتخاب شده — کارتش چشمک می‌زند */
+  const [highlightPaymentId, setHighlightPaymentId] = useState<string | null>(null);
   /** فیلتر پیگیری ماه: همه · کسری‌دار · واریز نکرده · معوق · در حال بررسی */
   const [filter, setFilter] = useState<'all' | 'shortage' | 'awaiting' | 'overdue' | 'review'>('all');
+
+  // از هشدار «واریزی برای بررسی»: باز کردن همان عضو و چشمک زدن همان واریز
+  useEffect(() => {
+    const onFocus = (e: Event) => {
+      const detail = (e as CustomEvent<{ memberId: string; paymentId: string }>).detail;
+      if (!detail) return;
+      setExpandedId(detail.memberId);
+      setHighlightPaymentId(detail.paymentId);
+    };
+    if (typeof window !== 'undefined') window.addEventListener(FOCUS_PAYMENT_EVENT, onFocus);
+    return () => {
+      if (typeof window !== 'undefined') window.removeEventListener(FOCUS_PAYMENT_EVENT, onFocus);
+    };
+  }, []);
 
   // ماه گزارش (پیش‌فرض: ماه جاری، حداقل شروع دوره)
   const t0 = isoToJalali(todayISO());
@@ -198,22 +215,46 @@ export default function PaymentsScreen() {
                       { backgroundColor: open ? theme.backgroundSelected : 'transparent', opacity: pressed ? 0.8 : 1 },
                     ]}>
                     <ThemedText style={{ color: theme.primary, fontSize: 14 }}>{open ? '▲' : '▼'}</ThemedText>
-                    <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
                       <ThemedText type="smallBold">{m.fullName}</ThemedText>
                       <ThemedText type="small" themeColor="textSecondary">
                         {m.username} · {formatNumber(m.shares)} سهم
                       </ThemedText>
-                      <ThemedText type="small" style={{ color: row && row.shortage > 0 ? theme.danger : theme.textSecondary }}>
-                        واریزی ماه: {row ? formatRial(row.paid) : '—'} · کسری: {row ? formatRial(row.shortage) : '—'}
-                        {row && row.pending > 0 ? ` · در انتظار: ${formatRial(row.pending)}` : ''}
-                      </ThemedText>
+                      <View style={styles.rowAmounts}>
+                        <View style={styles.miniAmount}>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            واریزی ماه
+                          </ThemedText>
+                          {row ? <Money value={row.paid} /> : <ThemedText type="small">—</ThemedText>}
+                        </View>
+                        <View style={styles.miniAmount}>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            کسری
+                          </ThemedText>
+                          {row ? (
+                            <Money value={row.shortage} style={row.shortage > 0 ? { color: theme.danger } : undefined} />
+                          ) : (
+                            <ThemedText type="small">—</ThemedText>
+                          )}
+                        </View>
+                        <View style={styles.miniAmount}>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            در انتظار
+                          </ThemedText>
+                          {row && row.pending > 0 ? (
+                            <Money value={row.pending} style={{ color: theme.warning }} />
+                          ) : (
+                            <ThemedText type="small">—</ThemedText>
+                          )}
+                        </View>
+                      </View>
                     </View>
                     {row ? <StatusPill status={row.status} /> : null}
                     <Pill label={open ? 'بستن' : 'ثبت واریز'} tone={open ? 'neutral' : 'primary'} />
                   </Pressable>
                   {open ? (
                     <View style={{ padding: Spacing.three, paddingTop: 0 }}>
-                      <MemberPaymentPanel member={m} />
+                      <MemberPaymentPanel member={m} highlightPaymentId={highlightPaymentId} />
                     </View>
                   ) : null}
                 </Card>
@@ -322,6 +363,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(127,127,127,0.06)',
     borderRadius: 10,
     padding: Spacing.two,
+  },
+  rowAmounts: {
+    flexDirection: 'row-reverse',
+    gap: Spacing.three,
+    marginTop: 2,
+  },
+  miniAmount: {
+    gap: 1,
+    alignItems: 'flex-end',
   },
   memberRow: {
     flexDirection: 'row-reverse',

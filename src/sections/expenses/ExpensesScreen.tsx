@@ -19,7 +19,7 @@ import { fundBalanceReport } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { formatRial, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
 
 /** سقف اندازهٔ عکس فیش (کاراکتر data URL) — مثل فرم واریز */
@@ -119,7 +119,7 @@ export default function ExpensesScreen() {
           <View style={styles.infoRow}>
             <ThemedText type="small" themeColor="textSecondary">قسط ماهانهٔ وام صندوق</ThemedText>
             <ThemedText type="smallBold">
-              {data.settings.fundLoanMonthlyInstallment > 0 ? formatRial(data.settings.fundLoanMonthlyInstallment) : '—'}
+              {data.settings.fundLoanMonthlyInstallment > 0 ? <Money value={data.settings.fundLoanMonthlyInstallment} /> : '—'}
             </ThemedText>
           </View>
           <View style={styles.infoRow}>
@@ -222,16 +222,24 @@ export default function ExpensesScreen() {
         )}
 
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
-          <ExportHeader title="ثبت هزینه‌ها" subtitle={`جمع هزینه‌ها: ${formatRial(total)}`} />
-          {data.expenses.map((e) => (
-            <View key={`x${e.id}`} style={styles.exportRow}>
+          <ExportHeader title="ثبت هزینه‌ها" subtitle={`جمع هزینه‌ها: ${formatNumber(total)} ریال`} />
+          <View style={styles.exportHeadRow}>
+            <ThemedText type="smallBold" style={{ width: '16%' }}>تاریخ</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '28%' }}>شرح</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '22%' }}>مبلغ (ریال)</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '20%' }}>دسته</ThemedText>
+            <ThemedText type="smallBold" style={{ width: '14%' }}>فیش</ThemedText>
+          </View>
+          {data.expenses.map((e, i) => (
+            <View key={`x${e.id}`} style={[styles.exportRow, i % 2 === 1 ? { backgroundColor: 'rgba(127,127,127,0.08)' } : null]}>
               <ThemedText type="small" style={{ width: '16%' }}>{e.date ? formatJalaliShort(e.date) : '—'}</ThemedText>
-              <ThemedText type="small" style={{ width: '28%' }}>{e.title}</ThemedText>
-              <ThemedText type="small" style={{ width: '22%' }}><Money value={e.amount} /></ThemedText>
+              <ThemedText type="small" style={{ width: '28%' }} numberOfLines={1}>{e.title}</ThemedText>
+              <ThemedText type="small" style={{ width: '22%' }}>{formatNumber(e.amount)}</ThemedText>
               <ThemedText type="small" style={{ width: '20%' }}>{e.category || '—'}</ThemedText>
               <ThemedText type="small" style={{ width: '14%' }}>{e.receiptImage ? 'فیش دارد' : '—'}</ThemedText>
             </View>
           ))}
+          <ThemedText type="small" themeColor="textSecondary">مبالغ به ریال</ThemedText>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -262,6 +270,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     padding: Spacing.four,
     gap: Spacing.two,
+  },
+  exportHeadRow: {
+    flexDirection: 'row-reverse',
+    gap: 4,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#444',
+    paddingBottom: 4,
   },
   exportRow: {
     flexDirection: 'row-reverse',

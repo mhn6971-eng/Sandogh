@@ -276,7 +276,7 @@ export function Money({ value, style }: { value: number; style?: StyleProp<TextS
   return (
     <ThemedText style={style}>
       {`${formatNumber(value)} ریال`}
-      <ThemedText style={{ fontSize: 11, lineHeight: 15, opacity: 0.6 }}>{`\n${formatTomanHuman(value)}`}</ThemedText>
+      <ThemedText style={{ fontSize: 9.5, lineHeight: 12, opacity: 0.5 }}>{`\n${formatTomanHuman(value)}`}</ThemedText>
     </ThemedText>
   );
 }
@@ -312,7 +312,7 @@ export function AmountField({
           <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
             {`${formatNumber(amount)} ریال`}
           </ThemedText>
-          <ThemedText style={{ textAlign: 'right', fontSize: 11, lineHeight: 15, opacity: 0.6 }}>
+          <ThemedText style={{ textAlign: 'right', fontSize: 9.5, lineHeight: 12, opacity: 0.5 }}>
             {formatTomanHuman(amount)}
           </ThemedText>
         </>

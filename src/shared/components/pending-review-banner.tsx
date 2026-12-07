@@ -1,29 +1,41 @@
 /**
  * هشدار «واریزی برای بررسی» برای حسابدار/مدیر (فقط وب):
- * وقتی واریز جدیدی در وضعیت «در حال بررسی» باشد، نوار هشدار بالای صفحه + اعلان گوشی می‌رود.
+ * هر واریزِ در انتظار با نام عضو و مبلغ و ماه فهرست می‌شود؛ با زدن «بررسی»
+ * مستقیم به همان واریز می‌رود و کارت آن چشمک می‌زند.
+ * تا وقتی واریزی بررسی نشده باشد، هشدار می‌ماند؛ با بررسیِ یک نفر، برای همه برداشته می‌شود.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
-import { toFaDigits } from '@/shared/utils/format';
+import { formatNumber, toFaDigits } from '@/shared/utils/format';
+import { JALALI_MONTHS } from '@/shared/utils/jalali';
 import { Radius, Spacing } from '@/theme/theme';
-import { useTheme } from '@/theme/use-theme';
+
+export const FOCUS_PAYMENT_EVENT = 'sandogh:focus-payment';
 
 export function PendingReviewBanner() {
-  const theme = useTheme();
   const { user } = useAuth();
   const { data } = useApp();
   const notifiedRef = useRef<Set<string>>(new Set());
 
   const isStaff = user?.role === 'accountant' || user?.role === 'manager';
   const pending = useMemo(
-    () => (isStaff ? data.payments.filter((p) => p.review === 'pending') : []),
-    [isStaff, data.payments],
+    () =>
+      isStaff
+        ? data.payments
+            .filter((p) => p.review === 'pending')
+            .map((p) => ({
+              ...p,
+              memberName: data.members.find((m) => m.id === p.memberId)?.fullName ?? p.memberId,
+            }))
+            .sort((a, b) => (a.memberName > b.memberName ? 1 : -1))
+        : [],
+    [isStaff, data.payments, data.members],
   );
 
   // اعلان گوشی — فقط یک بار برای هر واریزِ در انتظار
@@ -32,7 +44,7 @@ export function PendingReviewBanner() {
     for (const p of pending) {
       if (notifiedRef.current.has(p.id)) continue;
       notifiedRef.current.add(p.id);
-      const body = 'واریز جدیدی ثبت شده است؛ لطفاً بررسی شود.';
+      const body = `${p.memberName} — ${formatNumber(p.amount)} ریال (${JALALI_MONTHS[p.month - 1]} ${toFaDigits(p.year)}) را بررسی کنید.`;
       const options: NotificationOptions = { body, tag: `pend:${p.id}`, dir: 'rtl', lang: 'fa' };
       void (async () => {
         try {
@@ -48,30 +60,55 @@ export function PendingReviewBanner() {
 
   if (pending.length === 0) return null;
 
+  const focus = (memberId: string, paymentId: string) => {
+    router.push('/payments' as never);
+    setTimeout(() => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(FOCUS_PAYMENT_EVENT, { detail: { memberId, paymentId } }));
+      }
+    }, 350);
+  };
+
   return (
-    <View style={[styles.banner, { backgroundColor: theme.warning, borderColor: theme.border }]}>
-      <ThemedText type="smallBold" style={{ flex: 1, color: '#fff' }}>
-        {`🔔 ${toFaDigits(pending.length)} واریزی برای بررسی دارید — لطفاً واریزی‌ها را بررسی کنید.`}
+    <View style={[styles.banner, { backgroundColor: '#B45309', borderColor: '#92400E' }]}>
+      <ThemedText type="smallBold" style={{ color: '#fff' }}>
+        {`🔔 ${toFaDigits(pending.length)} واریزی برای بررسی دارید:`}
       </ThemedText>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/payments' as never)}>
-        <ThemedText type="smallBold" style={{ color: '#fff', textDecorationLine: 'underline' }}>
-          بررسی
-        </ThemedText>
-      </Pressable>
+      <ScrollView style={{ maxHeight: 132 }} contentContainerStyle={{ gap: 4 }}>
+        {pending.map((p) => (
+          <Pressable
+            key={p.id}
+            accessibilityRole="button"
+            onPress={() => focus(p.memberId, p.id)}
+            style={({ pressed }) => [styles.item, { opacity: pressed ? 0.7 : 1 }]}>
+            <ThemedText type="small" style={{ color: '#fff', flex: 1 }}>
+              {`${p.memberName} — ${JALALI_MONTHS[p.month - 1]} ${toFaDigits(p.year)}`}
+            </ThemedText>
+            <ThemedText type="small" style={{ color: '#fff' }}>{`${formatNumber(p.amount)} ریال`}</ThemedText>
+            <ThemedText type="smallBold" style={{ color: '#FDE68A', textDecorationLine: 'underline' }}>
+              بررسی
+            </ThemedText>
+          </Pressable>
+        ))}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   banner: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    gap: Spacing.two,
+    gap: Spacing.one,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     borderRadius: Radius.two,
     marginHorizontal: Spacing.two,
     marginTop: Spacing.one,
     zIndex: 60,
+  },
+  item: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: 2,
   },
 });
