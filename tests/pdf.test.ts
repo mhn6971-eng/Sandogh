@@ -7,7 +7,7 @@
 
 import { writeFileSync } from 'node:fs';
 
-import { buildPdfFromImage, captureStyleFor } from '../src/shared/utils/pdf-core';
+import { buildPdfFromImage, captureStyleFor, planSlices } from '../src/shared/utils/pdf-core';
 
 // یک JPEG کوچک و معتبر (۱×۱) برای تست
 const TINY_JPEG =
@@ -56,3 +56,25 @@ if (failures === 0) {
   console.log(`❌ ${failures} آزمون ناموفق.`);
   process.exitCode = 1;
 }
+
+// ---------- planSlices: برش دقیقاً بین ردیف‌ها ----------
+
+const gaps0 = planSlices(1274, 1274, []);
+console.assert(gaps0.length === 1 && gaps0[0].height === 1274, 'page: single slice exact');
+
+const t1 = planSlices(1274 * 2, 1274, [600, 1270, 1900]);
+// صفحهٔ اول باید نزدیک 1274 برش بخورد و چون شکاف 1270 هست، همان‌جا می‌شکند (نه وسط متن)
+console.assert(t1[0].height === 1270 && t1[1].height === 1278, 'page: cuts at gap near page end');
+
+const t2 = planSlices(1000, 300, [250, 480, 730, 950]);
+console.assert(t2.every((s) => [250, 300, 480, 730, 950, 1000].includes(s.offset + s.height) || s.offset + s.height === 1000), 'page: all cuts at gaps');
+console.assert(t2.reduce((a, s) => a + s.height, 0) === 1000, 'page: heights sum to total');
+console.assert(t2.slice(0, -1).every((s) => s.height >= 120), 'page: min slice size');
+
+const t3 = planSlices(500, 1274, []);
+console.assert(t3.length === 1 && t3[0].height === 500, 'page: shorter than one page');
+
+const t4 = planSlices(2548, 1274, [5000, -3, 0, 2548]);
+console.assert(t4.length === 2 && t4[0].height === 1274, 'page: invalid cut points ignored');
+
+console.log('planSlices: ✓');

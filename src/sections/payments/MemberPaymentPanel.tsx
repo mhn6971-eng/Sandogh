@@ -3,13 +3,13 @@
  */
 
 import * as ImagePicker from 'expo-image-picker';
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, Pill, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountField, AppButton, Card, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { StatusPill } from '@/shared/components/status-pill';
 import { ERA_START, dueStatusFor, isPaymentLate, paidOfMember, pendingOfMember } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
@@ -58,12 +58,54 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
   const [editDate, setEditDate] = useState<ISODate | null>(null);
   const [editTracking, setEditTracking] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const submitLock = useRef(false);
 
   const payments = [...data.payments]
     .filter((p) => p.memberId === member.id)
     .sort((a, b) => (a.year === b.year ? b.month - a.month : b.year - a.year));
   const totalConfirmed = payments.filter((p) => p.review === 'confirmed').reduce((s, p) => s + p.amount, 0);
   const totalPending = payments.filter((p) => p.review === 'pending').reduce((s, p) => s + p.amount, 0);
+
+  // یک کارت برای هر ماه (جمع واریزی‌های ماه + وضعیت یکتا) — نه چند ردیف تکراری
+  const paymentGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        year: number;
+        month: number;
+        total: number;
+        status: PaymentReview;
+        announced: boolean;
+        late: boolean;
+        lastDate: string | null;
+        payments: typeof payments;
+      }
+    >();
+    for (const p of payments) {
+      const key = `${p.year}-${p.month}`;
+      const g = map.get(key) ?? {
+        key,
+        year: p.year,
+        month: p.month,
+        total: 0,
+        status: 'confirmed' as PaymentReview,
+        announced: false,
+        late: false,
+        lastDate: null as string | null,
+        payments: [] as typeof payments,
+      };
+      g.total += p.amount;
+      g.payments.push(p);
+      if (p.review === 'pending') g.status = 'pending';
+      else if (p.review === 'rejected' && g.status !== 'pending' && g.payments.every((x) => x.review === 'rejected')) g.status = 'rejected';
+      if (isAnnounced(p)) g.announced = true;
+      if (isPaymentLate(p)) g.late = true;
+      if (p.depositDate && (!g.lastDate || p.depositDate > g.lastDate)) g.lastDate = p.depositDate;
+      map.set(key, g);
+    }
+    return [...map.values()];
+  }, [payments]);
   const monthlyDue = member.shares * data.settings.monthlyRatePerShare;
 
   // وضعیت رنگی ماه انتخاب‌شده در فرم
@@ -132,12 +174,17 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
   };
 
   const handleSubmit = () => {
+    if (submitLock.current) return; // جلوگیری از ثبت دوباره با دوبار زدن دکمه
     const amount = parseAmount(amountText);
     if (amount === null) {
       setErrors({ amount: 'مبلغ ریالی معتبر وارد کنید.' });
       return;
     }
     setErrors({});
+    submitLock.current = true;
+    setTimeout(() => {
+      submitLock.current = false;
+    }, 800);
 
     const result = addPayment({
       memberId: member.id,
@@ -192,7 +239,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
     <View style={{ gap: Spacing.three, paddingTop: Spacing.two }}>
       <View style={styles.dueRow}>
         <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
-          مبلغ مقرر ماهانهٔ این عضو: {formatRial(monthlyDue)} ({formatNumber(member.shares)} سهم × {formatRial(data.settings.monthlyRatePerShare)})
+          مبلغ مقرر ماهانهٔ این عضو: <Money value={monthlyDue} /> ({formatNumber(member.shares)} سهم × <Money value={data.settings.monthlyRatePerShare} />)
         </ThemedText>
         <StatusPill status={monthStatus} />
       </View>
@@ -207,7 +254,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
         </ThemedText>
         <MonthYearPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
 
-        <TextField
+        <AmountField
           label="مبلغ ریالی *"
           value={amountText}
           onChangeText={(t) => {
@@ -324,7 +371,7 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
       <SectionTitle
         right={
           <ThemedText type="small" themeColor="textSecondary">
-            تأییدشده: {formatRial(totalConfirmed)}{'\n'}در انتظار: {formatRial(totalPending)}
+            تأییدشده: <Money value={totalConfirmed} />{'\n'}در انتظار: <Money value={totalPending} />
           </ThemedText>
         }>
         واریزهای ثبت‌شده ({formatNumber(payments.length)})
@@ -335,85 +382,105 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
         </ThemedText>
       ) : (
         <View style={{ gap: Spacing.two }}>
-          {payments.map((p) => (
-            <Card key={p.id} style={styles.paymentRow}>
-              <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
+          {paymentGroups.map((g) => (
+            <Card key={g.key} style={styles.paymentRow}>
+              <View style={{ gap: 2, alignItems: 'flex-end', width: '100%' }}>
                 <View style={styles.rowTop}>
                   <ThemedText type="smallBold">
-                    {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)}
+                    {JALALI_MONTHS[g.month - 1]} {toFaDigits(g.year)}
                   </ThemedText>
-                  <Pill label={REVIEW_META[p.review].label} tone={REVIEW_META[p.review].tone} />
-                  <Pill label={isAnnounced(p) ? 'اعلامی' : 'دارای سند'} tone={isAnnounced(p) ? 'warning' : 'success'} />
-                  {isPaymentLate(p) ? <Pill label="با تأخیر" tone="warning" /> : null}
+                  <Pill label={REVIEW_META[g.status].label} tone={REVIEW_META[g.status].tone} />
+                  {g.payments.length > 1 ? <Pill label={`${toFaDigits(g.payments.length)} نوبت`} tone="neutral" /> : null}
+                  {g.announced ? <Pill label="اعلامی" tone="warning" /> : null}
+                  {g.late ? <Pill label="با تأخیر" tone="warning" /> : null}
                 </View>
-                <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                  {formatRial(p.amount)}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {p.depositDate ? `واریز ${formatJalaliShort(p.depositDate)}\n` : ''}
-                  {p.method ? `${PAYMENT_METHODS.find((m) => m.key === p.method)?.label}\n` : ''}
-                  {p.trackingNumber ? `پیگیری ${p.trackingNumber}` : ''}
-                </ThemedText>
-                {p.notes ? (
-                  <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right', width: '100%' }}>
-                    توضیحات: {p.notes}
+                <Money value={g.total} style={{ color: theme.primary, fontWeight: '700' }} />
+                {g.lastDate ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {`${g.payments.length > 1 ? 'آخرین واریز' : 'واریز'} ${formatJalaliShort(g.lastDate)}`}
                   </ThemedText>
-                ) : null}
-                {p.receiptImage ? (
-                  <Image source={{ uri: p.receiptImage }} style={styles.receiptThumbSmall} resizeMode="cover" />
-                ) : null}
-                {editId === p.id ? (
-                  <View style={{ gap: Spacing.one, width: '100%' }}>
-                    <TextField label="مبلغ (ریال)" value={editAmountText} onChangeText={setEditAmountText} keyboardType="numeric" />
-                    <JalaliDatePicker label="تاریخ واریز" value={editDate} onChange={setEditDate} />
-                    <TextField label="شمارهٔ پیگیری" value={editTracking} onChangeText={setEditTracking} placeholder="اختیاری" />
-                    <TextField label="توضیحات" value={editNotes} onChangeText={setEditNotes} multiline />
-                    <View style={styles.reviewActions}>
-                      <AppButton label="ذخیرهٔ ویرایش" onPress={handleUpdatePayment} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
-                      <AppButton label="انصراف" variant="ghost" onPress={() => setEditId(null)} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
-                    </View>
-                  </View>
-                ) : canEdit ? (
-                  <View style={styles.reviewActions}>
-                    <AppButton
-                      label="✏️ ویرایش"
-                      variant="ghost"
-                      onPress={() => openEditPayment(p)}
-                      style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
-                    />
-                  </View>
-                ) : null}
-                {p.review === 'pending' && canApprove ? (
-                  <View style={styles.reviewActions}>
-                    <AppButton
-                      label="✓ تأیید شد"
-                      onPress={() => setPaymentReview(p.id, 'confirmed')}
-                      style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
-                    />
-                    <AppButton
-                      label="برگشت"
-                      variant="ghost"
-                      onPress={() => setPaymentReview(p.id, 'rejected')}
-                      style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
-                    />
-                  </View>
                 ) : null}
               </View>
-              {canEdit ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="حذف واریز"
-                hitSlop={8}
-                onPress={() =>
-                  confirmDialog('حذف واریز', `واریز ${formatRial(p.amount)} (${JALALI_MONTHS[p.month - 1]} ${toFaDigits(p.year)}) حذف شود؟`, () =>
-                    deletePayment(p.id),
-                  )
-                }>
-                <ThemedText type="smallBold" style={{ color: theme.danger }}>
-                  ✕
-                </ThemedText>
-              </Pressable>
-              ) : null}
+              {g.payments.map((p) => (
+                <View
+                  key={p.id}
+                  style={{
+                    width: '100%',
+                    gap: 2,
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: theme.border,
+                    paddingTop: Spacing.one,
+                  }}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {g.payments.length > 1 ? `نوبت: ${formatNumber(p.amount)} ریال` : ''}
+                    {g.payments.length > 1 && p.depositDate ? ` · واریز ${formatJalaliShort(p.depositDate)}` : ''}
+                    {g.payments.length > 1 && p.trackingNumber ? ` · پیگیری ${p.trackingNumber}` : ''}
+                    {g.payments.length === 1
+                      ? `${p.depositDate ? `واریز ${formatJalaliShort(p.depositDate)}\n` : ''}${p.method ? `${PAYMENT_METHODS.find((m) => m.key === p.method)?.label}\n` : ''}${p.trackingNumber ? `پیگیری ${p.trackingNumber}` : ''}`
+                      : ''}
+                  </ThemedText>
+                  {p.notes ? (
+                    <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right', width: '100%' }}>
+                      توضیحات: {p.notes}
+                    </ThemedText>
+                  ) : null}
+                  {p.receiptImage ? (
+                    <Image source={{ uri: p.receiptImage }} style={styles.receiptThumbSmall} resizeMode="cover" />
+                  ) : null}
+                  {editId === p.id ? (
+                    <View style={{ gap: Spacing.one, width: '100%' }}>
+                      <AmountField label="مبلغ (ریال)" value={editAmountText} onChangeText={setEditAmountText} />
+                      <JalaliDatePicker label="تاریخ واریز" value={editDate} onChange={setEditDate} />
+                      <TextField label="شمارهٔ پیگیری" value={editTracking} onChangeText={setEditTracking} placeholder="اختیاری" />
+                      <TextField label="توضیحات" value={editNotes} onChangeText={setEditNotes} multiline />
+                      <View style={styles.reviewActions}>
+                        <AppButton label="ذخیرهٔ ویرایش" onPress={handleUpdatePayment} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
+                        <AppButton label="انصراف" variant="ghost" onPress={() => setEditId(null)} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
+                      </View>
+                    </View>
+                  ) : null}
+                  <View style={styles.reviewActions}>
+                    {editId !== p.id && canEdit ? (
+                      <AppButton
+                        label="✏️ ویرایش"
+                        variant="ghost"
+                        onPress={() => openEditPayment(p)}
+                        style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
+                      />
+                    ) : null}
+                    {p.review === 'pending' && canApprove ? (
+                      <>
+                        <AppButton
+                          label="✓ تأیید شد"
+                          onPress={() => setPaymentReview(p.id, 'confirmed')}
+                          style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
+                        />
+                        <AppButton
+                          label="برگشت"
+                          variant="ghost"
+                          onPress={() => setPaymentReview(p.id, 'rejected')}
+                          style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
+                        />
+                      </>
+                    ) : null}
+                    {canEdit ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="حذف واریز"
+                        hitSlop={8}
+                        onPress={() =>
+                          confirmDialog('حذف واریز', `واریز ${formatRial(p.amount)} (${JALALI_MONTHS[p.month - 1]} ${toFaDigits(p.year)}) حذف شود؟`, () =>
+                            deletePayment(p.id),
+                          )
+                        }>
+                        <ThemedText type="smallBold" style={{ color: theme.danger }}>
+                          ✕ حذف
+                        </ThemedText>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              ))}
             </Card>
           ))}
         </View>

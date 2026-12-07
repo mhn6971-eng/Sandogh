@@ -11,7 +11,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, SectionTitle, TextField } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -131,7 +131,7 @@ export default function ExpensesScreen() {
           <View style={styles.infoRow}>
             <ThemedText type="small" themeColor="textSecondary">باقیماندهٔ بدهی وام صندوق</ThemedText>
             <ThemedText type="smallBold" style={{ color: theme.danger }}>
-              {formatRial(balance.fundLoanRemainingTotal)}
+              <Money value={balance.fundLoanRemainingTotal} />
             </ThemedText>
           </View>
           <ThemedText type="small" themeColor="textSecondary">
@@ -143,15 +143,15 @@ export default function ExpensesScreen() {
           <SectionTitle>خلاصه</SectionTitle>
           <View style={styles.infoRow}>
             <ThemedText type="small" themeColor="textSecondary">جمع هزینه‌ها</ThemedText>
-            <ThemedText type="smallBold">{formatRial(total)}</ThemedText>
+            <ThemedText type="smallBold"><Money value={total} /></ThemedText>
           </View>
           <View style={styles.infoRow}>
             <ThemedText type="small" themeColor="textSecondary">ماندهٔ اعلامی حساب</ThemedText>
-            <ThemedText type="smallBold">{formatRial(balance.announcedBalance)}</ThemedText>
+            <ThemedText type="smallBold"><Money value={balance.announcedBalance} /></ThemedText>
           </View>
           <View style={styles.infoRow}>
             <ThemedText type="small" themeColor="textSecondary">موجودی پس از هزینه‌ها (حساب + اصل طلب − هزینه)</ThemedText>
-            <ThemedText type="smallBold" style={{ color: theme.primary }}>{formatRial(balance.balancePlusReceivables)}</ThemedText>
+            <ThemedText type="smallBold" style={{ color: theme.primary }}><Money value={balance.balancePlusReceivables} /></ThemedText>
           </View>
         </Card>
 
@@ -201,7 +201,7 @@ export default function ExpensesScreen() {
               <Card key={e.id} style={{ gap: Spacing.one }}>
                 <View style={styles.infoRow}>
                   <ThemedText type="smallBold" style={{ flex: 1 }}>{e.title}</ThemedText>
-                  <ThemedText type="smallBold" style={{ color: theme.danger }}>{formatRial(e.amount)}</ThemedText>
+                  <ThemedText type="smallBold" style={{ color: theme.danger }}><Money value={e.amount} /></ThemedText>
                 </View>
                 <View style={styles.infoRow}>
                   <ThemedText type="small" themeColor="textSecondary">
@@ -227,7 +227,7 @@ export default function ExpensesScreen() {
             <View key={`x${e.id}`} style={styles.exportRow}>
               <ThemedText type="small" style={{ width: '16%' }}>{e.date ? formatJalaliShort(e.date) : '—'}</ThemedText>
               <ThemedText type="small" style={{ width: '28%' }}>{e.title}</ThemedText>
-              <ThemedText type="small" style={{ width: '22%' }}>{formatRial(e.amount)}</ThemedText>
+              <ThemedText type="small" style={{ width: '22%' }}><Money value={e.amount} /></ThemedText>
               <ThemedText type="small" style={{ width: '20%' }}>{e.category || '—'}</ThemedText>
               <ThemedText type="small" style={{ width: '14%' }}>{e.receiptImage ? 'فیش دارد' : '—'}</ThemedText>
             </View>

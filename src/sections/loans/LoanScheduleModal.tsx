@@ -5,7 +5,7 @@
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, TableHead, ZebraRow } from '@/shared/components/ui';
+import { AppButton, Card, Money, TableHead, ZebraRow } from '@/shared/components/ui';
 import { installmentSchedule } from '@/shared/domain/calc';
 import type { Loan } from '@/shared/domain/types';
 import { JALALI_MONTHS } from '@/shared/utils/jalali';
@@ -40,7 +40,7 @@ export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClos
                 <ThemedText type="small" style={{ flex: 2.5 }}>
                   {toFaDigits(r.due.jd)} {JALALI_MONTHS[r.due.jm - 1]} {toFaDigits(r.due.jy)}
                 </ThemedText>
-                <ThemedText type="small" style={{ flex: 2.5 }}>{formatRial(r.amount)}</ThemedText>
+                <ThemedText type="small" style={{ flex: 2.5 }}><Money value={r.amount} /></ThemedText>
                 <ThemedText
                   type="small"
                   style={{ flex: 2, color: STATUS_LABEL[r.status].tone === 'success' ? theme.success : STATUS_LABEL[r.status].tone === 'warning' ? theme.warning : theme.textSecondary }}

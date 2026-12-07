@@ -3,7 +3,7 @@
  * اصل و سود جدا؛ وام = بدهی وام‌گیرنده، نه پول نقد.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -14,7 +14,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { SelectField } from '@/shared/components/select-field';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountField, AppButton, Card, EmptyState, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -40,7 +40,7 @@ const EMPTY_LOAN: LoanInput = {
   notes: '',
 };
 
-function SummaryBox({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function SummaryBox({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
   return (
     <View style={styles.summaryBox}>
       <ThemedText type="small" themeColor="textSecondary">
@@ -229,12 +229,12 @@ export default function LoansScreen() {
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>خلاصهٔ ماه {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</SectionTitle>
           <View style={styles.summaryGrid}>
-            <SummaryBox label="اصل وام‌های پرداختی" value={formatRial(report.principalTotal)} />
-            <SummaryBox label="جمع قراردادها (اصل + سود)" value={formatRial(report.contractsTotal)} />
-            <SummaryBox label="مانده تا پایان اقساط" value={formatRial(report.remainingTotal)} />
-            <SummaryBox label="قسط مقرر این ماه" value={formatRial(report.dueInMonthTotal)} />
-            <SummaryBox label="معوق تا امروز" value={formatRial(report.overdueTotal)} tone={theme.danger} />
-            <SummaryBox label="جریمهٔ دیرکرد" value={formatRial(report.penaltyTotal)} tone={report.penaltyTotal > 0 ? theme.warning : undefined} />
+            <SummaryBox label="اصل وام‌های پرداختی" value=<Money value={report.principalTotal} /> />
+            <SummaryBox label="جمع قراردادها (اصل + سود)" value=<Money value={report.contractsTotal} /> />
+            <SummaryBox label="مانده تا پایان اقساط" value=<Money value={report.remainingTotal} /> />
+            <SummaryBox label="قسط مقرر این ماه" value=<Money value={report.dueInMonthTotal} /> />
+            <SummaryBox label="معوق تا امروز" value=<Money value={report.overdueTotal} /> tone={theme.danger} />
+            <SummaryBox label="جریمهٔ دیرکرد" value=<Money value={report.penaltyTotal} /> tone={report.penaltyTotal > 0 ? theme.warning : undefined} />
             <SummaryBox
               label="وصول با فیش تاریخ‌دار"
               value={report.collectedThisMonth === null ? 'ثبت نشده' : formatRial(report.collectedThisMonth)}
@@ -290,7 +290,7 @@ export default function LoansScreen() {
               onChangeText={(t) => setForm({ ...form, principal: parseAmount(normalizeDigits(t)) ?? 0 })}
               keyboardType="number-pad"
             />
-            <TextField
+            <AmountField
               label="درصد سود (برای همهٔ وام‌ها قابل انتخاب)"
               value={pctText}
               onChangeText={(t) => {
@@ -411,9 +411,9 @@ export default function LoansScreen() {
                 <View style={styles.summaryGrid}>
                   <SummaryBox label="اصل / سود" value={`${formatRial(loan.principal)} + ${formatRial(loan.profit)}`} />
                   <SummaryBox label="اقساط (پرداخت‌شده/کل)" value={`${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)}`} />
-                  <SummaryBox label="مبلغ قسط" value={formatRial(schedule.installment)} />
-                  <SummaryBox label="ماندهٔ کل" value={formatRial(schedule.remainingTotal)} />
-                  <SummaryBox label="معوق" value={formatRial(schedule.overdueAmount)} tone={schedule.overdueAmount > 0 ? theme.danger : undefined} />
+                  <SummaryBox label="مبلغ قسط" value=<Money value={schedule.installment} /> />
+                  <SummaryBox label="ماندهٔ کل" value=<Money value={schedule.remainingTotal} /> />
+                  <SummaryBox label="معوق" value=<Money value={schedule.overdueAmount} /> tone={schedule.overdueAmount > 0 ? theme.danger : undefined} />
                   <SummaryBox
                     label="وصول فیش‌دار ماه"
                     value={collectedWithReceipt === null ? 'ثبت نشده' : formatRial(collectedWithReceipt)}
@@ -433,7 +433,7 @@ export default function LoansScreen() {
                 <View key={rc.id} style={styles.receiptRow}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <ThemedText type="smallBold">
-                      {rc.loanId} — {loan?.borrowerName ?? '؟'} · {formatRial(rc.amount)}
+                      {rc.loanId} — {loan?.borrowerName ?? '؟'} · <Money value={rc.amount} />
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
                       {rc.date ? formatJalaliShort(rc.date) : '—'} · پیگیری: {rc.trackingNumber || '—'}
@@ -469,16 +469,16 @@ export default function LoansScreen() {
                 {loan.borrowerName}
               </ThemedText>
               <ThemedText type="small" style={{ width: '15%' }}>
-                {formatRial(loan.principal)}
+                <Money value={loan.principal} />
               </ThemedText>
               <ThemedText type="small" style={{ width: '15%' }}>
-                {formatRial(loan.profit)}
+                <Money value={loan.profit} />
               </ThemedText>
               <ThemedText type="small" style={{ width: '15%' }}>
-                {formatRial(schedule.remainingTotal)}
+                <Money value={schedule.remainingTotal} />
               </ThemedText>
               <ThemedText type="small" style={{ width: '15%' }}>
-                {formatRial(schedule.overdueAmount)}
+                <Money value={schedule.overdueAmount} />
               </ThemedText>
             </View>
           ))}

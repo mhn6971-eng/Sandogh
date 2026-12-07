@@ -27,7 +27,7 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   { name: 'balance', label: 'موجودی', icon: '📈', roles: ['accountant', 'manager'] },
   { name: 'cash', label: 'پول ماه', icon: '💵', roles: ['accountant', 'manager'] },
   { name: 'profile', label: 'پروفایل', icon: '👤', roles: ['accountant', 'manager', 'member'] },
-  { name: 'settings', label: 'تنظیمات', icon: '⚙️', roles: ['accountant'] },
+  { name: 'settings', label: 'تنظیمات', icon: '⚙️', roles: ['accountant', 'manager', 'member'] },
 ];
 
 export function AppTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {

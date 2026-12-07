@@ -6,7 +6,7 @@
  * «ریز ماه‌ها» برای کم‌شلوغی در صفحهٔ جدا باز می‌شود؛ خروجی PDF شامل همهٔ جزئیات است.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -14,7 +14,7 @@ import { MemberPicker } from '@/shared/components/member-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Money, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
@@ -26,7 +26,7 @@ import { useTheme } from '@/theme/use-theme';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
-function InfoRow({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: string }) {
+function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
     <View style={styles.infoRow}>
       <ThemedText type={strong ? 'smallBold' : 'small'} themeColor={strong ? 'text' : 'textSecondary'}>
@@ -56,7 +56,7 @@ function RowsTable({ rows }: { rows: MemberMonthRow[] }) {
             </View>
             <View style={{ width: `${(ROW_WIDTHS[1] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
               <ThemedText type="small" numberOfLines={1}>
-                {formatRial(row.paid)}
+                <Money value={row.paid} />
               </ThemedText>
             </View>
             <View style={{ width: `${(ROW_WIDTHS[2] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
@@ -71,7 +71,7 @@ function RowsTable({ rows }: { rows: MemberMonthRow[] }) {
             </View>
             <View style={{ width: `${(ROW_WIDTHS[4] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
               <ThemedText type="small" numberOfLines={1}>
-                {formatRial(row.cumulative)}
+                <Money value={row.cumulative} />
               </ThemedText>
             </View>
             <View style={{ width: `${(ROW_WIDTHS[5] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
@@ -141,10 +141,10 @@ export default function MemberReportScreen() {
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>خلاصهٔ ماه انتخابی</SectionTitle>
-              <InfoRow label="مبلغ مقرر ماه" value={formatRial(report.selectedDue)} />
-              <InfoRow label="واریزی تأییدشدهٔ ماه" value={formatRial(report.selectedPaid)} />
-              <InfoRow label="در انتظار تأیید (همان ماه)" value={formatRial(report.selectedPending)} tone={theme.warning} />
-              <InfoRow label="کسری ماهِ سررسیدشده" value={formatRial(report.selectedShortage)} tone={theme.danger} />
+              <InfoRow label="مبلغ مقرر ماه" value=<Money value={report.selectedDue} /> />
+              <InfoRow label="واریزی تأییدشدهٔ ماه" value=<Money value={report.selectedPaid} /> />
+              <InfoRow label="در انتظار تأیید (همان ماه)" value=<Money value={report.selectedPending} /> tone={theme.warning} />
+              <InfoRow label="کسری ماهِ سررسیدشده" value=<Money value={report.selectedShortage} /> tone={theme.danger} />
               <View style={{ marginTop: Spacing.one, alignItems: 'flex-start' }}>
                 <StatusPill status={report.selectedStatus} />
               </View>
@@ -152,16 +152,16 @@ export default function MemberReportScreen() {
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>کل واریزی</SectionTitle>
-              <InfoRow label="ماندهٔ واریزی تا پایان آبان ۱۴۰۵" value={formatRial(report.baseUntilAban)} />
-              <InfoRow label="جمع واریزی‌های ماهانه (آذر به بعد)" value={formatRial(report.monthlyPaidTotal)} />
-              <InfoRow label="کل واریزی‌های عضو" value={formatRial(report.totalContributions)} strong />
-              <InfoRow label="در انتظار تأیید (شمرده نمی‌شود)" value={formatRial(report.pendingTotal)} tone={theme.warning} />
+              <InfoRow label="ماندهٔ واریزی تا پایان آبان ۱۴۰۵" value=<Money value={report.baseUntilAban} /> />
+              <InfoRow label="جمع واریزی‌های ماهانه (آذر به بعد)" value=<Money value={report.monthlyPaidTotal} /> />
+              <InfoRow label="کل واریزی‌های عضو" value=<Money value={report.totalContributions} /> strong />
+              <InfoRow label="در انتظار تأیید (شمرده نمی‌شود)" value=<Money value={report.pendingTotal} /> tone={theme.warning} />
             </Card>
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>سود قراردادی (جدا از واریزی)</SectionTitle>
-              <InfoRow label="سود قراردادی هر سهم" value={formatRial(report.profitPerShare)} />
-              <InfoRow label="سود ماهانهٔ هر سهم" value={formatRial(report.monthlyProfitPerShare)} />
+              <InfoRow label="سود قراردادی هر سهم" value=<Money value={report.profitPerShare} /> />
+              <InfoRow label="سود ماهانهٔ هر سهم" value=<Money value={report.monthlyProfitPerShare} /> />
               {report.forfeitedMonths > 0 ? (
                 <InfoRow
                   label={`ماه‌های بدون سود (صفر) — ${toFaDigits(report.forfeitedMonths)} ماه`}
@@ -171,7 +171,7 @@ export default function MemberReportScreen() {
               ) : null}
               <InfoRow
                 label={`سود قراردادی ${toFaDigits(report.member.shares)} سهم عضو (خالص)`}
-                value={formatRial(report.memberProfit)}
+                value=<Money value={report.memberProfit} />
                 strong
               />
             </Card>
@@ -199,7 +199,7 @@ export default function MemberReportScreen() {
               <Card style={{ gap: Spacing.one, borderWidth: 2, borderColor: theme.warning }}>
                 <SectionTitle>⚠ جریمهٔ دیرکرد اقساط</SectionTitle>
                 <ThemedText type="small">
-                  به‌دلیل تأخیر در پرداخت اقساط، جریمهٔ دیرکرد {formatRial(memberPenalty)} محاسبه شده است. برای جلوگیری از افزایش
+                  به‌دلیل تأخیر در پرداخت اقساط، جریمهٔ دیرکرد <Money value={memberPenalty} /> محاسبه شده است. برای جلوگیری از افزایش
                   جریمه، اقساط معوق را پرداخت کنید.
                 </ThemedText>
               </Card>
@@ -207,7 +207,7 @@ export default function MemberReportScreen() {
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>جمع محاسباتی (جدا نگه‌داشته)</SectionTitle>
-              <InfoRow label="کل واریزی + سود قراردادی" value={formatRial(report.combinedCalc)} strong />
+              <InfoRow label="کل واریزی + سود قراردادی" value=<Money value={report.combinedCalc} /> strong />
               <InfoRow label="توجه" value="سود ممکن است هنوز وصول نشده باشد؛ وام‌های عضو جدا (بدهی او) محاسبه می‌شوند." />
             </Card>
 
@@ -235,7 +235,7 @@ export default function MemberReportScreen() {
                         {l.id}
                       </ThemedText>
                       <ThemedText type="smallBold" style={{ color: theme.danger }}>
-                        {formatRial(s.remainingTotal)}
+                        <Money value={s.remainingTotal} />
                         {s.overdueAmount > 0 ? ` (معوق: ${formatRial(s.overdueAmount)})` : ''}
                       </ThemedText>
                     </View>
@@ -244,9 +244,9 @@ export default function MemberReportScreen() {
                 return (
                   <>
                     {items}
-                    <InfoRow label="جمع بدهی وام‌ها (مانده)" value={formatRial(debtTotal)} strong tone={theme.danger} />
+                    <InfoRow label="جمع بدهی وام‌ها (مانده)" value=<Money value={debtTotal} /> strong tone={theme.danger} />
                     {overdueTotal > 0 ? (
-                      <InfoRow label="معوق تا امروز" value={formatRial(overdueTotal)} tone={theme.danger} />
+                      <InfoRow label="معوق تا امروز" value=<Money value={overdueTotal} /> tone={theme.danger} />
                     ) : null}
                     <InfoRow label="سود نقدی پرداخت‌شده" value="ثبت نشده" />
                     <ThemedText type="small" themeColor="textSecondary">
@@ -267,9 +267,9 @@ export default function MemberReportScreen() {
           {report ? (
             <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
               <InfoRow label="ماه انتخابی" value={`${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`} />
-              <InfoRow label="کل واریزی‌های عضو" value={formatRial(report.totalContributions)} />
-              <InfoRow label="سود قراردادی (جدا)" value={formatRial(report.memberProfit)} />
-              <InfoRow label="کل واریزی + سود قراردادی" value={formatRial(report.combinedCalc)} />
+              <InfoRow label="کل واریزی‌های عضو" value=<Money value={report.totalContributions} /> />
+              <InfoRow label="سود قراردادی (جدا)" value=<Money value={report.memberProfit} /> />
+              <InfoRow label="کل واریزی + سود قراردادی" value=<Money value={report.combinedCalc} /> />
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
               <RowsTable rows={report.rows} />
             </View>

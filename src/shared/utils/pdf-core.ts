@@ -16,6 +16,47 @@ export interface PdfImage {
  * استایل عکس‌برداری html-to-image — حتماً باید موقعیت مطلق ناحیهٔ خروجی (left:-10000)
  * بازنشانی شود وگرنه عکس داخل کادر سفید می‌افتد (PDF خالی!).
  */
+/**
+ * برنامه‌ریزی برش صفحه‌ها: هر برش دقیقاً روی «شکافِ» بین عناصر می‌افتد تا متن/ردیفی
+ * بین دو کاغذ نیفتد. cutPoints = موقعیت پایین‌ترین لبهٔ عناصر (bottom) که از DOM خوانده می‌شود.
+ */
+export function planSlices(
+  totalHeight: number,
+  pageContentPx: number,
+  cutPoints: number[],
+): { offset: number; height: number }[] {
+  const MIN_SLICE = 120;
+  const WINDOW = pageContentPx * 0.25;
+  const gaps = [...new Set(cutPoints.map((c) => Math.round(c)).filter((c) => c > 0 && c < totalHeight))].sort((a, b) => a - b);
+  const slices: { offset: number; height: number }[] = [];
+  let pos = 0;
+  let guard = 0;
+  while (pos < totalHeight - 0.5 && guard < 500) {
+    guard += 1;
+    let ideal = Math.min(pos + pageContentPx, totalHeight);
+    // انتهای خیلی کوتاه را به همان صفحه می‌چسبانیم (صفحهٔ ۴ پیکسلی نسازیم)
+    if (totalHeight - ideal > 0 && totalHeight - ideal < MIN_SLICE) ideal = totalHeight;
+
+    // نزدیک‌ترین شکاف امن به انتهای صفحه؛ اگر شکافی در پنجره نبود، برش روی خودِ ایده‌آل
+    let cut = ideal;
+    let bestDist = WINDOW + 1;
+    for (const g of gaps) {
+      if (g <= pos + MIN_SLICE) continue;
+      if (g > pos + pageContentPx) continue;
+      const d = Math.abs(g - ideal);
+      if (d <= WINDOW && d < bestDist) {
+        bestDist = d;
+        cut = g;
+      }
+    }
+    if (totalHeight - cut > 0 && totalHeight - cut < MIN_SLICE) cut = totalHeight;
+
+    slices.push({ offset: pos, height: cut - pos });
+    pos = cut;
+  }
+  return slices.length ? slices : [{ offset: 0, height: totalHeight }];
+}
+
 const CAPTURE_WIDTH_PX_EXPORT = 900;
 
 export function captureStyleFor(offset: number): Record<string, string> {

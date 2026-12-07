@@ -12,7 +12,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
-import { Card, EmptyState, TableHead, ZebraRow } from '@/shared/components/ui';
+import { Card, EmptyState, Money, TableHead, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
@@ -128,8 +128,8 @@ export default function PaymentBreakdownScreen() {
                 {formatNumber(report.shareCount)} سهم
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                مقرر: {formatRial(report.totalDue)}{'\n'}واریزی: {formatRial(report.totalPaid)}{'\n'}کسری:{' '}
-                {formatRial(report.totalShortage)}
+                مقرر: <Money value={report.totalDue} />{'\n'}واریزی: <Money value={report.totalPaid} />{'\n'}کسری:{' '}
+                <Money value={report.totalShortage} />
               </ThemedText>
             </Card>
             {report.rows.map((r) => (
@@ -141,8 +141,8 @@ export default function PaymentBreakdownScreen() {
                   <StatusPill status={r.status} />
                 </View>
                 <ThemedText type="small" themeColor="textSecondary">
-                  سهم: {formatNumber(r.member.shares)}{'\n'}مقرر: {formatRial(r.due)}{'\n'}واریزی: {formatRial(r.paid)}{'\n'}کسری:{' '}
-                  {formatRial(r.shortage)}
+                  سهم: {formatNumber(r.member.shares)}{'\n'}مقرر: <Money value={r.due} />{'\n'}واریزی: <Money value={r.paid} />{'\n'}کسری:{' '}
+                  <Money value={r.shortage} />
                 </ThemedText>
               </Card>
             ))}
@@ -166,7 +166,7 @@ export default function PaymentBreakdownScreen() {
             </View>
             <Card style={{ gap: Spacing.two }}>
               <ThemedText type="smallBold">
-                {formatNumber(listRows.length)} رکورد{'\n'}جمع: {formatRial(listTotal)}
+                {formatNumber(listRows.length)} رکورد{'\n'}جمع: <Money value={listTotal} />
               </ThemedText>
             </Card>
             {listRows.length === 0 ? (
@@ -175,7 +175,7 @@ export default function PaymentBreakdownScreen() {
               listRows.map((p) => (
                 <Card key={p.id} style={{ gap: 2 }}>
                   <ThemedText type="smallBold">
-                    {memberName(p.memberId)} — {formatRial(p.amount)}
+                    {memberName(p.memberId)} — <Money value={p.amount} />
                   </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
                     {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)}{'\n'}واریز: {p.depositDate ? formatJalaliShort(p.depositDate) : '—'} ·{' '}
@@ -193,7 +193,7 @@ export default function PaymentBreakdownScreen() {
           <>
             <Card style={{ gap: Spacing.two }}>
               <ThemedText type="smallBold">
-                {formatNumber(overdueRows.length)} مورد کسری{'\n'}جمع کسری: {formatRial(overdueTotal)}
+                {formatNumber(overdueRows.length)} مورد کسری{'\n'}جمع کسری: <Money value={overdueTotal} />
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 ماه‌های گذشته که واریزی‌شان کامل نشده است. کسری ماه جاری «در انتظار» است و در تب «تفکیک ماه» دیده می‌شود.
@@ -208,7 +208,7 @@ export default function PaymentBreakdownScreen() {
                     {r.member.fullName} ({r.member.username}) — {JALALI_MONTHS[r.month - 1]} {toFaDigits(r.year)}
                   </ThemedText>
                   <ThemedText type="small" style={{ color: theme.danger }}>
-                    مقرر: {formatRial(r.due)}{'\n'}واریزی: {formatRial(r.paid)}{'\n'}کسری: {formatRial(r.shortage)}
+                    مقرر: <Money value={r.due} />{'\n'}واریزی: <Money value={r.paid} />{'\n'}کسری: <Money value={r.shortage} />
                   </ThemedText>
                 </Card>
               ))
@@ -231,13 +231,13 @@ export default function PaymentBreakdownScreen() {
                     <ThemedText type="small">{formatNumber(r.member.shares)}</ThemedText>
                   </View>
                   <View style={{ flex: 1.6 }}>
-                    <ThemedText type="small">{formatRial(r.due)}</ThemedText>
+                    <ThemedText type="small"><Money value={r.due} /></ThemedText>
                   </View>
                   <View style={{ flex: 1.6 }}>
-                    <ThemedText type="small">{formatRial(r.paid)}</ThemedText>
+                    <ThemedText type="small"><Money value={r.paid} /></ThemedText>
                   </View>
                   <View style={{ flex: 1.4 }}>
-                    <ThemedText type="small">{formatRial(r.shortage)}</ThemedText>
+                    <ThemedText type="small"><Money value={r.shortage} /></ThemedText>
                   </View>
                   <View style={{ flex: 1.2 }}>
                     <ThemedText type="small">
@@ -262,7 +262,7 @@ export default function PaymentBreakdownScreen() {
                     </ThemedText>
                   </View>
                   <View style={{ flex: 1.5 }}>
-                    <ThemedText type="small">{formatRial(p.amount)}</ThemedText>
+                    <ThemedText type="small"><Money value={p.amount} /></ThemedText>
                   </View>
                   <View style={{ flex: 1.2 }}>
                     <ThemedText type="small">{p.depositDate ? formatJalaliShort(p.depositDate) : '—'}</ThemedText>
@@ -297,13 +297,13 @@ export default function PaymentBreakdownScreen() {
                     </ThemedText>
                   </View>
                   <View style={{ flex: 1.7 }}>
-                    <ThemedText type="small">{formatRial(r.due)}</ThemedText>
+                    <ThemedText type="small"><Money value={r.due} /></ThemedText>
                   </View>
                   <View style={{ flex: 1.7 }}>
-                    <ThemedText type="small">{formatRial(r.paid)}</ThemedText>
+                    <ThemedText type="small"><Money value={r.paid} /></ThemedText>
                   </View>
                   <View style={{ flex: 1.7 }}>
-                    <ThemedText type="small">{formatRial(r.shortage)}</ThemedText>
+                    <ThemedText type="small"><Money value={r.shortage} /></ThemedText>
                   </View>
                 </ZebraRow>
               ))}

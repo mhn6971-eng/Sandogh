@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, Pill, SectionTitle, TextField } from '@/shared/components/ui';
+import { AppButton, Card, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -155,7 +155,7 @@ export default function LoanRequestsScreen() {
             <Card key={r.id} style={{ gap: Spacing.one }}>
               <View style={styles.rowHeader}>
                 <ThemedText type="smallBold" style={{ flex: 1 }}>
-                  {r.memberName} — {formatRial(r.amount)}
+                  {r.memberName} — <Money value={r.amount} />
                 </ThemedText>
                 <Pill label={STATUS_META[r.status].label} tone={STATUS_META[r.status].tone} />
               </View>

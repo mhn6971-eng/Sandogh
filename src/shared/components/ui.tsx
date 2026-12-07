@@ -10,12 +10,14 @@ import {
   type PressableProps,
   type StyleProp,
   type TextInputProps,
+  type TextStyle,
   type ViewProps,
   type ViewStyle,
 } from 'react-native';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { ThemedView } from '@/shared/components/themed-view';
+import { formatNumber, formatTomanHuman, normalizeDigits, parseAmount } from '@/shared/utils/format';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -266,3 +268,42 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
 });
+
+/* ------------------------------------------------------------ مبلغ (ریال + تومان) */
+
+/** مبلغ: ریال (اصلی) و زیرش معادل تومان — ریزتر و کم‌رنگ‌تر */
+export function Money({ value, style }: { value: number; style?: StyleProp<TextStyle> }) {
+  return (
+    <ThemedText style={style}>
+      {`${formatNumber(value)} ریال`}
+      <ThemedText type="small" themeColor="textSecondary">{`\n${formatTomanHuman(value)}`}</ThemedText>
+    </ThemedText>
+  );
+}
+
+/** فیلد مبلغ ریالی — زیرش معادل تومان (ریز و کم‌رنگ) نمایش داده می‌شود */
+export function AmountField({
+  label,
+  value,
+  onChangeText,
+  ...rest
+}: TextInputProps & {
+  label: string;
+  error?: string | null;
+  hint?: string;
+  style?: StyleProp<ViewStyle>;
+  value: string;
+  onChangeText: (t: string) => void;
+}) {
+  const amount = parseAmount(normalizeDigits(value));
+  return (
+    <View style={{ gap: 2 }}>
+      <TextField label={label} value={value} onChangeText={onChangeText} keyboardType="numeric" {...rest} />
+      {value.trim() !== '' && amount !== null ? (
+        <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
+          {formatTomanHuman(amount)}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}

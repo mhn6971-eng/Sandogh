@@ -3,14 +3,14 @@
  * فرمول همان قرارداد صندوق: سود = اصل × درصد ÷ ۱۰۰ و قسط = (اصل + سود) ÷ تعداد اقساط.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { Card, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { AmountField, Card, Money, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { loanCalcPreview } from '@/shared/domain/loan-calc';
 import { useApp } from '@/shared/domain/store';
 import { formatNumber, formatRial, formatRialOnly, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
@@ -18,7 +18,7 @@ import { JALALI_MONTHS, isoToJalali, jalaliToISO, todayISO } from '@/shared/util
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-function ResultBox({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+function ResultBox({ label, value, highlight }: { label: string; value: ReactNode; highlight?: boolean }) {
   const theme = useTheme();
   return (
     <View style={[styles.resultBox, highlight ? { backgroundColor: 'rgba(15,118,110,0.10)' } : null]}>
@@ -71,7 +71,7 @@ export default function LoanCalcScreen() {
             keyboardType="number-pad"
             placeholder="مثلاً ۲۰۰٬۰۰۰٬۰۰۰"
           />
-          <TextField
+          <AmountField
             label="درصد سود قرارداد"
             value={pctText}
             onChangeText={setPctText}
@@ -97,9 +97,9 @@ export default function LoanCalcScreen() {
         <Card style={{ gap: Spacing.two }}>
           <ThemedText type="smallBold">نتیجه — شروع از {JALALI_MONTHS[startMonth - 1]} {toFaDigits(startYear)}</ThemedText>
           <View style={styles.resultGrid}>
-            <ResultBox label="سود قرارداد" value={formatRial(preview.profit)} />
-            <ResultBox label="جمع بازپرداخت" value={formatRial(preview.total)} />
-            <ResultBox label="قسط ماهانه" value={formatRial(preview.installment)} highlight />
+            <ResultBox label="سود قرارداد" value=<Money value={preview.profit} /> />
+            <ResultBox label="جمع بازپرداخت" value=<Money value={preview.total} /> />
+            <ResultBox label="قسط ماهانه" value=<Money value={preview.installment} /> highlight />
           </View>
           <ThemedText type="small" themeColor="textSecondary">
             {toFaDigits(installments)} قسط × {formatRialOnly(preview.installment)} = {formatRialOnly(preview.total)} · سود ساده (flat) طبق قرارداد
@@ -120,7 +120,7 @@ export default function LoanCalcScreen() {
                     {toFaDigits(r.due.jd)} {JALALI_MONTHS[r.due.jm - 1]} {toFaDigits(r.due.jy)}
                   </ThemedText>
                   <ThemedText type="small" style={{ flex: 2.5 }}>
-                    {formatRial(r.amount)}
+                    <Money value={r.amount} />
                   </ThemedText>
                 </ZebraRow>
               ))}

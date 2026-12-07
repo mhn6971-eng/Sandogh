@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Pill, SectionTitle, TextField } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -281,7 +281,7 @@ export default function MessagesScreen() {
                   <ThemedText type="small" themeColor="textSecondary">
                     {formatCreated(n.createdAt)} ·{' '}
                     {n.month >= 1 && n.month <= 12 ? `${JALALI_MONTHS[n.month - 1]} ${toFaDigits(n.year)}` : 'ماه نامشخص'} · مبلغ:{' '}
-                    {formatRial(n.amount)}
+                    <Money value={n.amount} />
                   </ThemedText>
                   {n.notes ? <ThemedText type="small">{n.notes}</ThemedText> : null}
                   {n.receiptImage ? <Image source={{ uri: n.receiptImage }} style={styles.receipt} resizeMode="contain" /> : null}

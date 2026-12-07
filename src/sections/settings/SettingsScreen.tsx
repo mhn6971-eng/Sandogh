@@ -14,7 +14,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Pill, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountField, AppButton, Card, EmptyState, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
@@ -31,13 +31,36 @@ export default function SettingsScreen() {
   const { user, logout } = useAuth();
   const theme = useTheme();
 
+  // نسخهٔ عضو/مدیر: تنظیمات شخصی — راهنما، همگام‌سازی ابری و خروج از حساب
   if (user?.role !== 'accountant') {
     return (
       <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
-        <ScreenHeader title="تنظیمات" subtitle="این بخش فقط برای حسابدار است">
-          <SyncButton />
-        </ScreenHeader>
-        <EmptyState title="دسترسی محدود" message="تنظیمات فقط برای نسخهٔ حسابدار (مدیر) در دسترس است." />
+        <ScrollView contentContainerStyle={styles.content}>
+          <ScreenHeader title="تنظیمات" subtitle="تنظیمات شخصی شما">
+            <AppButton label="راهنمای برنامه" variant="secondary" onPress={() => showOnboarding()} />
+            <AppButton
+              label="خروج از حساب"
+              variant="ghost"
+              onPress={() =>
+                confirmDialog('خروج', 'از حساب خود خارج می‌شوید؟', () => {
+                  logout();
+                  router.replace('/');
+                })
+              }
+            />
+            <SyncButton />
+          </ScreenHeader>
+
+          <CloudCard />
+
+          <Card style={{ gap: Spacing.one }}>
+            <SectionTitle>درباره</SectionTitle>
+            <ThemedText type="small" themeColor="textSecondary">
+              صندوق قرض‌الحسنه شب‌زنده‌داران — نسخهٔ عضو. سوابق واریز و وام خود را در برگه‌های «واریز ماهانه»، «وام‌ها» و
+              «گزارش عضو» ببینید. مدیریت مالی صندوق فقط در نسخهٔ حسابدار است.
+            </ThemedText>
+          </Card>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -208,13 +231,13 @@ function BalanceCard() {
     <Card style={{ gap: Spacing.two, borderWidth: 2, borderColor: '#0F766E33' }}>
       <SectionTitle>💰 موجودی صندوق (مهم)</SectionTitle>
       <ThemedText type="title" style={{ textAlign: 'center' }}>
-        {formatRial(data.settings.announcedAccountBalance)}
+        <Money value={data.settings.announcedAccountBalance} />
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         ماندهٔ اعلامی حساب‌ها — مبنای گزارش‌های «موجودی» و «پول ماه». این مبلغ ثابت است و واریز/اقساط ماه دوباره به آن
         اضافه نمی‌شود.
       </ThemedText>
-      <TextField
+      <AmountField
         label="مبلغ جدید (ریال)"
         value={text}
         onChangeText={(t) => {
@@ -286,7 +309,7 @@ function FinancialValuesCard() {
   return (
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>💲 مقادیر مالی</SectionTitle>
-      <TextField
+      <AmountField
         label="واریز مقرر هر ماه — هر سهم (ریال)"
         value={rate}
         onChangeText={(t) => {
@@ -295,7 +318,7 @@ function FinancialValuesCard() {
         }}
         keyboardType="numeric"
       />
-      <TextField
+      <AmountField
         label="ماندهٔ پایهٔ هر سهم تا پایان آبان (ریال)"
         value={base}
         onChangeText={(t) => {
@@ -305,7 +328,7 @@ function FinancialValuesCard() {
         keyboardType="numeric"
         hint="پیش‌فرض محاسبهٔ ماندهٔ پایهٔ عضوهای جدید"
       />
-      <TextField
+      <AmountField
         label="سود قراردادی کل صندوق (ریال)"
         value={profit}
         onChangeText={(t) => {
@@ -315,7 +338,7 @@ function FinancialValuesCard() {
         keyboardType="numeric"
         hint="سرانهٔ هر سهم از همین مبلغ حساب می‌شود"
       />
-      <TextField
+      <AmountField
         label="هزینهٔ برنامه‌ایِ ماه بعد (ریال)"
         value={planned}
         onChangeText={(t) => {
@@ -324,7 +347,7 @@ function FinancialValuesCard() {
         }}
         keyboardType="numeric"
       />
-      <TextField
+      <AmountField
         label="درصد پیش‌فرض سود وام"
         value={pct}
         onChangeText={(t) => {
@@ -334,7 +357,7 @@ function FinancialValuesCard() {
         keyboardType="numeric"
         hint="هنگام ثبت وام جدید، سود از این درصد پیشنهاد می‌شود"
       />
-      <TextField
+      <AmountField
         label="درصد پیش‌فرض سود وام‌های بیرون از صندوق"
         value={pctOther}
         onChangeText={(t) => {
@@ -344,7 +367,7 @@ function FinancialValuesCard() {
         keyboardType="numeric"
         hint="پیش‌فرض فرم وام — درصد هر وام جدا قابل انتخاب است"
       />
-      <TextField
+      <AmountField
         label="تعداد ماه‌های تقسیم سود قراردادی"
         value={profitMonthsText}
         onChangeText={(t) => {
@@ -354,7 +377,7 @@ function FinancialValuesCard() {
         keyboardType="numeric"
         hint="سود ماهانهٔ هر سهم = سود قراردادی ÷ این عدد (پیش‌فرض ۱۲)"
       />
-      <TextField
+      <AmountField
         label="جریمهٔ دیرکرد اقساط (درصد در ماه از قسط معوق)"
         value={penaltyText}
         onChangeText={(t) => {
@@ -406,7 +429,7 @@ function FundLoanCard() {
         وامی که خود صندوق گرفته و مبلغش به موجودی اضافه شده است. قسط ماهانه‌اش به‌صورت خودکار در «هزینه‌های ماهانه» و پیش‌بینی
         ماه بعد کم می‌شود.
       </ThemedText>
-      <TextField
+      <AmountField
         label="قسط ماهانه (ریال)"
         value={monthlyText}
         onChangeText={(t) => {
@@ -450,7 +473,7 @@ function FundLoanCard() {
         }}
       />
       <ThemedText type="smallBold">
-        باقیماندهٔ بدهی وام صندوق: {formatRial(remaining)} ({formatNumberFa(Math.max(0, s.fundLoanMonths - s.fundLoanPaidMonths))} قسط)
+        باقیماندهٔ بدهی وام صندوق: <Money value={remaining} /> ({formatNumberFa(Math.max(0, s.fundLoanMonths - s.fundLoanPaidMonths))} قسط)
       </ThemedText>
       <AppButton
         label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ وام صندوق'}
@@ -579,7 +602,7 @@ function MembersManager() {
           <TextField label="تعداد سهم (۱ تا ۱۰) *" value={sharesText} onChangeText={setSharesText} keyboardType="numeric" />
           <TextField label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
           <TextField label="کد ملی" value={nationalId} onChangeText={setNationalId} keyboardType="numeric" />
-          <TextField
+          <AmountField
             label="ماندهٔ پایه تا پایان آبان (ریال)"
             value={baseText}
             onChangeText={setBaseText}
@@ -764,13 +787,13 @@ function LoansManager() {
           <TextField label="شماره وام *" value={loanId} onChangeText={setLoanId} placeholder="مثلاً وام-19" />
           <TextField label="نام وام‌گیرنده *" value={borrowerName} onChangeText={setBorrowerName} />
           <SelectField label="وام‌گیرنده عضو صندوق است؟" value={memberKey ?? ''} options={memberOptions} onSelect={(k) => setMemberKey(k || null)} />
-          <TextField label="اصل وام (ریال) *" value={principalText} onChangeText={setPrincipalText} keyboardType="numeric" />
+          <AmountField label="اصل وام (ریال) *" value={principalText} onChangeText={setPrincipalText} keyboardType="numeric" />
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <TextField label="سود قرارداد (ریال) *" value={profitText} onChangeText={setProfitText} keyboardType="numeric" />
+              <AmountField label="سود قرارداد (ریال) *" value={profitText} onChangeText={setProfitText} keyboardType="numeric" />
             </View>
             <View style={{ flex: 1 }}>
-              <TextField label="درصد سود" value={pctText} onChangeText={setPctText} keyboardType="numeric" />
+              <AmountField label="درصد سود" value={pctText} onChangeText={setPctText} keyboardType="numeric" />
             </View>
           </View>
           <AppButton label="٪ محاسبهٔ سود از درصد" variant="ghost" onPress={applyPercent} />
@@ -808,7 +831,7 @@ function LoansManager() {
                   {l.id} — {l.borrowerName}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  اصل {formatRial(l.principal)}{'\n'}سود {formatRial(l.profit)} (
+                  اصل <Money value={l.principal} />{'\n'}سود <Money value={l.profit} /> (
                   {l.principal > 0 ? toFaDigits(Math.round((l.profit / l.principal) * 1000) / 10) : '۰'}٪) ·{' '}
                   {formatNumberFa(l.paidInstallments)}/{formatNumberFa(l.installments)} قسط
                 </ThemedText>

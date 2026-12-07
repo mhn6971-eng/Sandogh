@@ -11,7 +11,7 @@
 
 import { jsPDF } from 'jspdf/dist/jspdf.es.min.js';
 
-import { captureStyleFor } from '@/shared/utils/pdf-core';
+import { captureStyleFor, planSlices } from '@/shared/utils/pdf-core';
 
 export interface PdfResult {
   url: string;
@@ -33,7 +33,8 @@ export function resolveElement(element: unknown): HTMLElement | null {
 }
 
 /** ارتفاع کل محتوا وقتی عرض ۹۰۰px باشد (اندازه‌گیری بیرون از صفحه) */
-function measureHeightAtWidth(el: HTMLElement): number {
+/** ارتفاع کل محتوا + نقاط امن برش (شکاف بین عناصر) وقتی عرض ۹۰۰px باشد */
+function measureCapture(el: HTMLElement): { height: number; cutPoints: number[] } {
   const wrapper = document.createElement('div');
   wrapper.style.cssText = `position:absolute;left:-99999px;top:0;width:${CAPTURE_WIDTH_PX}px;`;
   const clone = el.cloneNode(true) as HTMLElement;
@@ -42,8 +43,18 @@ function measureHeightAtWidth(el: HTMLElement): number {
   wrapper.appendChild(clone);
   document.body.appendChild(wrapper);
   const height = Math.max(wrapper.scrollHeight, clone.getBoundingClientRect().height);
+
+  // لبهٔ پایین هر عنصر کوچک/متوسط = شکاف امن برای برش صفحه (متنی بین دو کاغذ نمی‌افتد)
+  const base = clone.getBoundingClientRect().top;
+  const cutPoints: number[] = [];
+  const all = clone.querySelectorAll('*');
+  for (let i = 0; i < all.length; i += 1) {
+    const r = all[i].getBoundingClientRect();
+    if (r.height >= 4 && r.height <= height * 0.7) cutPoints.push(r.bottom - base);
+  }
+
   document.body.removeChild(wrapper);
-  return height;
+  return { height, cutPoints };
 }
 
 /**
@@ -59,21 +70,21 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
     throw new Error('ناحیهٔ خروجی هنوز آماده نیست؛ چند لحظه بعد دوباره تلاش کنید.');
   }
 
-  const totalHeight = measureHeightAtWidth(el);
+  const { height: totalHeight, cutPoints } = measureCapture(el);
 
   // جهت صفحه خودکار: جدول‌های پهن/بلند (هر خروجیِ بیش از نصف صفحه) «افقی» چاپ می‌شوند
   // تا ستون‌ها و خط‌ها جا بیفتند؛ خروجی‌های کوتاه عمودی می‌مانند.
   const landscape = totalHeight > PAGE_CONTENT_PX * 0.6;
   // ارتفاع محتوای هر صفحه با جهت انتخابی (افقی: 900 × 210/297 ≈ 636px)
   const pageContentPx = landscape ? (CAPTURE_WIDTH_PX * 210) / 297 : PAGE_CONTENT_PX;
-  const sliceCount = Math.max(1, Math.ceil(totalHeight / pageContentPx - 1e-6));
+  // برش‌ها روی شکاف بین عناصر می‌افتند تا متن/ردیفی بین دو کاغذ نیفتد
+  const slices = planSlices(totalHeight, pageContentPx, cutPoints);
 
   const { toJpeg } = await import('html-to-image');
 
   const sliceImages: { dataUrl: string; heightPx: number }[] = [];
-  for (let i = 0; i < sliceCount; i += 1) {
-    const offset = i * pageContentPx;
-    const sliceHeight = Math.min(pageContentPx, totalHeight - offset);
+  for (const slice of slices) {
+    const sliceHeight = Math.round(slice.height);
     // رندر موتور خود مرورگر؛ viewBox برابر اندازهٔ صفحه → برش دقیقاً یک صفحه
     // خروجی «سیاه‌وسفید» (grayscale) تا چاپ خوانا و کم‌هزینه باشد.
     const dataUrl = await toJpeg(el, {
@@ -84,7 +95,7 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
       quality: 0.95,
       skipFonts: false,
       // position/left بازنشانی می‌شوند وگرنه ناحیهٔ مطلقِ بیرون از دید → عکس/PDF سفید
-      style: captureStyleFor(offset),
+      style: captureStyleFor(slice.offset),
     });
     sliceImages.push({ dataUrl, heightPx: sliceHeight });
   }

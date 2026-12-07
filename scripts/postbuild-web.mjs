@@ -19,6 +19,7 @@ const headTags = [
   '<meta name="apple-mobile-web-app-capable" content="yes" />',
   '<meta name="apple-mobile-web-app-status-bar-style" content="default" />',
   '<meta name="apple-mobile-web-app-title" content="شب‌زنده‌داران" />',
+  `<link rel="apple-touch-icon" href="${base}/apple-touch-icon.png" />`,
   '<style id="expo-reset">#root,body,html{height:100%}body{overflow:hidden}#root{display:flex}</style>',
 ].join('');
 

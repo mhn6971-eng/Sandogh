@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { Card, EmptyState, TableHead, ZebraRow } from '@/shared/components/ui';
+import { Card, EmptyState, Money, TableHead, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ERA_START, LOAN_STATE_LABELS, loanSchedule, loanStateFor, type LoanState } from '@/shared/domain/calc';
@@ -98,12 +98,12 @@ export default function LoanBreakdownScreen() {
             </View>
             <View style={styles.summaryBox}>
               <ThemedText type="small" themeColor="textSecondary">جمع مانده</ThemedText>
-              <ThemedText type="smallBold">{formatRial(totalRemaining)}</ThemedText>
+              <ThemedText type="smallBold"><Money value={totalRemaining} /></ThemedText>
             </View>
             <View style={styles.summaryBox}>
               <ThemedText type="small" themeColor="textSecondary">جمع معوق</ThemedText>
               <ThemedText type="smallBold" style={{ color: totalOverdue > 0 ? theme.danger : undefined }}>
-                {formatRial(totalOverdue)}
+                <Money value={totalOverdue} />
               </ThemedText>
             </View>
           </View>
@@ -120,11 +120,11 @@ export default function LoanBreakdownScreen() {
                   {loan.borrowerType === 'other' ? ' (غیرعضو)' : ''}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  اصل: {formatRial(loan.principal)}{'\n'}مانده: {formatRial(schedule.remainingTotal)}{'\n'}قسط:{' '}
-                  {formatRial(schedule.installment)}
+                  اصل: <Money value={loan.principal} />{'\n'}مانده: <Money value={schedule.remainingTotal} />{'\n'}قسط:{' '}
+                  <Money value={schedule.installment} />
                 </ThemedText>
                 <ThemedText type="small" style={{ color: schedule.overdueAmount > 0 ? theme.danger : theme.textSecondary }}>
-                  معوق تا روز بررسی: {formatRial(schedule.overdueAmount)}{'\n'}اقساط پرداخت‌شده: {formatNumber(loan.paidInstallments)} از{' '}
+                  معوق تا روز بررسی: <Money value={schedule.overdueAmount} />{'\n'}اقساط پرداخت‌شده: {formatNumber(loan.paidInstallments)} از{' '}
                   {formatNumber(loan.installments)}
                 </ThemedText>
               </Card>
@@ -148,16 +148,16 @@ export default function LoanBreakdownScreen() {
                 <ThemedText type="small">{loan.borrowerName}</ThemedText>
               </View>
               <View style={{ flex: 1.6 }}>
-                <ThemedText type="small">{formatRial(loan.principal)}</ThemedText>
+                <ThemedText type="small"><Money value={loan.principal} /></ThemedText>
               </View>
               <View style={{ flex: 1.6 }}>
-                <ThemedText type="small">{formatRial(schedule.remainingTotal)}</ThemedText>
+                <ThemedText type="small"><Money value={schedule.remainingTotal} /></ThemedText>
               </View>
               <View style={{ flex: 1.4 }}>
-                <ThemedText type="small">{formatRial(schedule.installment)}</ThemedText>
+                <ThemedText type="small"><Money value={schedule.installment} /></ThemedText>
               </View>
               <View style={{ flex: 1.4 }}>
-                <ThemedText type="small">{formatRial(schedule.overdueAmount)}</ThemedText>
+                <ThemedText type="small"><Money value={schedule.overdueAmount} /></ThemedText>
               </View>
               <View style={{ flex: 1 }}>
                 <ThemedText type="small">

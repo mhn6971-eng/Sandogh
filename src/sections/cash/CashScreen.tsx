@@ -4,14 +4,14 @@
  * واریزی اعضا، اقساط وصولی و وام تازه به آن دوباره اضافه/کم نمی‌شود.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { Card, SectionTitle } from '@/shared/components/ui';
+import { Card, Money, SectionTitle } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -21,7 +21,7 @@ import { useTheme } from '@/theme/use-theme';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS } from '@/shared/utils/jalali';
 
-function InfoRow({ label, value, strong, tone }: { label: string; value: string; strong?: boolean; tone?: string }) {
+function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
     <View style={styles.infoRow}>
       <ThemedText type={strong ? 'smallBold' : 'small'} themeColor={strong ? 'text' : 'textSecondary'}>
@@ -69,8 +69,8 @@ export default function CashScreen() {
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>پولِ داخل حساب و ریز {monthName}</SectionTitle>
-          <InfoRow label="ماندهٔ اعلامی حساب (مبنای ثابت)" value={formatRial(report.announcedBalance)} strong />
-          <InfoRow label="واریزی ثبت‌شدهٔ اعضا در ماه (اطلاعات)" value={formatRial(report.depositsThisMonth)} />
+          <InfoRow label="ماندهٔ اعلامی حساب (مبنای ثابت)" value=<Money value={report.announcedBalance} /> strong />
+          <InfoRow label="واریزی ثبت‌شدهٔ اعضا در ماه (اطلاعات)" value=<Money value={report.depositsThisMonth} /> />
           <InfoRow
             label="در انتظار تأیید همان ماه (شمرده نمی‌شود)"
             value={report.depositsPendingThisMonth > 0 ? formatRial(report.depositsPendingThisMonth) : '—'}
@@ -80,9 +80,9 @@ export default function CashScreen() {
             label="وصول واقعی اقساط با فیش تاریخ‌دار"
             value={report.collectedWithReceipt === null ? 'ثبت نشده' : formatRial(report.collectedWithReceipt)}
           />
-          <InfoRow label="وام‌های پرداختی همین ماه" value={formatRial(report.loansDisbursedThisMonth)} />
-          <InfoRow label="اقساط سررسید همین ماه (نه وصول واقعی)" value={formatRial(report.installmentsDueThisMonth)} />
-          <InfoRow label="هزینه‌های ثبت‌شدهٔ خارج از مانده" value={formatRial(report.expensesTotal)} />
+          <InfoRow label="وام‌های پرداختی همین ماه" value=<Money value={report.loansDisbursedThisMonth} /> />
+          <InfoRow label="اقساط سررسید همین ماه (نه وصول واقعی)" value=<Money value={report.installmentsDueThisMonth} /> />
+          <InfoRow label="هزینه‌های ثبت‌شدهٔ خارج از مانده" value=<Money value={report.expensesTotal} /> />
           <InfoRow
             label="قسط ماهانهٔ وام صندوق"
             value={report.fundLoanInstallmentThisMonth > 0 ? formatRial(report.fundLoanInstallmentThisMonth) : '—'}
@@ -96,11 +96,11 @@ export default function CashScreen() {
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>نتیجهٔ قابل استفاده برای تصمیم</SectionTitle>
-          <InfoRow label="پول حساب بر اساس ماندهٔ اعلامی" value={formatRial(report.announcedBalance)} />
-          <InfoRow label="اصل طلبِ هنوز بازپرداخت‌نشده (جدا)" value={formatRial(report.unpaidPrincipalTotal)} tone={theme.danger} />
-          <InfoRow label="حساب + اصل طلب − هزینه جدید" value={formatRial(report.balancePlusReceivables)} strong tone={theme.primary} />
-          <InfoRow label="کل اقساط باقی‌مانده تا پایان قراردادها" value={formatRial(report.remainingInstallmentsTotal)} />
-          <InfoRow label="حساب احتمالی اگر همه اقساط مانده برسند" value={formatRial(report.accountIfAllRemainingArrive)} />
+          <InfoRow label="پول حساب بر اساس ماندهٔ اعلامی" value=<Money value={report.announcedBalance} /> />
+          <InfoRow label="اصل طلبِ هنوز بازپرداخت‌نشده (جدا)" value=<Money value={report.unpaidPrincipalTotal} /> tone={theme.danger} />
+          <InfoRow label="حساب + اصل طلب − هزینه جدید" value=<Money value={report.balancePlusReceivables} /> strong tone={theme.primary} />
+          <InfoRow label="کل اقساط باقی‌مانده تا پایان قراردادها" value=<Money value={report.remainingInstallmentsTotal} /> />
+          <InfoRow label="حساب احتمالی اگر همه اقساط مانده برسند" value=<Money value={report.accountIfAllRemainingArrive} /> />
           <ThemedText type="small" themeColor="textSecondary">
             وصول اقساط گذشته/آینده «برآورد» است؛ نقدِ امروز نیست. ماندهٔ اعلامی هنوز با بانک تطبیق نشده و تاریخ دقیق مرجع آن ثبت
             نیست.
@@ -109,16 +109,16 @@ export default function CashScreen() {
 
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader title={`پول همین ماه — ${monthName}`} subtitle="بدون دوباره‌شماری" />
-          <InfoRow label="ماندهٔ اعلامی حساب (مبنای ثابت)" value={formatRial(report.announcedBalance)} />
-          <InfoRow label="واریزی ثبت‌شدهٔ اعضا در ماه" value={formatRial(report.depositsThisMonth)} />
+          <InfoRow label="ماندهٔ اعلامی حساب (مبنای ثابت)" value=<Money value={report.announcedBalance} /> />
+          <InfoRow label="واریزی ثبت‌شدهٔ اعضا در ماه" value=<Money value={report.depositsThisMonth} /> />
           <InfoRow label="وصول واقعی اقساط با فیش" value={report.collectedWithReceipt === null ? 'ثبت نشده' : formatRial(report.collectedWithReceipt)} />
-          <InfoRow label="وام‌های پرداختی همین ماه" value={formatRial(report.loansDisbursedThisMonth)} />
-          <InfoRow label="اقساط سررسید همین ماه" value={formatRial(report.installmentsDueThisMonth)} />
-          <InfoRow label="هزینه‌های ثبت‌شده" value={formatRial(report.expensesTotal)} />
+          <InfoRow label="وام‌های پرداختی همین ماه" value=<Money value={report.loansDisbursedThisMonth} /> />
+          <InfoRow label="اقساط سررسید همین ماه" value=<Money value={report.installmentsDueThisMonth} /> />
+          <InfoRow label="هزینه‌های ثبت‌شده" value=<Money value={report.expensesTotal} /> />
           <InfoRow label="قسط ماهانهٔ وام صندوق" value={report.fundLoanInstallmentThisMonth > 0 ? formatRial(report.fundLoanInstallmentThisMonth) : '—'} />
-          <InfoRow label="اصل طلبِ بازپرداخت‌نشده" value={formatRial(report.unpaidPrincipalTotal)} />
-          <InfoRow label="حساب + اصل طلب − هزینه" value={formatRial(report.balancePlusReceivables)} />
-          <InfoRow label="حساب احتمالی اگر همه اقساط مانده برسند (برآورد)" value={formatRial(report.accountIfAllRemainingArrive)} />
+          <InfoRow label="اصل طلبِ بازپرداخت‌نشده" value=<Money value={report.unpaidPrincipalTotal} /> />
+          <InfoRow label="حساب + اصل طلب − هزینه" value=<Money value={report.balancePlusReceivables} /> />
+          <InfoRow label="حساب احتمالی اگر همه اقساط مانده برسند (برآورد)" value=<Money value={report.accountIfAllRemainingArrive} /> />
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -3,7 +3,7 @@
  * عضو فقط رسیدهای خودش را می‌بیند؛ مدیر/حسابدار همه را با فیلتر عضو/ماه/نوع.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -11,7 +11,7 @@ import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef }
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Pill, TableHead, ZebraRow } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Money, Pill, TableHead, ZebraRow } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
 import { receiptArchive, receiptLabel, receiptMonths, type ReceiptRow } from '@/shared/domain/receipts';
 import { useApp } from '@/shared/domain/store';
@@ -27,7 +27,7 @@ const REVIEW_LABEL: Record<PaymentReview, { label: string; tone: 'success' | 'wa
   rejected: { label: 'برگشت خورده', tone: 'danger' },
 };
 
-function SummaryBox({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function SummaryBox({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
   const theme = useTheme();
   return (
     <View style={styles.summaryBox}>
@@ -181,7 +181,7 @@ export default function ReceiptsArchiveScreen() {
 
           <View style={styles.summaryGrid}>
             <SummaryBox label="تعداد رسیدها" value={formatNumber(rows.length)} />
-            <SummaryBox label="جمع مبلغ" value={formatRial(sum)} />
+            <SummaryBox label="جمع مبلغ" value=<Money value={sum} /> />
           </View>
         </Card>
 
@@ -204,7 +204,7 @@ export default function ReceiptsArchiveScreen() {
                     {receiptLabel(r)}
                   </ThemedText>
                   <ThemedText type="small" style={{ flex: 1.8 }}>
-                    {formatRial(r.amount)}
+                    <Money value={r.amount} />
                   </ThemedText>
                   <ThemedText type="small" style={{ flex: 1.5 }}>
                     {r.date ? formatJalaliShort(r.date) : '—'}

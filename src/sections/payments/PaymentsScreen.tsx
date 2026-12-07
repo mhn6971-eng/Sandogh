@@ -4,7 +4,7 @@
  * خروجی PDF شامل گزارش ماه + ریز واریزهای ثبت‌شده است.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -12,7 +12,7 @@ import { router } from 'expo-router';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Money, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
@@ -27,7 +27,7 @@ import { useTheme } from '@/theme/use-theme';
 
 import { MemberPaymentPanel } from './MemberPaymentPanel';
 
-function SummaryBox({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function SummaryBox({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
   return (
     <View style={styles.summaryBox}>
       <ThemedText type="small" themeColor="textSecondary">
@@ -132,15 +132,15 @@ export default function PaymentsScreen() {
           </ThemedText>
           <View style={styles.summaryGrid}>
             <SummaryBox label="تعداد اعضا / سهم‌ها" value={`${formatNumber(report.memberCount)} / ${formatNumber(report.shareCount)}`} />
-            <SummaryBox label="نرخ ماهانهٔ هر سهم" value={formatRial(report.ratePerShare)} />
-            <SummaryBox label="جمع مبلغ مقرر" value={formatRial(report.totalDue)} />
-            <SummaryBox label="واریزی تأییدشده" value={formatRial(report.totalPaid)} />
+            <SummaryBox label="نرخ ماهانهٔ هر سهم" value=<Money value={report.ratePerShare} /> />
+            <SummaryBox label="جمع مبلغ مقرر" value=<Money value={report.totalDue} /> />
+            <SummaryBox label="واریزی تأییدشده" value=<Money value={report.totalPaid} /> />
             <SummaryBox
               label="در انتظار تأیید"
-              value={formatRial(report.totalPending)}
+              value=<Money value={report.totalPending} />
               tone={report.totalPending > 0 ? theme.warning : undefined}
             />
-            <SummaryBox label="جمع کسری" value={formatRial(report.totalShortage)} tone={report.totalShortage > 0 ? theme.danger : undefined} />
+            <SummaryBox label="جمع کسری" value=<Money value={report.totalShortage} /> tone={report.totalShortage > 0 ? theme.danger : undefined} />
           </View>
         </Card>
 
@@ -223,8 +223,8 @@ export default function PaymentsScreen() {
         )}
 
         <ThemedText type="small" themeColor="textSecondary">
-          جمع تأییدشدهٔ همهٔ ماه‌ها (روی موجودی صندوق): {formatRial(grandConfirmed)}
-          {'\n'}در انتظار تأیید: {formatRial(grandPending)}
+          جمع تأییدشدهٔ همهٔ ماه‌ها (روی موجودی صندوق): <Money value={grandConfirmed} />
+          {'\n'}در انتظار تأیید: <Money value={grandPending} />
           {'\n'}{formatNumber(allPayments.length)} رکورد. فقط واریزی‌های «تأییدشده» روی موجودی می‌نشینند.
         </ThemedText>
 
@@ -244,10 +244,10 @@ export default function PaymentsScreen() {
                 <ThemedText type="small">{formatNumber(r.member.shares)}</ThemedText>
               </View>
               <View style={{ flex: 2 }}>
-                <ThemedText type="small">{formatRial(r.paid)}</ThemedText>
+                <ThemedText type="small"><Money value={r.paid} /></ThemedText>
               </View>
               <View style={{ flex: 1.7 }}>
-                <ThemedText type="small">{formatRial(r.shortage)}</ThemedText>
+                <ThemedText type="small"><Money value={r.shortage} /></ThemedText>
               </View>
               <View style={{ flex: 1.4 }}>
                 <ThemedText type="small">
@@ -270,7 +270,7 @@ export default function PaymentsScreen() {
                 </ThemedText>
               </View>
               <View style={{ flex: 1.6 }}>
-                <ThemedText type="small">{formatRial(p.amount)}</ThemedText>
+                <ThemedText type="small"><Money value={p.amount} /></ThemedText>
               </View>
               <View style={{ flex: 1.3 }}>
                 <ThemedText type="small">{p.depositDate ? formatJalaliShort(p.depositDate) : '—'}</ThemedText>
