@@ -2,6 +2,14 @@
 
 هر تغییری در برنامه، همراه با **تاریخ** در همین فایل ثبت می‌شود.
 
+## ۱۴۰۵/۰۹/۱۶ — همگانی‌سازی: انتشار وب (GitHub Pages + فایل دانلود)
+- **`scripts/build-web.mjs` + `scripts/postbuild-web.mjs`**: ساخت خروجی وب برای انتشار — قالب +html.tsx (فقط توسعه) کنار می‌رود تا اسکریپت‌های هیدراته تزریق شوند؛ سپس تگ‌های فارسی/RTL + PWA و مسیرهای manifest با پیشوند زیرمسیر بازنویسی می‌شوند.
+- **`app.config.js` + `EXPO_BASE_URL`**: baseUrl پویا (مثل /Sandogh برای GitHub Pages) بدون تأثیر روی توسعه.
+- **`.github/workflows/deploy-pages.yml`**: با هر push ساخت + استقرار خودکار به GitHub Pages (enablement برای ساخت سایت).
+- **`web.output=static`** در app.json؛ `dist/` به gitignore رفت.
+- **`release/sandogh-web-v1.zip`**: فایل دانلود نسخهٔ وب (PWA) در مخزن.
+- نصب برنامه: «افزودن به صفحهٔ اصلی» مرورگر؛ به‌روزرسانی‌ها خودکار به همهٔ کاربران می‌رسد.
+
 ---
 
 ## ۱۴۰۵/۰۹/۱۵ — آنلاین شدن برنامه: همگام‌سازی ابری (Supabase)
