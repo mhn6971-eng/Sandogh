@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from '@/shared/domain/auth';
 import { AppProvider, useApp } from '@/shared/domain/store';
 import { OnboardingTour } from '@/shared/components/onboarding';
 import { PendingReviewBanner } from '@/shared/components/pending-review-banner';
+import { AutoSyncRunner } from '@/shared/components/auto-sync-runner';
 import { SyncStatusBanner } from '@/shared/components/sync-status';
 import { NewMessageModal } from '@/shared/components/new-message-modal';
 import { ReminderRunner } from '@/shared/components/reminder-runner';
@@ -44,6 +45,7 @@ function RootNavigator() {
       </View>
       <NewMessageModal />
       <UpdateBanner />
+      <AutoSyncRunner />
       <ReminderRunner />
       <OnboardingTour />
     </View>

@@ -11,6 +11,7 @@ import { router } from 'expo-router';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { useAuth } from '@/shared/domain/auth';
+import { isPaymentReviewer } from '@/shared/domain/reviewers';
 import { useApp } from '@/shared/domain/store';
 import { formatNumber, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS } from '@/shared/utils/jalali';
@@ -23,7 +24,8 @@ export function PendingReviewBanner() {
   const { data } = useApp();
   const notifiedRef = useRef<Set<string>>(new Set());
 
-  const isStaff = user?.role === 'accountant' || user?.role === 'manager';
+  // فقط «یک مدیر + یک حسابدار» (مسئولان بررسی) هشدار را می‌بینند — نه همه
+  const isStaff = !!user && isPaymentReviewer(user.username, data);
   const pending = useMemo(
     () =>
       isStaff

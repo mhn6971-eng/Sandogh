@@ -20,14 +20,14 @@ export const PUBLISHED_LINKS = [
   { label: 'مخزن برنامه (GitHub)', url: 'https://github.com/mhn6971-eng/Sandogh' },
 ];
 
-function manifestBase(): string {
+export function manifestBase(): string {
   const href =
     (typeof document !== 'undefined' && document.querySelector('link[rel="manifest"]')?.getAttribute('href')) ||
     '/manifest.json';
   return href.replace(/manifest\.json$/, '');
 }
 
-async function hardRefresh(): Promise<void> {
+export async function hardRefresh(): Promise<void> {
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     if (reg) {

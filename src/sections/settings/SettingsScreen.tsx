@@ -19,6 +19,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { UpdateCard } from '@/shared/components/update-card';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
+import { resolveReviewTargets } from '@/shared/domain/reviewers';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import type { Loan, Member } from '@/shared/domain/types';
@@ -88,9 +89,11 @@ export default function SettingsScreen() {
         <FundLoanCard />
         <MembersManager />
         <AccountsManager />
+        <ReviewersCard />
         <LoansManager />
         <BaleCard />
         <CloudCard />
+        <DriveBackupCard />
         <UpdateCard />
 
         <Card style={{ gap: Spacing.one }}>
@@ -151,6 +154,98 @@ function CloudCard() {
             alertDialog('همگام‌سازی ابری', message);
           }}
           style={{ flex: 1 }}
+        />
+      </View>
+    </Card>
+  );
+}
+
+/* ------------------------------------------ مسئولان بررسی واریزها */
+
+function ReviewersCard() {
+  const { data, updateSettings } = useApp();
+  const configured = data.settings.paymentReviewers ?? { manager: '', accountant: '' };
+  const targets = resolveReviewTargets(data);
+  const managerOptions = data.accounts
+    .filter((a) => a.role === 'manager')
+    .map((a) => ({ key: a.username, label: a.username }));
+  const accountantOptions = data.accounts
+    .filter((a) => a.role === 'accountant')
+    .map((a) => ({ key: a.username, label: a.username }));
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>👤 مسئول بررسی واریزها</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        هشدار «واریزهای در انتظار بررسی» فقط برای «یک مدیر + یک حسابدار» می‌رود، نه همه. اگر انتخاب نکنید، خودکار «نفر اول»
+        هر نقش (بر اساس نام کاربری) مسئول است ({targets.manager} و {targets.accountant}). با تأیید هر واریز توسط هر کدام،
+        برای دیگری هم بسته می‌شود.
+      </ThemedText>
+      <SelectField
+        label="مدیر مسئول"
+        value={configured.manager || targets.manager || null}
+        options={managerOptions}
+        onSelect={(key) => updateSettings({ paymentReviewers: { ...configured, manager: key } })}
+      />
+      <SelectField
+        label="حسابدار مسئول"
+        value={configured.accountant || targets.accountant || null}
+        options={accountantOptions}
+        onSelect={(key) => updateSettings({ paymentReviewers: { ...configured, accountant: key } })}
+      />
+    </Card>
+  );
+}
+
+/* ------------------------------------------ پشتیبان خودکار گوگل‌درایو */
+
+function DriveBackupCard() {
+  const { data, updateSettings } = useApp();
+  const [clientId, setClientId] = useState(data.settings.driveClientId ?? '');
+  const [folderId, setFolderId] = useState(data.settings.driveFolderId ?? '');
+  const [saved, setSaved] = useState(false);
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>☁ پشتیبان خودکار گوگل‌درایو</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        با فعال‌سازی، در هر چرخهٔ همگام‌سازی (هر ۵ دقیقه) آخرین داده‌ها در یک فایل «sandogh-backup-latest.json» داخل پوشهٔ
+        درایو به‌روز می‌شود (فایل تکراری ساخته نمی‌شود). «شناسهٔ کلاینت گوگل» (Client ID) را یک‌بار در Google Cloud Console
+        می‌سازید و «شناسهٔ پوشه» (Folder ID) را از آدرس پوشهٔ گوگل‌درایو برمی‌دارید.
+      </ThemedText>
+      <TextField
+        label="شناسهٔ کلاینت گوگل (Client ID)"
+        value={clientId}
+        onChangeText={(t) => {
+          setClientId(t);
+          setSaved(false);
+        }}
+        autoCapitalize="none"
+      />
+      <TextField
+        label="شناسهٔ پوشهٔ درایو (Folder ID)"
+        value={folderId}
+        onChangeText={(t) => {
+          setFolderId(t);
+          setSaved(false);
+        }}
+        autoCapitalize="none"
+      />
+      <View style={styles.row}>
+        <AppButton
+          label={saved ? '✓ ذخیره شد' : 'ذخیره'}
+          variant="primary"
+          style={{ flex: 1 }}
+          onPress={() => {
+            updateSettings({ driveClientId: clientId.trim(), driveFolderId: folderId.trim() });
+            setSaved(true);
+          }}
+        />
+        <AppButton
+          label={data.settings.autoDriveBackup ? '✓ پشتیبان خودکار: روشن' : 'پشتیبان خودکار: خاموش'}
+          variant="secondary"
+          style={{ flex: 1 }}
+          onPress={() => updateSettings({ autoDriveBackup: !data.settings.autoDriveBackup })}
         />
       </View>
     </Card>

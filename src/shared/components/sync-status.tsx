@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { readSyncStatus } from '@/shared/components/auto-sync-runner';
 import { ThemedText } from '@/shared/components/themed-text';
 import { useApp } from '@/shared/domain/store';
 import { Radius, Spacing } from '@/theme/theme';
@@ -19,6 +20,22 @@ export function SyncStatusBanner() {
   const [busy, setBusy] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [lastMessage, setLastMessage] = useState<string | null>(null);
+  const [autoStatus, setAutoStatus] = useState<string | null>(null);
+
+  // وضعیت «همگام‌سازی خودکار هر ۵ دقیقه»
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const refresh = () => {
+      const s = readSyncStatus();
+      if (s) {
+        const t = new Date(s.at).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+        setAutoStatus(`${s.message} — ${t}`);
+      }
+    };
+    refresh();
+    window.addEventListener('sandogh:sync-status', refresh);
+    return () => window.removeEventListener('sandogh:sync-status', refresh);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -54,6 +71,11 @@ export function SyncStatusBanner() {
               : 'داده‌ها روی دستگاه ذخیره می‌شوند؛ برای همگام‌سازی «بروزرسانی اطلاعات» را بزنید.')
             : 'اینترنت قطع است — تغییرات روی دستگاه ذخیره شد و پس از اتصال، با «بروزرسانی اطلاعات» همگام می‌شود.'}
         </ThemedText>
+        {autoStatus ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            خودکار: {autoStatus}
+          </ThemedText>
+        ) : null}
       </View>
       <Pressable
         accessibilityRole="button"

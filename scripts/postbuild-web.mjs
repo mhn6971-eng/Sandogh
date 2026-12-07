@@ -11,6 +11,9 @@ import { join } from 'node:path';
 
 const base = (process.env.EXPO_BASE_URL || '').replace(/\/+$/, '');
 const dist = 'dist';
+// زمان ساخت — در version.json و window.__SANDOGH_BUILD__ (برای بررسی خودکار نسخه) یکی است
+const builtAt = new Date().toISOString();
+const buildTag = `<script>window.__SANDOGH_BUILD__='${builtAt}';</script>`;
 
 const headTags = [
   `<link rel="manifest" href="${base}/manifest.json" />`,
@@ -46,6 +49,10 @@ for (const file of walk(dist)) {
   if (!html.includes('rel="manifest"')) {
     html = html.replace('<head>', `<head>${headTags}`);
   }
+  // نشانهٔ نسخهٔ ساخت (برای بررسی خودکار هر ۵ دقیقه)
+  if (!html.includes('__SANDOGH_BUILD__')) {
+    html = html.replace('<head>', `<head>${buildTag}`);
+  }
   writeFileSync(file, html);
   count += 1;
 }
@@ -61,12 +68,12 @@ for (const file of walk(dist)) {
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 }
 
-// نسخهٔ ساخت (برای دکمهٔ «بروزرسانی برنامه»)
+// نسخهٔ ساخت (برای دکمهٔ «بروزرسانی برنامه» + بررسی خودکار)
 writeFileSync(
   join(dist, 'version.json'),
   JSON.stringify(
     {
-      builtAt: new Date().toISOString(),
+      builtAt,
       commit: process.env.GITHUB_SHA ? String(process.env.GITHUB_SHA).slice(0, 7) : 'local',
     },
     null,

@@ -145,6 +145,14 @@ export interface FundSettings {
   cloudUrl: string;
   /** توکن همگام‌سازی ابری (سری — از تابع sync صادر می‌شود) */
   cloudSyncToken: string;
+  /** مسئولان بررسی واریزهای در انتظار — فقط همین دو نفر هشدار «بررسی» را می‌بینند (خالی = خودکار: اولین مدیر/حسابدار) */
+  paymentReviewers: { manager: string; accountant: string };
+  /** شناسهٔ کلاینت گوگل (OAuth) برای پشتیبان خودکار گوگل‌درایو */
+  driveClientId: string;
+  /** شناسهٔ پوشهٔ گوگل‌درایو برای فایل‌های پشتیبان */
+  driveFolderId: string;
+  /** پشتیبان خودکار گوگل‌درایو در هر چرخهٔ همگام‌سازی (هر ۵ دقیقه) */
+  autoDriveBackup: boolean;
 }
 
 /** پیام داخلی (مثلاً «فیش جدید» از طرف عضو) — نشان «پیغام جدید» برای حسابدار */

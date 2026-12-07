@@ -34,6 +34,10 @@ export const SETTINGS: AppData['settings'] = {
   baleChannelId: '', // شناسهٔ کانال بلهٔ صندوق
   cloudUrl: 'https://eetqijxiskgyagqtsmcp.supabase.co', // پروژهٔ Supabase صندوق
   cloudSyncToken: '', // توکن همگام‌سازی — در «تنظیمات» وارد می‌شود
+  paymentReviewers: { manager: '', accountant: '' }, // خالی = خودکار: اولین مدیر/حسابدار (بر اساس نام کاربری)
+  driveClientId: '', // شناسهٔ کلاینت گوگل برای پشتیبان خودکار درایو
+  driveFolderId: '', // پوشهٔ گوگل‌درایو فایل‌های پشتیبان
+  autoDriveBackup: false, // پشتیبان خودکار درایو در چرخهٔ ۵ دقیقه‌ای
 };
 
 const MEMBER_DEFS: [code: string, fullName: string, shares: number][] = [
