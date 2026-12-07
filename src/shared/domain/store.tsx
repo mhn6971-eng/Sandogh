@@ -78,6 +78,8 @@ export interface AppApi {
   hydrated: boolean;
   addMember: (input: MemberInput) => Member;
   updateMember: (id: string, patch: Partial<MemberInput>) => void;
+  /** تکمیل پروفایل عضو (شماره تماس/کد ملی/نام پدر) + ثبت تاریخ تکمیل */
+  completeMemberProfile: (id: string, input: { phone: string; nationalId: string; fatherName: string }) => void;
   /** اتمام عضویت و تسویه (closed) یا فعال‌سازی دوباره (active) */
   setMemberStatus: (id: string, status: Member['status']) => void;
   deleteMember: (id: string) => void;
@@ -211,6 +213,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           baseUntilAban: input.baseUntilAban,
           status: 'active',
           closedAt: null,
+          // عضوی که حسابدار هنگام ثبت، اطلاعاتش را کامل وارد کرده، «تکمیل‌شده» است
+          profileCompletedAt:
+            input.phone && input.nationalId && input.fatherName ? todayISO() : null,
         };
         setData((prev) => ({
           ...prev,
@@ -235,6 +240,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setData((prev) => ({
           ...prev,
           members: prev.members.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+        }));
+      },
+
+      completeMemberProfile: (id, input) => {
+        setData((prev) => ({
+          ...prev,
+          members: prev.members.map((m) =>
+            m.id === id
+              ? {
+                  ...m,
+                  phone: input.phone,
+                  nationalId: input.nationalId,
+                  fatherName: input.fatherName,
+                  profileCompletedAt: todayISO(),
+                }
+              : m,
+          ),
         }));
       },
 

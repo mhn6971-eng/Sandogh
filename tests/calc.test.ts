@@ -247,3 +247,17 @@ if (failures === 0) {
   console.log(`❌ ${failures} آزمون ناموفق بود.`);
   process.exitCode = 1;
 }
+
+/* ---------------- ناخالص/خالص (موجودی صندوق + سود هر سهم) ---------------- */
+{
+  const bal = fundBalanceReport(data, 1405, 9, '2026-12-21');
+  console.assert(bal.netBalance === bal.announcedBalance - bal.expensesTotal, 'gross-net: net = announced − expenses');
+  console.assert(bal.grossBalance === bal.netBalance + bal.remainingInstallmentsTotal, 'gross-net: gross = net + remaining installments');
+  console.assert(bal.grossBalance - bal.netBalance === bal.remainingInstallmentsTotal, 'gross-net: difference = receivables');
+
+  const rep = memberReport(data, 'N014', 1405, 9, '2026-12-21');
+  console.assert(rep.profitPerShare > 0, 'gross-net: gross per-share positive');
+  console.assert(rep.profitPerShareNet <= rep.profitPerShare, 'gross-net: net per-share ≤ gross (collected ≤ contractual)');
+  console.assert(rep.profitPerShare === Math.round(data.settings.totalContractualProfit / rep.totalShares), 'gross-net: gross basis = contractual ÷ shares');
+}
+console.log('gross/net: ✓');

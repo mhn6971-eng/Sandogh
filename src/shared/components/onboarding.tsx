@@ -1,23 +1,25 @@
 /**
- * «راهنمای اولین ورود» — توضیح قدم‌به‌قدم برنامه با دکمهٔ «بعدی».
- * برای هر حساب یک بار نمایش داده می‌شود؛ از «تنظیمات» ← «راهنمای برنامه» دوباره قابل اجراست.
+ * «راهنمای اولین ورود» — اجباری و صفحه‌به‌صفحه:
+ * تور دقیقاً به همان صفحهٔ واقعی برنامه می‌رود و می‌گوید هر گزینه چیست.
+ * بدون «رد شدن» و بدون بستن؛ فقط «بعدی» تا پایان. برای هر حساب یک بار اجرا می‌شود
+ * و از «تنظیمات» ← «راهنمای برنامه» دوباره قابل نمایش است.
  */
 
 import { useEffect, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
+import { useApp } from '@/shared/domain/store';
 import { toFaDigits } from '@/shared/utils/format';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { useTheme } from '@/theme/use-theme';
 
 export const ONBOARDING_EVENT = 'sandogh:show-onboarding';
 
 function seenKey(username: string): string {
-  return `sandogh:onboarded:v1:${username}`;
+  return `sandogh:onboarded:v2:${username}`;
 }
 
 /** باز کردن دوبارهٔ راهنما (از تنظیمات) */
@@ -25,37 +27,110 @@ export function showOnboarding(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ONBOARDING_EVENT));
 }
 
-const STEPS: { title: string; text: string }[] = [
+interface TourStep {
+  route: string;
+  title: string;
+  lines: string[];
+}
+
+const STAFF_STEPS: TourStep[] = [
   {
-    title: 'به برنامهٔ صندوق خوش آمدید 👋',
-    text: 'این برنامه، صندوق قرض‌الحسنهٔ شب‌زنده‌داران را مدیریت می‌کند: اعضا، واریز ماهانه، وام‌ها، هزینه‌ها و موجودی صندوق.',
+    route: '/home',
+    title: '👥 صفحهٔ «اعضا»',
+    lines: [
+      'فهرست همهٔ اعضا با تعداد سهم و وضعیت هر کدام.',
+      'با «افزودن عضو»، عضو جدید ثبت می‌شود؛ با انتخاب هر عضو، اطلاعاتش (شماره تماس، کد ملی، نام پدر) دیده و ویرایش می‌شود.',
+      '«گزارش عضو» همان‌جا پیش‌روی هر عضو است.',
+    ],
   },
   {
-    title: '💰 واریز ماهانه',
-    text: 'واریز هر ماهِ اعضا این‌جا ثبت می‌شود. فیش‌ها «در انتظار» می‌مانند تا حسابدار/مدیر تأیید کند؛ ماه‌های بدون واریز و کسری مشخص‌اند.',
+    route: '/payments',
+    title: '💰 صفحهٔ «واریز ماهانه»',
+    lines: [
+      'واریز هر ماهِ اعضا این‌جا ثبت می‌شود؛ برای هر ماه فقط یک ردیف دیده می‌شود.',
+      'وضعیت‌ها: «در انتظار/در حال بررسی» یعنی فیش رسیده و منتظر تأیید شماست؛ «تأیید شد» یعنی قطعی شد.',
+      'اعضایی که واریز نکرده‌اند «کسری» می‌خورند؛ فیش «اعلامی» یعنی بدون فیش بانکی ثبت شده است.',
+    ],
   },
   {
-    title: '🏦 وام‌ها',
-    text: 'ثبت قرارداد وام، جدول اقساط و معوقه‌ها. «ماشین‌حساب وام» هم برای محاسبهٔ سود و قسط ماهانه در همان صفحه است.',
+    route: '/loans',
+    title: '🏦 صفحهٔ «وام‌ها»',
+    lines: [
+      'ثبت قرارداد وام با درصد سود و تعداد اقساط؛ جدول سررسید هر وام خودکار ساخته می‌شود.',
+      'اقساط پرداخت‌نشده و معوقه‌ها با رنگ هشدار مشخص‌اند.',
+      '«ماشین‌حساب وام» برای محاسبهٔ سود و قسط بدون ثبت وام است.',
+    ],
   },
   {
-    title: '📚 آرشیو رسیدها',
-    text: 'رسیدهای واریز و قسط بر اساس عضو و ماه (گذشته و حال) مرور، چاپ و ارسال می‌شوند.',
+    route: '/messages',
+    title: '✉️ صفحهٔ «پیام‌ها»',
+    lines: [
+      'اعضا برای مدیر/حسابدار پیام (انتقاد/پیشنهاد/درخواست) می‌فرستند و بالعکس.',
+      'پیام خوانده‌نشده نشان «●» دارد؛ با «دیدم» خوانده می‌شود.',
+    ],
   },
   {
-    title: '✉️ پیام‌ها',
-    text: 'اعضا می‌توانند برای مدیر/حسابدار پیام (انتقاد/پیشنهاد/درخواست) بفرستند و بالعکس؛ پیام جدید بالای صفحه نشان داده می‌شود.',
+    route: '/profile',
+    title: '👤 صفحهٔ «پروفایل»',
+    lines: ['اطلاعات حساب شما این‌جاست؛ تغییر رمز و خروج از حساب هم از همین صفحه است.'],
   },
   {
-    title: '☁ همگام‌سازی و پشتیبان',
-    text: 'از «تنظیمات» داده‌ها را بین دستگاه‌ها (گوشی/لپ‌تاپ) همگام کنید و فایل پشتیبان بگیرید. هر وقت خواستید، این راهنما را دوباره از «تنظیمات» باز کنید.',
+    route: '/settings',
+    title: '⚙️ صفحهٔ «تنظیمات»',
+    lines: [
+      '«همگام‌سازی» داده‌ها را بین گوشی و لپ‌تاپ یکی می‌کند؛ «پشتیبان» فایل نسخهٔ پشتیبان می‌سازد.',
+      '«راهنمای برنامه» همین تور را هر وقت خواستید دوباره نشان می‌دهد.',
+    ],
+  },
+];
+
+const MEMBER_STEPS: TourStep[] = [
+  {
+    route: '/payments',
+    title: '💰 صفحهٔ «واریز ماهانه»',
+    lines: [
+      'سوابق واریز ماهانهٔ شما این‌جاست؛ برای هر ماه فقط یک ردیف با وضعیت آن دیده می‌شود.',
+      '«در حال بررسی» یعنی واریز شما ثبت شده و منتظر تأیید حسابدار است؛ «تأیید شد» یعنی قطعی شد.',
+    ],
+  },
+  {
+    route: '/loans',
+    title: '🏦 صفحهٔ «وام‌ها»',
+    lines: ['وام‌ها و اقساط شما این‌جاست؛ جدول سررسید هر وام را می‌توانید ببینید.'],
+  },
+  {
+    route: '/member-report',
+    title: '👤 صفحهٔ «گزارش عضو»',
+    lines: [
+      'گزارش کامل شما: کل واریزی، سود قراردادی سهم‌ها و وضعیت هر ماه.',
+      '«سود هر سهم — ناخالص» کل سود قراردادهاست (شامل اقساطی که هنوز وصول نشده)؛ «خالص» فقط سود وصول‌شده.',
+    ],
+  },
+  {
+    route: '/loan-requests',
+    title: '📝 صفحهٔ «درخواست وام»',
+    lines: ['درخواست وام بدهید و وضعیت بررسی آن را دنبال کنید.'],
+  },
+  {
+    route: '/messages',
+    title: '✉️ صفحهٔ «پیام‌ها»',
+    lines: ['برای مدیر/حسابدار پیام (انتقاد/پیشنهاد/درخواست) بفرستید و جواب‌ها را ببینید.'],
+  },
+  {
+    route: '/profile',
+    title: '👤 صفحهٔ «پروفایل»',
+    lines: ['اطلاعات حساب شما این‌جاست؛ تغییر رمز و خروج از حساب از همین صفحه است.'],
   },
 ];
 
 export function OnboardingTour() {
   const { user } = useAuth();
-  const theme = useTheme();
+  const { data } = useApp();
   const [step, setStep] = useState<number | null>(null);
+  const isMember = user?.role === 'member';
+  const steps = isMember ? MEMBER_STEPS : STAFF_STEPS;
+  const member = user?.memberId ? data.members.find((m) => m.id === user.memberId) ?? null : null;
+  const profileDone = !isMember || Boolean(member?.profileCompletedAt);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -64,13 +139,28 @@ export function OnboardingTour() {
     return () => window.removeEventListener(ONBOARDING_EVENT, open);
   }, []);
 
-  // اولین ورود هر حساب: راهنما خودکار نمایش داده می‌شود
+  // اولین ورود هر حساب: راهنما اجباری و خودکار (بعد از تکمیل پروفایل عضو)
   useEffect(() => {
-    if (!user || user.mustChangePassword || typeof window === 'undefined') return;
+    if (!user || user.mustChangePassword || !profileDone || typeof window === 'undefined') return;
     if (window.localStorage.getItem(seenKey(user.username)) === '1') return;
     const t = setTimeout(() => setStep(0), 300);
     return () => clearTimeout(t);
-  }, [user]);
+  }, [user, profileDone]);
+
+  // با هر قدم، به همان صفحهٔ واقعی برو
+  useEffect(() => {
+    if (step === null) return;
+    const s = steps[Math.min(step, steps.length - 1)];
+    if (!s) return;
+    const t = setTimeout(() => {
+      try {
+        router.push(s.route as never);
+      } catch {
+        // نادیده گرفتن خطای ناوبری (مسیر همان صفحه)
+      }
+    }, 120);
+    return () => clearTimeout(t);
+  }, [step, steps]);
 
   const finish = () => {
     if (user && typeof window !== 'undefined') window.localStorage.setItem(seenKey(user.username), '1');
@@ -78,43 +168,40 @@ export function OnboardingTour() {
   };
 
   if (step === null) return null;
-  const s = STEPS[Math.min(step, STEPS.length - 1)];
-  const last = step >= STEPS.length - 1;
+  const s = steps[Math.min(step, steps.length - 1)];
+  const last = step >= steps.length - 1;
 
   return (
-    <Modal visible animationType="slide" onRequestClose={finish}>
-      <SafeAreaView edges={['top', 'bottom']} style={[styles.container, { backgroundColor: theme.background }]}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Card style={{ gap: Spacing.three }}>
-            <ThemedText type="subtitle">{s.title}</ThemedText>
-            <ThemedText>{s.text}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {`قدم ${toFaDigits(step + 1)} از ${toFaDigits(STEPS.length)}`}
-            </ThemedText>
-            <View style={styles.row}>
-              <AppButton
-                label={last ? 'شروع کنیم 🚀' : 'بعدی'}
-                onPress={() => (last ? finish() : setStep(step + 1))}
-                style={{ flex: 1 }}
-              />
-              {!last ? <AppButton label="رد شدن" variant="ghost" onPress={finish} /> : null}
-            </View>
-          </Card>
-        </ScrollView>
-      </SafeAreaView>
-    </Modal>
+    <View style={styles.overlay} pointerEvents="box-none">
+      <Card style={{ gap: Spacing.two }}>
+        <ThemedText type="subtitle">{s.title}</ThemedText>
+        {s.lines.map((line, i) => (
+          <ThemedText key={i} type="small">
+            {`• ${line}`}
+          </ThemedText>
+        ))}
+        <ThemedText type="small" themeColor="textSecondary">
+          {`قدم ${toFaDigits(step + 1)} از ${toFaDigits(steps.length)}`}
+        </ThemedText>
+        <AppButton
+          label={last ? 'شروع کنیم 🚀' : 'بعدی'}
+          onPress={() => (last ? finish() : setStep(step + 1))}
+        />
+      </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: {
-    flexGrow: 1,
-    justifyContent: 'center',
+  overlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     padding: Spacing.three,
-    alignSelf: 'center',
+    zIndex: 100,
     width: '100%',
     maxWidth: MaxContentWidth,
+    alignSelf: 'center',
   },
-  row: { flexDirection: 'row-reverse', gap: Spacing.two },
 });

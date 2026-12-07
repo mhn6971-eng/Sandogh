@@ -22,6 +22,7 @@ const member = (id: string, fullName: string): Member => ({
   baseUntilAban: 0,
   status: 'active',
   closedAt: null,
+  profileCompletedAt: '2024-03-21',
 });
 
 const payment = (patch: Partial<Payment>): Payment => ({

@@ -20,7 +20,7 @@ import { useTheme } from '@/theme/use-theme';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
-  const { data, updateMember, setAccountEmail } = useApp();
+  const { data, updateMember, completeMemberProfile, setAccountEmail } = useApp();
   const theme = useTheme();
 
   const member = user?.memberId ? data.members.find((m) => m.id === user.memberId) : null;
@@ -52,6 +52,14 @@ export default function ProfileScreen() {
         joinedAt: member.joinedAt,
         baseUntilAban: member.baseUntilAban,
       });
+      // با پر شدن هر سه مورد، پروفایل «تکمیل‌شده» ثبت می‌شود (برای حسابدار/مدیر)
+      if (phone.trim() && nid && fatherName.trim() && !member.profileCompletedAt) {
+        completeMemberProfile(member.id, {
+          phone: normalizeDigits(phone.trim()).replace(/[^\d]/g, ''),
+          nationalId: normalizeDigits(nid).replace(/[^\d]/g, ''),
+          fatherName: fatherName.trim(),
+        });
+      }
     }
     if (user) setAccountEmail(user.username, email);
     setSaved(true);

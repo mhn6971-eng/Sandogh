@@ -152,15 +152,18 @@ export default function MemberReportScreen() {
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>کل واریزی</SectionTitle>
-              <InfoRow label="ماندهٔ واریزی تا پایان آبان ۱۴۰۵" value=<Money value={report.baseUntilAban} /> />
-              <InfoRow label="جمع واریزی‌های ماهانه (آذر به بعد)" value=<Money value={report.monthlyPaidTotal} /> />
               <InfoRow label="کل واریزی‌های عضو" value=<Money value={report.totalContributions} /> strong />
               <InfoRow label="در انتظار تأیید (شمرده نمی‌شود)" value=<Money value={report.pendingTotal} /> tone={theme.warning} />
             </Card>
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>سود قراردادی (جدا از واریزی)</SectionTitle>
-              <InfoRow label="سود قراردادی هر سهم" value=<Money value={report.profitPerShare} /> />
+              <InfoRow label="سود هر سهم — ناخالص" value=<Money value={report.profitPerShare} /> strong />
+              <InfoRow label="سود هر سهم — خالص" value=<Money value={report.profitPerShareNet} /> />
+              <ThemedText type="small" themeColor="textSecondary">
+                «ناخالص» یعنی کل سود قراردادهای وام، شامل سود اقساطی که هنوز وصول نشده و قرار است بعداً حساب شود
+                (طلبکاری وام‌ها). «خالص» یعنی فقط سودی که تاکنون واقعاً وصول شده. مبنا و محاسبهٔ سود اعضا «ناخالص» است.
+              </ThemedText>
               <InfoRow label="سود ماهانهٔ هر سهم" value=<Money value={report.monthlyProfitPerShare} /> />
               {report.forfeitedMonths > 0 ? (
                 <InfoRow
@@ -170,7 +173,7 @@ export default function MemberReportScreen() {
                 />
               ) : null}
               <InfoRow
-                label={`سود قراردادی ${toFaDigits(report.member.shares)} سهم عضو (خالص)`}
+                label={`سود قراردادی ${toFaDigits(report.member.shares)} سهم عضو (منهای ماه‌های صفرشده)`}
                 value=<Money value={report.memberProfit} />
                 strong
               />

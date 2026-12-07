@@ -88,6 +88,17 @@ export default function BalanceScreen() {
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>موجودی صندوق — خالص و ناخالص</SectionTitle>
+          <InfoRow label="موجودی خالص" value=<Money value={report.netBalance} /> strong />
+          <InfoRow label="موجودی ناخالص" value=<Money value={report.grossBalance} /> strong tone={theme.primary} />
+          <ThemedText type="small" themeColor="textSecondary">
+            «خالص» یعنی فقط آنچه اکنون واقعاً نزد صندوق است (ماندهٔ اعلامی حساب‌ها منهای هزینه‌های ثبت‌شده) — بدون طلب‌هایی
+            که هنوز وصول نشده. «ناخالص» یعنی همین موجودی خالص «به‌علاوهٔ» طلبکاری وام‌ها: یعنی اقساطی که هنوز از
+            وام‌گیرنده‌ها گرفته نشده و قرار است بعداً وصول و حساب شود. پس ناخالص = خالص + اقساط وصول‌نشده.
+          </ThemedText>
+        </Card>
+
+        <Card style={{ gap: Spacing.two }}>
           <SectionTitle>۲. ماه بعد ({nextMonthName})، اگر پول‌ها برسند</SectionTitle>
           <InfoRow label="واریز اعضا (انتظار)" value=<Money value={report.nextMonthDepositsExpected} /> />
           <InfoRow label="اقساط وام (سررسید)" value=<Money value={report.nextMonthInstallmentsDue} /> />

@@ -23,7 +23,7 @@ import { useApp } from '@/shared/domain/store';
 import type { Loan, Member } from '@/shared/domain/types';
 import { baleConfigured, sendBaleText } from '@/shared/utils/bale';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 

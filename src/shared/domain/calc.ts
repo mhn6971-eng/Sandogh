@@ -232,8 +232,10 @@ export interface MemberReport {
   totalContributions: number;
   /** مجموع سهم‌های صندوق */
   totalShares: number;
-  /** سود قراردادی هر سهم */
+  /** سود قراردادی هر سهم (ناخالص: کل سود قراردادها — شامل اقساط وصول‌نشده که بعداً حساب می‌شود) */
   profitPerShare: number;
+  /** سود هر سهم — خالص: فقط سودِ وصول‌شده تا ماه انتخابی ÷ کل سهم‌ها */
+  profitPerShareNet: number;
   /** سود ماهانهٔ هر سهم = سود قراردادی ÷ profitMonths */
   monthlyProfitPerShare: number;
   /** تعداد ماه‌هایی که سودشان صفر شده (عدم واریز تا پایان ماه) */
@@ -294,7 +296,11 @@ export function memberReport(
   const totalContributions = baseUntilAban + monthlyPaidTotal;
 
   const totalShares = data.members.reduce((sum, m) => sum + m.shares, 0);
+  // ناخالص: کل سود قراردادهای وام (شامل سود اقساطی که هنوز وصول نشده و بعداً حساب می‌شود)
   const profitPerShare = totalShares > 0 ? Math.round(data.settings.totalContractualProfit / totalShares) : 0;
+  // خالص: فقط سودِ وصول‌شده تا ماه انتخابی
+  const collectedProfitTotal = data.loans.reduce((s, l) => s + loanSchedule(l, year, month, today).paidProfitPortion, 0);
+  const profitPerShareNet = totalShares > 0 ? Math.round(collectedProfitTotal / totalShares) : 0;
   const monthlyProfitPerShare = data.settings.profitMonths > 0 ? Math.round(profitPerShare / data.settings.profitMonths) : 0;
   const forfeitedMonths = rows.filter((r) => r.profitForfeited).length;
   const forfeitedProfit = forfeitedMonths * member.shares * monthlyProfitPerShare;
@@ -329,6 +335,7 @@ export function memberReport(
     totalContributions,
     totalShares,
     profitPerShare,
+    profitPerShareNet,
     monthlyProfitPerShare,
     forfeitedMonths,
     forfeitedProfit,
@@ -688,6 +695,10 @@ export interface FundBalanceReport {
   expensesTotal: number;
   /** حساب + اصل طلب − هزینهٔ جدید */
   balancePlusReceivables: number;
+  /** موجودی خالص = ماندهٔ اعلامی − هزینه‌ها (آنچه اکنون واقعاً نزد صندوق است؛ بدون طلب‌های وصول‌نشده) */
+  netBalance: number;
+  /** موجودی ناخالص = موجودی خالص + ماندهٔ اقساط وصول‌نشده (طلبکاری وام‌ها که بعداً وصول و حساب می‌شود) */
+  grossBalance: number;
   /** حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد) */
   accountIfAllRemainingArrive: number;
   /** برنامهٔ ماه بعد: واریز اعضا (انتظار) */
@@ -728,6 +739,8 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
     unpaidPrincipalTotal,
     expensesTotal,
     balancePlusReceivables: announcedBalance + unpaidPrincipalTotal - expensesTotal,
+    netBalance: announcedBalance - expensesTotal,
+    grossBalance: announcedBalance - expensesTotal + loans.remainingTotal,
     accountIfAllRemainingArrive: announcedBalance + loans.remainingTotal - expensesTotal,
     nextMonthDepositsExpected,
     nextMonthInstallmentsDue: nextMonthDue,

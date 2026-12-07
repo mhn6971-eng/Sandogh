@@ -17,7 +17,7 @@ import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import type { UserMessage } from '@/shared/domain/types';
 import { alertDialog } from '@/shared/utils/dialog';
-import { formatRial, toFaDigits } from '@/shared/utils/format';
+import { toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, formatJalaliShort } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';

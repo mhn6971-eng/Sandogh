@@ -10,10 +10,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AmountField, Card, Money, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { Card, Money, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { loanCalcPreview } from '@/shared/domain/loan-calc';
 import { useApp } from '@/shared/domain/store';
-import { formatNumber, formatRial, formatRialOnly, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRialOnly, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, isoToJalali, jalaliToISO, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -71,7 +71,7 @@ export default function LoanCalcScreen() {
             keyboardType="number-pad"
             placeholder="مثلاً ۲۰۰٬۰۰۰٬۰۰۰"
           />
-          <AmountField
+          <TextField
             label="درصد سود قرارداد"
             value={pctText}
             onChangeText={setPctText}

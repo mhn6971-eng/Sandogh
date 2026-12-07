@@ -9,7 +9,7 @@ import { AppButton, Card, Money, TableHead, ZebraRow } from '@/shared/components
 import { installmentSchedule } from '@/shared/domain/calc';
 import type { Loan } from '@/shared/domain/types';
 import { JALALI_MONTHS } from '@/shared/utils/jalali';
-import { formatRial, toFaDigits } from '@/shared/utils/format';
+import { toFaDigits } from '@/shared/utils/format';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 

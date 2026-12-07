@@ -18,7 +18,7 @@ import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ERA_START, isPaymentLate, monthlyReport, overdueDeposits } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
-import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, formatJalaliShort, isoToJalali, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';

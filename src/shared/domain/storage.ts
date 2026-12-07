@@ -42,6 +42,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       baseUntilAban: base > 0 ? base : shares * SETTINGS.basePerShareUntilAban1405,
       status: m.status === 'closed' ? 'closed' : 'active',
       closedAt: typeof m.closedAt === 'string' && m.closedAt ? m.closedAt : null,
+      profileCompletedAt: typeof m.profileCompletedAt === 'string' && m.profileCompletedAt ? m.profileCompletedAt : null,
     });
   }
 

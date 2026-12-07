@@ -71,6 +71,7 @@ export function seedMembers(): Member[] {
     baseUntilAban: shares * SETTINGS.basePerShareUntilAban1405,
     status: 'active',
     closedAt: null,
+    profileCompletedAt: null,
   }));
 }
 

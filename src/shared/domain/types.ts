@@ -28,6 +28,8 @@ export interface Member {
   status: 'active' | 'closed';
   /** تاریخ اتمام عضویت/تسویه (شمسی) — بعد از ماه تسویه، مقرر ماهانه‌ای برای عضو نیست */
   closedAt: ISODate | null;
+  /** تاریخ تکمیل پروفایل توسط عضو (شماره تماس/کد ملی/نام پدر) — null = هنوز تکمیل نشده */
+  profileCompletedAt: ISODate | null;
 }
 
 export type PaymentMethod = 'card' | 'sheba' | 'hesab';
