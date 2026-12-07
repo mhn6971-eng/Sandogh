@@ -264,6 +264,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       fundLoanPaidMonths: num(saved.fundLoanPaidMonths, SETTINGS.fundLoanPaidMonths),
       baleBotToken: str(saved.baleBotToken),
       baleChannelId: str(saved.baleChannelId),
+      baleBackupChannel: str(saved.baleBackupChannel ?? ''),
       cloudUrl: str(saved.cloudUrl) || SETTINGS.cloudUrl,
       cloudSyncToken: str(saved.cloudSyncToken),
       paymentReviewers: isRecord(saved.paymentReviewers)

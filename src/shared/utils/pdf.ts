@@ -20,8 +20,9 @@ export interface PdfResult {
 
 /** عرض ثابت عکس‌برداری (پیکسل) — کیفیت خروجی روی همهٔ دستگاه‌ها یکسان */
 const CAPTURE_WIDTH_PX = 900;
-/** ارتفاع محتوای هر صفحهٔ A4 با این عرض: 900 × 297/210 ≈ 1273.7px */
-const PAGE_CONTENT_PX = (CAPTURE_WIDTH_PX * 297) / 210;
+/** ارتفاع محتوای هر صفحهٔ A4 با این عرض — داخل «جعبهٔ قابل‌چاپ» (با حاشیهٔ ۱۲/۱۰/۱۲ میلی‌متر):
+ *  عمودی: (297−22) × 900/(210−24) ≈ 1330px · افقی: (210−22) × 900/(297−24) ≈ 620px */
+const PAGE_CONTENT_PX = ((297 - 22) * CAPTURE_WIDTH_PX) / (210 - 24);
 const PIXEL_RATIO = 2;
 
 export function resolveElement(element: unknown): HTMLElement | null {
@@ -80,8 +81,8 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
 
   // جهت صفحه خودکار: جدول «پهن» (۵ ستون به بالا) افقی؛ محتوای دراز/باریک عمودی و چندصفحه‌ای
   const landscape = maxCells >= 5;
-  // ارتفاع محتوای هر صفحه با جهت انتخابی (افقی: 900 × 210/297 ≈ 636px)
-  const pageContentPx = landscape ? (CAPTURE_WIDTH_PX * 210) / 297 : PAGE_CONTENT_PX;
+  // ارتفاع محتوای هر صفحه با جهت انتخابی — داخل جعبهٔ قابل‌چاپ
+  const pageContentPx = landscape ? ((210 - 22) * CAPTURE_WIDTH_PX) / (297 - 24) : PAGE_CONTENT_PX;
   // برش‌ها روی شکاف بین عناصر می‌افتند تا متن/ردیفی بین دو کاغذ نیفتد
   const slices = planSlices(totalHeight, pageContentPx, cutPoints);
 
@@ -109,12 +110,35 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
 
+  // حاشیهٔ استاندارد A4 — محتوا «متناسب کاغذ» و داخل جعبهٔ قابل‌چاپ
+  const MARGIN_X = 12;
+  const MARGIN_TOP = 10;
+  const MARGIN_BOTTOM = 12;
+  const printableW = pageWidth - MARGIN_X * 2;
+  const printableH = pageHeight - MARGIN_TOP - MARGIN_BOTTOM;
+
   sliceImages.forEach((slice, i) => {
     if (i > 0) pdf.addPage();
-    // برش‌های کامل دقیقاً یک صفحه‌اند؛ آخرین برش کوتاه‌تر، با ارتفاع متناسب (بدون کشیدگی)
-    const drawHeight = (slice.heightPx / pageContentPx) * pageHeight;
-    pdf.addImage(slice.dataUrl, 'JPEG', 0, 0, pageWidth, drawHeight);
+    // برش‌های کامل دقیقاً ارتفاع جعبهٔ قابل‌چاپ را پر می‌کنند؛ آخرین برش کوتاه‌تر، بدون کشیدگی
+    const drawHeight = (slice.heightPx / pageContentPx) * printableH;
+    pdf.addImage(slice.dataUrl, 'JPEG', MARGIN_X, MARGIN_TOP, printableW, drawHeight);
   });
+
+  // شمارهٔ صفحه در حاشیهٔ پایین
+  const api = pdf as unknown as {
+    getNumberOfPages(): number;
+    setPage(n: number): void;
+    setFontSize(n: number): void;
+    setTextColor(n: number): void;
+    text(t: string, x: number, y: number, opts?: { align?: string }): void;
+  };
+  const total = api.getNumberOfPages();
+  for (let i = 1; i <= total; i += 1) {
+    api.setPage(i);
+    api.setFontSize(8);
+    api.setTextColor(130);
+    api.text(`${i} / ${total}`, pageWidth / 2, pageHeight - 5, { align: 'center' });
+  }
 
   const blob = pdf.output('blob');
   return { url: URL.createObjectURL(blob), filename };

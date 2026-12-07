@@ -31,7 +31,8 @@ export const SETTINGS: AppData['settings'] = {
   fundLoanStartMonth: 10,
   fundLoanPaidMonths: 0,
   baleBotToken: '', // توکن ربات بله — در «تنظیمات» توسط حسابدار وارد می‌شود
-  baleChannelId: '', // شناسهٔ کانال بلهٔ صندوق
+  baleChannelId: '', // کانال گزارشات بله (فیش‌ها و PDFها)
+  baleBackupChannel: '', // کانال مخصوص بک‌آپ برنامه در بله
   cloudUrl: 'https://eetqijxiskgyagqtsmcp.supabase.co', // پروژهٔ Supabase صندوق
   cloudSyncToken: '', // توکن همگام‌سازی — در «تنظیمات» وارد می‌شود
   paymentReviewers: { manager: '', accountant: '' }, // خالی = خودکار: اولین مدیر/حسابدار (بر اساس نام کاربری)

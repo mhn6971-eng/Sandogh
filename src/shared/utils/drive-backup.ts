@@ -10,6 +10,8 @@
 
 import type { AppData } from '@/shared/domain/types';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
+import { baleConfigured, sendBaleDocument } from '@/shared/utils/bale';
+import { toFaDigits } from '@/shared/utils/format';
 
 export const BACKUP_FILE_NAME = 'sandogh-backup-latest.json';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -104,6 +106,39 @@ async function driveFetch(url: string, init: RequestInit, token: string): Promis
  * اجرای پشتیبان‌گیری: اگر پیکربندی کامل باشد، فایل «آخرین نسخه» را در درایو
  * ایجاد یا به‌روزرسانی می‌کند. خروجی = پیام وضعیت برای نمایش.
  */
+/** بک‌آپ در کانال بله — مستقل از درایو؛ برای جلوگیری از اسپام «روزی یک بار» (مگر force) */
+export async function runBaleBackup(
+  settings: AppData['settings'],
+  data: AppData,
+  opts?: { force?: boolean },
+): Promise<string | null> {
+  const target = { token: settings.baleBotToken ?? '', channelId: settings.baleBackupChannel ?? '' };
+  if (!baleConfigured(target)) return null;
+  const key = 'sandogh:bale-backup:last';
+  const today = todayISO();
+  if (!opts?.force) {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(key) === today) return null;
+    } catch {
+      /* حالت خصوصی مرورگر */
+    }
+  }
+  const content = buildBackupContent(data);
+  const j = isoToJalali(today);
+  const filename = `sandogh-backup-${j.jy}-${String(j.jm).padStart(2, '0')}.json`;
+  const result = await sendBaleDocument(target, {
+    blob: new Blob([content], { type: 'application/json' }),
+    filename,
+    caption: `نسخهٔ پشتیبان صندوق — ${toFaDigits(`${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`)}`,
+  });
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, today);
+  } catch {
+    /* ignore */
+  }
+  return result.ok ? 'بک‌آپ در کانال بله ارسال شد.' : null;
+}
+
 export async function runDriveBackup(settings: AppData['settings'], data: AppData): Promise<string> {
   const clientId = settings.driveClientId?.trim();
   const folderId = settings.driveFolderId?.trim();

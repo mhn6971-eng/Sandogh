@@ -55,7 +55,7 @@ function SummaryBox({ label, value, tone }: { label: string; value: ReactNode; t
 }
 
 export default function LoansScreen() {
-  const { data, addLoan, updateLoan, deleteLoan, addInstallmentReceipt, deleteInstallmentReceipt } = useApp();
+  const { data, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, deleteInstallmentReceipt } = useApp();
   const { user } = useAuth();
   const role = user?.role ?? 'member';
   /** فقط حسابدار وام ثبت/ویرایش/حذف می‌کند و فیش قسط می‌گذارد */
@@ -418,11 +418,33 @@ export default function LoansScreen() {
                       <>
                         <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(loan.id)} style={styles.rowButton} />
                         <AppButton
-                          label="حذف"
+                          label="تسویه و بایگانی"
+                          variant="secondary"
+                          onPress={() =>
+                            confirmDialog('تسویه و بایگانی', `${loan.id} تسویه شد و به «سابقهٔ وام‌ها» منتقل می‌شود.`, () => closeLoan(loan.id, 'settled'), {
+                              confirmLabel: 'تسویه شد',
+                            })
+                          }
+                          style={styles.rowButton}
+                        />
+                        <AppButton
+                          label="فسخ و بایگانی"
+                          variant="ghost"
+                          onPress={() =>
+                            confirmDialog('فسخ و بایگانی', `${loan.id} فسخ و به «سابقهٔ وام‌ها» منتقل می‌شود.`, () => closeLoan(loan.id, 'cancelled'), {
+                              confirmLabel: 'فسخ شد',
+                              destructive: true,
+                            })
+                          }
+                          style={styles.rowButton}
+                        />
+                        <AppButton
+                          label="حذف کامل"
                           variant="danger"
                           onPress={() =>
-                            confirmDialog('حذف وام', `${loan.id} (${loan.borrowerName}) حذف شود؟ رسیدهای آن هم حذف می‌شوند.`, () => deleteLoan(loan.id), {
+                            confirmDialog('حذف کامل وام', `${loan.id} (${loan.borrowerName}) برای همیشه حذف شود؟ رسیدهای آن هم حذف می‌شوند — فقط برای ثبت اشتباهی.`, () => deleteLoan(loan.id), {
                               confirmLabel: 'حذف',
+                              destructive: true,
                             })
                           }
                           style={styles.rowButton}
@@ -517,6 +539,31 @@ export default function LoansScreen() {
             مبالغ به ریال · {formatNumber(visibleLoans.length)} وام
           </ThemedText>
         </View>
+        {(() => {
+          const archived = data.loans.filter((l) => (l.status ?? 'active') !== 'active');
+          if (archived.length === 0) return null;
+          return (
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>📑 سابقهٔ وام‌ها (تسویه‌شده / فسخ‌شده)</SectionTitle>
+              {archived.map((l) => (
+                <View key={l.id} style={styles.loanHeader}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <ThemedText type="smallBold">
+                      {l.id} — {l.borrowerName}{' '}
+                      <ThemedText type="small" style={{ color: l.status === 'settled' ? theme.success : theme.danger }}>
+                        {l.status === 'settled' ? 'تسویه‌شده' : 'فسخ‌شده'}
+                      </ThemedText>
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      اصل {formatRial(l.principal)} · {l.installments} قسط · {l.paidInstallments} قسط پرداختی ·{' '}
+                      {l.closedAt ? formatJalaliShort(l.closedAt) : '—'}
+                    </ThemedText>
+                  </View>
+                </View>
+              ))}
+            </Card>
+          );
+        })()}
         <LoanScheduleModal
           loan={data.loans.find((l) => l.id === scheduleLoanId) ?? null}
           onClose={() => setScheduleLoanId(null)}

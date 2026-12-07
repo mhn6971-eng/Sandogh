@@ -20,7 +20,7 @@ import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanPenalty, loanSchedule, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
 import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -282,6 +282,33 @@ export default function MemberReportScreen() {
             </Card>
 
 
+            {/* سابقهٔ وام‌ها — فعال + تسویه‌شده/فسخ‌شده (برای مدیر/حسابدار و خود عضو) */}
+            {report && memberLoanHistory(data, report.member.username).length > 0 ? (
+              <Card style={{ gap: Spacing.two }}>
+                <SectionTitle>📑 سابقهٔ وام‌ها</SectionTitle>
+                {memberLoanHistory(data, report.member.username).map((l) => (
+                  <View key={l.id} style={{ gap: 2 }}>
+                    <ThemedText type="smallBold">
+                      {l.id} — اصل {formatRial(l.principal)} · {l.installments} قسط ({l.paidInstallments} پرداختی){' '}
+                      <ThemedText
+                        type="small"
+                        style={{ color: (l.status ?? 'active') === 'active' ? theme.primary : l.status === 'settled' ? theme.success : theme.danger }}
+                      >
+                        {(l.status ?? 'active') === 'active' ? '● فعال' : l.status === 'settled' ? '● تسویه‌شده' : '● فسخ‌شده'}
+                      </ThemedText>
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {l.disbursedAt ? `واریزی ${formatJalaliShort(l.disbursedAt)}` : 'تاریخ واریزی ندارد'}
+                      {l.closedAt ? ` — بایگانی ${formatJalaliShort(l.closedAt)}` : ''}
+                    </ThemedText>
+                  </View>
+                ))}
+                <ThemedText type="small" themeColor="textSecondary">
+                  وام‌های تسویه‌شده/فسخ‌شده حذف نمی‌شوند و برای همیشه در سابقه می‌مانند.
+                </ThemedText>
+              </Card>
+            ) : null}
+
             {/* کیف پول و تاریخچهٔ تراکنش‌ها — دسته‌ها جدا، بدون ادغام */}
             {ledger ? (
               <Card style={{ gap: Spacing.two }}>
@@ -307,7 +334,7 @@ export default function MemberReportScreen() {
                           title: `تاریخچهٔ تراکنش‌ها — ${ledger.member.fullName}`,
                           headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در مانده', 'مانده (ریال)', 'وضعیت'],
                           rows: ledger.rows.map((r) => [
-                            r.date,
+                            r.dateLabel,
                             r.label,
                             String(r.amount),
                             String(r.balanceDelta),
@@ -429,9 +456,9 @@ export default function MemberReportScreen() {
           </View>
           <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
             {ledger?.rows.map((r, i) => (
-              <View key={`${r.date}-${r.kind}-${i}`} style={styles.ledgerRow}>
+              <View key={`${r.dateLabel}-${r.kind}-${i}`} style={styles.ledgerRow}>
                 <ThemedText type="small" themeColor="textSecondary" style={{ width: '20%' }}>
-                  {formatJalaliShort(r.date)}
+                  {r.dateLabel}
                 </ThemedText>
                 <ThemedText type="small" style={{ width: '46%' }}>
                   {r.label}

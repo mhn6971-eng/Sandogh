@@ -969,53 +969,74 @@ function BaleCard() {
 
   const [token, setToken] = useState(data.settings.baleBotToken);
   const [channelId, setChannelId] = useState(data.settings.baleChannelId);
+  const [backupChannel, setBackupChannel] = useState(data.settings.baleBackupChannel ?? '');
   const [saved, setSaved] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const [testing, setTesting] = useState<'reports' | 'backup' | null>(null);
+
+  const testSend = async (kind: 'reports' | 'backup') => {
+    if (testing) return;
+    setTesting(kind);
+    try {
+      const target = { token, channelId: kind === 'reports' ? channelId : backupChannel };
+      const result = await sendBaleText(
+        target,
+        kind === 'reports' ? '✅ تست کانال گزارشات — صندوق شب‌زنده‌داران' : '✅ تست کانال بک‌آپ — صندوق شب‌زنده‌داران',
+      );
+      if (result.ok && result.confirmed) {
+        alertDialog('موفق ✓', 'پیام تست در کانال قرار گرفت.');
+      } else if (result.ok) {
+        alertDialog('ارسال شد', 'درخواست ارسال شد؛ اگر پیام در کانال نیامد، توکن/کانال را بررسی کنید.');
+      } else {
+        alertDialog('ناموفق', result.error ?? 'ارسال ممکن نشد.');
+      }
+    } finally {
+      setTesting(null);
+    }
+  };
 
   return (
     <Card style={{ gap: Spacing.two }}>
-      <SectionTitle>🔗 بله (Bale)</SectionTitle>
+      <SectionTitle>🔗 بله (Bale) — دو کانال</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        توکن ربات و شناسهٔ کانال را از «@BotBale» بگیرید. با دکمهٔ «ارسال» کنار هر خروجی، PDF در همان کانال قرار می‌گیرد؛
-        فیش‌های اعضا هم (همراه توضیحاتشان) برای شما ارسال می‌شود.
+        توکن ربات و شناسهٔ کانال‌ها را از «@BotBale» بگیرید. «کانال گزارشات» جای فیش‌های اعضا و خروجی‌های PDF است؛ «کانال
+        بک‌آپ» فقط مخصوص نسخه‌های پشتیبان برنامه است.
       </ThemedText>
       <TextField label="توکن ربات بله" value={token} onChangeText={(t) => { setToken(t); setSaved(false); }} placeholder="مثال: 123456789:ABCdef…" />
-      <TextField label="شناسهٔ کانال بله" value={channelId} onChangeText={(t) => { setChannelId(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
+      <TextField label="کانال گزارشات (فیش‌ها و PDF)" value={channelId} onChangeText={(t) => { setChannelId(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
+      <TextField label="کانال بک‌آپ برنامه" value={backupChannel} onChangeText={(t) => { setBackupChannel(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
       <View style={styles.row}>
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
           variant="primary"
           onPress={() => {
-            setBaleSettings({ token, channelId });
+            setBaleSettings({ token, channelId, backupChannel });
             setSaved(true);
           }}
           style={{ flex: 1 }}
         />
         <AppButton
-          label={testing ? 'در حال تست…' : 'تست ارسال'}
+          label={testing === 'reports' ? 'در حال تست…' : 'تست گزارشات'}
           variant="secondary"
-          disabled={testing}
-          onPress={async () => {
-            setTesting(true);
-            try {
-              const result = await sendBaleText({ token, channelId }, '✅ تست ارسال از صندوق شب‌زنده‌داران');
-              if (result.ok && result.confirmed) {
-                alertDialog('موفق ✓', 'پیام تست در کانال بله قرار گرفت.');
-              } else if (result.ok) {
-                alertDialog('ارسال شد', 'درخواست ارسال شد؛ اگر پیام در کانال نیامد، توکن/کانال را بررسی کنید.');
-              } else {
-                alertDialog('ناموفق', result.error ?? 'ارسال ممکن نشد.');
-              }
-            } finally {
-              setTesting(false);
-            }
+          disabled={testing !== null}
+          onPress={() => {
+            void testSend('reports');
+          }}
+          style={{ flex: 1 }}
+        />
+        <AppButton
+          label={testing === 'backup' ? 'در حال تست…' : 'تست بک‌آپ'}
+          variant="secondary"
+          disabled={testing !== null}
+          onPress={() => {
+            void testSend('backup');
           }}
           style={{ flex: 1 }}
         />
       </View>
       {baleConfigured({ token: data.settings.baleBotToken, channelId: data.settings.baleChannelId }) ? (
         <ThemedText type="small" themeColor="textSecondary">
-          وضعیت فعلی: تنظیمات بله ذخیره شده است.
+          وضعیت فعلی: تنظیمات بله ذخیره شده است
+          {data.settings.baleBackupChannel ? ' — هر بک‌آپ در کانال بک‌آپ هم قرار می‌گیرد.' : ' — کانال بک‌آپ هنوز تعیین نشده است.'}
         </ThemedText>
       ) : (
         <ThemedText type="small" style={{ color: theme.warning }}>

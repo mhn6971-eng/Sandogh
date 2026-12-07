@@ -2,8 +2,8 @@
  * کیف پول و تاریخچهٔ تراکنش‌های عضو — دفتر یکپارچه با رعایت قوانین مالی:
  * - هر واریز = یک ردیف (واریزهای چندنوبتی جدا می‌مانند).
  * - واریزی / سود / وام / کسری «هرگز ادغام نمی‌شوند»؛ هر ردیف برچسب دستهٔ خودش را دارد.
- * - «ماندهٔ تراکمی» فقط از واریزها (و ماندهٔ پایه) جمع می‌شود؛ وام «بدهی» است و روی مانده اثر ندارد.
- * - سود و کسری هم با مبلغ جدا نشان داده می‌شوند (بدون اثر در ماندهٔ واریزی).
+ * - «ماندهٔ تراکمی» فقط از واریزهای تأییدشده + ماندهٔ پایه جمع می‌شود؛ وام «بدهی» است و روی مانده اثر ندارد.
+ * - همهٔ تاریخ‌ها شمسی؛ ردیف‌های ماهانه با «سال/ماه شمسی» برچسب می‌خورند (بدون تاریخ ساختگی میلادی).
  */
 
 import type { AppData, ISODate, Member } from './types';
@@ -19,11 +19,14 @@ import {
   paidOfMember,
   shortageOf,
 } from './calc';
+import { isoToJalali } from '@/shared/utils/jalali';
+import { toFaDigits } from '@/shared/utils/format';
 
 export type LedgerKind = 'base' | 'deposit' | 'pending' | 'shortage' | 'profit' | 'loan_received' | 'loan_installment';
 
 export interface LedgerRow {
-  date: ISODate;
+  /** تاریخ شمسی برای نمایش — مثال «۱۴۰۵/۰۹/۱۵» یا «۱۴۰۵/۱۰» برای ردیف‌های ماهانه */
+  dateLabel: string;
   year: number;
   month: number;
   kind: LedgerKind;
@@ -61,16 +64,16 @@ const KIND_LABELS: Record<LedgerKind, string> = {
   loan_installment: 'پرداخت قسط وام',
 };
 
-function monthEnd(year: number, month: number): ISODate {
-  // روز ۳۰ ماه (برای ترتیب‌بندی — تاریخ دقیقِ بدون سند تعیین نمی‌شود)
-  return `${year}-${String(month).padStart(2, '0')}-30`;
+function jalaliMonthLabel(y: number, m: number): string {
+  return toFaDigits(`${y}/${String(m).padStart(2, '0')}`);
 }
 
 export function memberLedger(data: AppData, member: Member, today: ISODate): LedgerReport {
   interface Raw {
-    date: ISODate;
+    dateLabel: string;
     year: number;
     month: number;
+    day: number;
     kind: LedgerKind;
     label: string;
     amount: number;
@@ -79,12 +82,17 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
   }
   const raws: Raw[] = [];
 
+  // سقف ماه جاری — «شمسی به شمسی» (مقایسهٔ میلادی با شمسی = سال‌ها ردیف ساختگی!)
+  const tj = isoToJalali(today);
+  const todayKey = tj.jy * 12 + tj.jm;
+
   // ماندهٔ پایه
   if (member.baseUntilAban > 0) {
     raws.push({
-      date: `${ERA_START.year}-08-30`,
+      dateLabel: jalaliMonthLabel(ERA_START.year, 8),
       year: ERA_START.year,
       month: 8,
+      day: 30,
       kind: 'base',
       label: KIND_LABELS.base,
       amount: member.baseUntilAban,
@@ -96,10 +104,14 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
   // واریزهای ماهانه — هر واریز یک ردیف
   for (const p of data.payments.filter((x) => x.memberId === member.id)) {
     const confirmed = p.review === 'confirmed';
+    const pj = p.depositDate ? isoToJalali(p.depositDate) : { jy: p.year, jm: p.month, jd: 0 };
     raws.push({
-      date: p.depositDate ?? monthEnd(p.year, p.month),
+      dateLabel: p.depositDate
+        ? toFaDigits(`${pj.jy}/${String(pj.jm).padStart(2, '0')}/${String(pj.jd).padStart(2, '0')}`)
+        : jalaliMonthLabel(p.year, p.month),
       year: p.year,
       month: p.month,
+      day: pj.jd,
       kind: confirmed ? 'deposit' : 'pending',
       label: `${KIND_LABELS[confirmed ? 'deposit' : 'pending']} — ${p.year}/${p.month}`,
       amount: p.amount,
@@ -108,19 +120,24 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
     });
   }
 
-  // کسری و سود ماهانه (از آذر ۱۴۰۵ تا ماه جاری)
-  const todayJ = today.slice(0, 7); // برای سقف ماه
+  // کسری و سود ماهانه (از آذر ۱۴۰۵ تا ماه جاری شمسی — فقط ماه‌های واقعی)
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
-  while (`${y}-${String(m).padStart(2, '0')}` <= todayJ) {
+  const totalShares = data.members.reduce((sum, mm) => sum + mm.shares, 0);
+  const profitPerShare = totalShares > 0 ? Math.round(data.settings.totalContractualProfit / totalShares) : 0;
+  const mps = data.settings.profitMonths > 0 ? Math.round(profitPerShare / data.settings.profitMonths) : 0;
+  let guard = 0;
+  while (y * 12 + m <= todayKey && guard < 1200) {
+    guard += 1;
     const due = dueOfMember(data.settings, member, y, m);
     const paid = paidOfMember(data.payments, member.id, y, m);
     const shortage = shortageOf(due, paid);
     if (shortage > 0) {
       raws.push({
-        date: monthEnd(y, m),
+        dateLabel: jalaliMonthLabel(y, m),
         year: y,
         month: m,
+        day: 30,
         kind: 'shortage',
         label: `${KIND_LABELS.shortage} — ${y}/${m}`,
         amount: shortage,
@@ -129,20 +146,18 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
       });
     }
     // فرمول دقیقاً مطابق calc.ts: سود ماهانهٔ هر سهم = (سود قراردادی ÷ کل سهم‌ها) ÷ profitMonths
-    const totalShares = data.members.reduce((sum, mm) => sum + mm.shares, 0);
-    const profitPerShare = totalShares > 0 ? Math.round(data.settings.totalContractualProfit / totalShares) : 0;
-    const mps = data.settings.profitMonths > 0 ? Math.round(profitPerShare / data.settings.profitMonths) : 0;
-    const profit = isProfitForfeited(data, member, y, m) ? 0 : mps * member.shares;
+    const profit = isProfitForfeited(data, member, y, m, today) ? 0 : mps * member.shares;
     if (profit > 0) {
       raws.push({
-        date: monthEnd(y, m),
+        dateLabel: jalaliMonthLabel(y, m),
         year: y,
         month: m,
+        day: 30,
         kind: 'profit',
         label: `${KIND_LABELS.profit} — ${y}/${m}`,
         amount: profit,
         delta: 0,
-        status: isProfitForfeited(data, member, y, m) ? 'صفر (عدم واریز)' : 'تعلق‌گرفته',
+        status: 'تعلق‌گرفته',
       });
     }
     m += 1;
@@ -152,13 +167,15 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
     }
   }
 
-  // وام‌ها: دریافت + اقساط (بدون اثر در ماندهٔ واریزی)
+  // وام‌ها: دریافت + اقساط (بدون اثر در ماندهٔ واریزی) — تاریخ‌ها شمسی
   for (const loan of memberLoans(data, member.username)) {
     const disb = loan.disbursedAt ?? today;
+    const dj = isoToJalali(disb);
     raws.push({
-      date: disb,
-      year: Number(disb.slice(0, 4)),
-      month: Number(disb.slice(5, 7)),
+      dateLabel: toFaDigits(`${dj.jy}/${String(dj.jm).padStart(2, '0')}/${String(dj.jd).padStart(2, '0')}`),
+      year: dj.jy,
+      month: dj.jm,
+      day: dj.jd,
       kind: 'loan_received',
       label: `${KIND_LABELS.loan_received} — ${loan.id}`,
       amount: loan.principal,
@@ -167,10 +184,12 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
     });
     for (const r of data.installmentReceipts.filter((x) => x.loanId === loan.id)) {
       const rdate = r.date ?? disb;
+      const rj = isoToJalali(rdate);
       raws.push({
-        date: rdate,
-        year: Number(rdate.slice(0, 4)),
-        month: Number(rdate.slice(5, 7)),
+        dateLabel: toFaDigits(`${rj.jy}/${String(rj.jm).padStart(2, '0')}/${String(rj.jd).padStart(2, '0')}`),
+        year: rj.jy,
+        month: rj.jm,
+        day: rj.jd,
         kind: 'loan_installment',
         label: `${KIND_LABELS.loan_installment} — ${loan.id}`,
         amount: r.amount,
@@ -178,13 +197,14 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
         status: r.trackingNumber ? `فیش ${r.trackingNumber}` : 'فیش‌دار',
       });
     }
-    // اقساط اعلامیِ بدون فیش (paidInstallments) — فقط در صورتی که رسید کمتر باشد
+    // اقساط اعلامیِ بدون فیش (paidInstallments بیشتر از رسیدها)
     const declared = loan.paidInstallments - effectivePaidInstallments(loan, data.installmentReceipts);
-    for (let i = 0; i < declared; i += 1) {
+    for (let i = 0; i < declared && i < 600; i += 1) {
       raws.push({
-        date: monthEnd(Number(disb.slice(0, 4)), Number(disb.slice(5, 7))),
-        year: Number(disb.slice(0, 4)),
-        month: Number(disb.slice(5, 7)),
+        dateLabel: jalaliMonthLabel(dj.jy, dj.jm),
+        year: dj.jy,
+        month: dj.jm,
+        day: 1,
         kind: 'loan_installment',
         label: `قسط اعلامی (بدون فیش) — ${loan.id}`,
         amount: loanInstallment(loan),
@@ -197,14 +217,14 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
   raws.sort((a, b) => {
     const c = compareYearMonth(a.year, a.month, b.year, b.month);
     if (c !== 0) return c;
-    return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+    return a.day - b.day;
   });
 
   let balance = 0;
   const rows: LedgerRow[] = raws.map((r) => {
     balance += r.delta;
     return {
-      date: r.date,
+      dateLabel: r.dateLabel,
       year: r.year,
       month: r.month,
       kind: r.kind,

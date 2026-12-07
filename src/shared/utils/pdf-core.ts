@@ -82,19 +82,39 @@ export function buildPdfFromImage(image: PdfImage): InstanceType<typeof jsPDF> {
 
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const imageHeight = (image.heightPx * pageWidth) / image.widthPx;
 
-  let heightLeft = imageHeight;
-  let position = 0;
+  // حاشیهٔ استاندارد A4 — محتوا لبه‌به‌لبهٔ کاغذ چاپ نمی‌شود
+  const MARGIN_X = 12;
+  const MARGIN_TOP = 10;
+  const MARGIN_BOTTOM = 12;
+  const printableW = pageWidth - MARGIN_X * 2;
+  const printableH = pageHeight - MARGIN_TOP - MARGIN_BOTTOM;
 
-  pdf.addImage(image.dataUrl, 'JPEG', 0, position, pageWidth, imageHeight, undefined, 'FAST');
-  heightLeft -= pageHeight;
+  const imageHeight = (image.heightPx * printableW) / image.widthPx;
 
-  while (heightLeft > 0.5) {
-    position = heightLeft - imageHeight;
-    pdf.addPage();
-    pdf.addImage(image.dataUrl, 'JPEG', 0, position, pageWidth, imageHeight, undefined, 'FAST');
-    heightLeft -= pageHeight;
+  let page = 0;
+  while (page === 0 || imageHeight - page * printableH > 0.5) {
+    if (page > 0) pdf.addPage();
+    // هر صفحه پنجره‌ای از همان تصویر بلند است؛ داخل جعبهٔ قابل‌چاپ
+    pdf.addImage(image.dataUrl, 'JPEG', MARGIN_X, MARGIN_TOP - page * printableH, printableW, imageHeight, undefined, 'FAST');
+    page += 1;
+    if (page > 400) break;
+  }
+
+  // شمارهٔ صفحه در حاشیهٔ پایین
+  const api = pdf as unknown as {
+    getNumberOfPages(): number;
+    setPage(n: number): void;
+    setFontSize(n: number): void;
+    setTextColor(n: number): void;
+    text(t: string, x: number, y: number, opts?: { align?: string }): void;
+  };
+  const total = api.getNumberOfPages();
+  for (let i = 1; i <= total; i += 1) {
+    api.setPage(i);
+    api.setFontSize(8);
+    api.setTextColor(130);
+    api.text(`${i} / ${total}`, pageWidth / 2, pageHeight - 5, { align: 'center' });
   }
 
   return pdf;

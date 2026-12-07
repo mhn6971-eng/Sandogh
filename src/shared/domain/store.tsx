@@ -95,6 +95,7 @@ export interface AppApi {
   addLoan: (input: LoanInput) => { ok: true } | { ok: false; error: string };
   updateLoan: (id: string, patch: Partial<LoanInput>) => void;
   deleteLoan: (id: string) => void;
+  closeLoan: (id: string, status: 'settled' | 'cancelled') => void;
   addExpense: (input: ExpenseInput) => Expense;
   updateExpense: (id: string, patch: Partial<ExpenseInput>) => void;
   deleteExpense: (id: string) => void;
@@ -118,7 +119,7 @@ export interface AppApi {
   /** بازیابی داده‌ها از فایل پشتیبان (JSON) */
   restoreBackup: (text: string) => { ok: true } | { ok: false; error: string };
   /** ذخیرهٔ تنظیمات بله (توکن + کانال) — فقط حسابدار */
-  setBaleSettings: (input: { token: string; channelId: string }) => void;
+  setBaleSettings: (input: { token: string; channelId: string; backupChannel?: string }) => void;
   /** تغییر رمز یک حساب (هش ذخیره می‌شود) */
   setAccountPassword: (username: string, passwordHash: string, mustChange: boolean) => void;
   /** ثبت/ویرایش ایمیل بازیابی یک حساب */
@@ -402,6 +403,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           installmentReceipts: prev.installmentReceipts.filter((rc) => rc.loanId !== id),
         }));
       },
+      closeLoan: (id, status) => {
+        setData((prev) => ({
+          ...prev,
+          loans: prev.loans.map((l) => (l.id === id ? { ...l, status, closedAt: todayISO() } : l)),
+        }));
+      },
 
       addExpense: (input) => {
         const expense: Expense = { id: `exp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, ...input };
@@ -469,8 +476,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
       },
 
-      setBaleSettings: ({ token, channelId }) => {
-        setData((prev) => ({ ...prev, settings: { ...prev.settings, baleBotToken: token.trim(), baleChannelId: channelId.trim() } }));
+      setBaleSettings: ({ token, channelId, backupChannel }) => {
+        setData((prev) => ({ ...prev, settings: { ...prev.settings, baleBotToken: token.trim(), baleChannelId: channelId.trim(), ...(backupChannel !== undefined ? { baleBackupChannel: backupChannel.trim() } : {}) } }));
       },
 
       setAccountPassword: (username, passwordHash, mustChange) => {

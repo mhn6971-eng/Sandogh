@@ -15,7 +15,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { hardRefresh, manifestBase } from '@/shared/components/update-card';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
-import { runDriveBackup } from '@/shared/utils/drive-backup';
+import { runBaleBackup, runDriveBackup } from '@/shared/utils/drive-backup';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -86,6 +86,8 @@ export function AutoSyncRunner() {
       if (data.settings.autoDriveBackup) {
         try {
           parts.push(await runDriveBackup(data.settings, data));
+          const baleMsg = await runBaleBackup(data.settings, data);
+          if (baleMsg) parts.push(baleMsg);
         } catch {
           parts.push('درایو: خطا');
         }

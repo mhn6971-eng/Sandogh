@@ -518,7 +518,8 @@ export interface LoanReport {
 }
 
 export function loanReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): LoanReport {
-  const rows: LoanReportRow[] = data.loans.map((loan) => {
+  // وام‌های تسویه‌شده/فسخ‌شده در «سابقهٔ وام‌ها» می‌مانند؛ این گزارش فقط وام‌های فعال است
+  const rows: LoanReportRow[] = data.loans.filter((l) => (l.status ?? 'active') === 'active').map((loan) => {
     const collected = monthReceipts(data.installmentReceipts, loan.id, year, month);
     return {
       loan,
@@ -558,6 +559,11 @@ function monthReceipts(receipts: InstallmentReceipt[], loanId: string, year: num
 
 /** وام‌های یک عضو (با نام کاربری) — بدهی او به صندوق */
 export function memberLoans(data: AppData, memberUsername: string): Loan[] {
+  return data.loans.filter((l) => l.memberUsername === memberUsername && (l.status ?? 'active') === 'active');
+}
+
+/** همهٔ وام‌های عضو — شامل تسویه‌شده/فسخ‌شده (برای «سابقهٔ وام‌ها») */
+export function memberLoanHistory(data: AppData, memberUsername: string): Loan[] {
   return data.loans.filter((l) => l.memberUsername === memberUsername);
 }
 
