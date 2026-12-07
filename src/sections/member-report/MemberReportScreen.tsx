@@ -11,7 +11,6 @@ import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MemberPicker } from '@/shared/components/member-picker';
-import { DesignerCredit } from '@/shared/components/designer-credit';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
@@ -303,8 +302,7 @@ export default function MemberReportScreen() {
             <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center', paddingVertical: Spacing.two }}>
               «کسری» فقط برای ماه‌های سررسیدشده است؛ ماه‌های آینده «—» نمایش داده می‌شوند.
             </ThemedText>
-            <DesignerCredit />
-          </ScrollView>
+              </ScrollView>
         </SafeAreaView>
       </Modal>
     </SafeAreaView>

@@ -3,9 +3,11 @@ import { Stack } from 'expo-router/stack';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/shared/domain/auth';
 import { AppProvider, useApp } from '@/shared/domain/store';
+import { OnboardingTour } from '@/shared/components/onboarding';
 import { SyncStatusBanner } from '@/shared/components/sync-status';
 import { NewMessageModal } from '@/shared/components/new-message-modal';
 import { UpdateBanner } from '@/shared/components/update-banner';
@@ -25,18 +27,22 @@ function RootNavigator() {
   }, [hydrated, authHydrated]);
 
   return (
-    <>
+    <View style={{ flex: 1 }}>
       <StatusBar style="dark" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: theme.background },
-        }}
-      />
-      <NewMessageModal />
+      {/* نوار وضعیت اتصال/همگام‌سازی بالای برنامه (استاندارد موبایل) */}
       <SyncStatusBanner />
+      <View style={{ flex: 1 }}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: theme.background },
+          }}
+        />
+      </View>
+      <NewMessageModal />
       <UpdateBanner />
-    </>
+      <OnboardingTour />
+    </View>
   );
 }
 

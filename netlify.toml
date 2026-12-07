@@ -1,0 +1,3 @@
+# Netlify — انتشار مستقیم پوشهٔ docs (بدون build)
+[build]
+  publish = "docs"

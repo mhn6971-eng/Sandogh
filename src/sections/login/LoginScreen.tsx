@@ -5,13 +5,16 @@
  */
 
 import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Image, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DesignerCredit } from '@/shared/components/designer-credit';
+import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, TextField } from '@/shared/components/ui';
-import { useAuth } from '@/shared/domain/auth';
+import { useAuth, ROLE_LABELS } from '@/shared/domain/auth';
+import { useApp } from '@/shared/domain/store';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -19,11 +22,24 @@ const LOGO = require('@/assets/images/shabzendeh-logo.webp');
 
 export default function LoginScreen() {
   const { user, login } = useAuth();
+  const { data } = useApp();
   const theme = useTheme();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  // فهرست حساب‌ها برای انتخاب با «تیک»: حسابدار، مدیرها، سپس اعضا (با نام)
+  const accountOptions = useMemo(() => {
+    const rank = (role: string) => (role === 'accountant' ? 0 : role === 'manager' ? 1 : 2);
+    return [...data.accounts]
+      .sort((a, b) => rank(a.role) - rank(b.role) || a.username.localeCompare(b.username))
+      .map((a) => {
+        const memberName = a.memberId ? data.members.find((m) => m.id === a.memberId)?.fullName : null;
+        const label = memberName ? `${memberName} (${a.username})` : `${a.username} — ${ROLE_LABELS[a.role]}`;
+        return { key: a.username, label };
+      });
+  }, [data.accounts, data.members]);
 
   if (user) {
     return <Redirect href={user.mustChangePassword ? '/change-password' : '/home'} />;
@@ -48,6 +64,16 @@ export default function LoginScreen() {
             ورود به صندوق قرض‌الحسنه شب زنده داران
           </ThemedText>
 
+          <SelectField
+            label="انتخاب حساب (با تیک)"
+            value={username || null}
+            onSelect={(key) => {
+              setUsername(key);
+              if (error) setError(null);
+            }}
+            options={accountOptions}
+            placeholder="حساب خود را از لیست انتخاب کنید…"
+          />
           <TextField
             label="نام کاربری"
             value={username}
@@ -84,6 +110,7 @@ export default function LoginScreen() {
             رمز اولیهٔ اعضا و مدیرها: ۱۲۳۴ — با اولین ورود، رمز جدید (۴ تا ۸ رقم) تعریف کنید.
           </ThemedText>
         </Card>
+        <DesignerCredit />
       </ScrollView>
     </SafeAreaView>
   );

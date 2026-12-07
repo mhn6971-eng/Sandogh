@@ -102,7 +102,7 @@ export function UpdateBanner() {
 const styles = StyleSheet.create({
   banner: {
     position: 'absolute',
-    bottom: Spacing.four,
+    top: Spacing.six,
     left: Spacing.two,
     right: Spacing.two,
     maxWidth: 480,

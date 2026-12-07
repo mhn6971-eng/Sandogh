@@ -17,6 +17,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
+import { showOnboarding } from '@/shared/components/onboarding';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import type { Loan, Member } from '@/shared/domain/types';
@@ -45,6 +46,7 @@ export default function SettingsScreen() {
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <ScreenHeader title="تنظیمات" subtitle="موجودی، مقادیر مالی، اعضا، وام‌ها و بله">
+          <AppButton label="راهنمای برنامه" variant="secondary" onPress={() => showOnboarding()} />
           <AppButton
             label="خروج از حساب"
             variant="ghost"

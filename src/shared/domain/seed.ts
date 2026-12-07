@@ -10,7 +10,6 @@
  */
 
 import type { AppAccount, AppData, Loan, Member, Payment } from './types';
-import { hashPassword } from '@/shared/utils/password';
 
 export const FUND_NAME = 'صندوق شب زنده‌داران';
 
@@ -159,12 +158,16 @@ export function seedLoans(): Loan[] {
  * - مدیرها: modir1 و modir2 / 1234 (با تغییر رمز اجباری)
  * - اعضا: N001..N018 / 1234 (با تغییر رمز اجباری)
  */
+/** هش‌های آمادهٔ رمزهای اولیه — عمدی است که متن رمز در باندل برنامه نباشد (امنیت) */
+const HASH_ADMIN_5597 = 'c2e948ff6f47000b';
+const HASH_INITIAL_1234 = '183c47dda831d3a9';
+
 export function seedAccounts(members: Member[]): AppAccount[] {
   const accounts: AppAccount[] = [
     {
       username: 'Admin',
       role: 'accountant',
-      passwordHash: hashPassword('5597'),
+      passwordHash: HASH_ADMIN_5597,
       mustChangePassword: false,
       email: '',
       memberId: null,
@@ -174,7 +177,7 @@ export function seedAccounts(members: Member[]): AppAccount[] {
     accounts.push({
       username: name,
       role: 'manager',
-      passwordHash: hashPassword('1234'),
+      passwordHash: HASH_INITIAL_1234,
       mustChangePassword: true,
       email: '',
       memberId: null,
@@ -184,7 +187,7 @@ export function seedAccounts(members: Member[]): AppAccount[] {
     accounts.push({
       username: m.code,
       role: 'member',
-      passwordHash: hashPassword('1234'),
+      passwordHash: HASH_INITIAL_1234,
       mustChangePassword: true,
       email: '',
       memberId: m.id,

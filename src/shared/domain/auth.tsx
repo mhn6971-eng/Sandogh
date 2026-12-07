@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useApp } from './store';
 import { hashPassword, isValidPassword } from '@/shared/utils/password';
+import { isSessionIdle } from '@/shared/utils/session';
 import type { UserRole } from './types';
 
 export type { UserRole };
@@ -72,6 +73,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  // خروج خودکار: بعد از ۲ ساعت بی‌فعالیتی، نشست بسته و دوباره نام کاربری/رمز خواسته می‌شود.
+  useEffect(() => {
+    if (!user) return;
+    let last = Date.now();
+    const bump = () => {
+      last = Date.now();
+    };
+    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
+    if (typeof window !== 'undefined') {
+      for (const e of events) window.addEventListener(e, bump, { passive: true });
+    }
+    const timer = setInterval(() => {
+      if (isSessionIdle(last, Date.now())) {
+        setUser(null);
+        AsyncStorage.removeItem(AUTH_KEY).catch(() => {});
+      }
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+      if (typeof window !== 'undefined') {
+        for (const e of events) window.removeEventListener(e, bump);
+      }
+    };
+  }, [user]);
 
   const api = useMemo<AuthApi>(
     () => ({
