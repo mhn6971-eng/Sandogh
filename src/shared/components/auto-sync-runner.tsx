@@ -9,10 +9,9 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton } from '@/shared/components/ui';
 import { hardRefresh, manifestBase } from '@/shared/components/update-card';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -108,15 +107,21 @@ export function AutoSyncRunner() {
 
   return (
     <View style={[styles.bar, { backgroundColor: theme.warning + '22', borderColor: theme.warning }]}>
-      <ThemedText type="small" style={{ flex: 1 }}>
-        نسخهٔ جدید برنامه منتشر شده است.
+      <ThemedText type="small" numberOfLines={1} style={{ flex: 1, fontSize: 11, lineHeight: 15 }}>
+        نسخهٔ جدید منتشر شده
       </ThemedText>
-      <AppButton
-        label="بروزرسانی"
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="بروزرسانی برنامه"
         onPress={() => {
           void hardRefresh();
         }}
-      />
+        style={({ pressed }) => [styles.button, { backgroundColor: theme.primary, opacity: pressed ? 0.6 : 1 }]}
+      >
+        <ThemedText type="small" style={{ color: theme.onPrimary, fontSize: 11 }}>
+          بروزرسانی
+        </ThemedText>
+      </Pressable>
     </View>
   );
 }
@@ -126,8 +131,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: Spacing.two,
-    padding: Spacing.two,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: 3,
     borderRadius: Radius.three,
     borderWidth: 1,
+    minHeight: 28,
+  },
+  button: {
+    borderRadius: Radius.full,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: 2,
+    alignItems: 'center',
   },
 });

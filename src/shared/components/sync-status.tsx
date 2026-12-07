@@ -1,10 +1,10 @@
 /**
- * «وضعیت اتصال و همگام‌سازی» — نوار بالای برنامه:
- * آیا دستگاه به اینترنت متصل است؟ چرا داده‌ها همگام نیستند؟ + دکمهٔ «بروزرسانی اطلاعات».
- * داده‌ها ابتدا روی دستگاه ذخیره می‌شوند (آفلاین‌محور) و با بروزرسانی، همگام می‌شوند.
+ * «وضعیت اتصال و همگام‌سازی» — نوار باریک بالای برنامه (یک سطر کوتاه):
+ * وضعیت اتصال + آخرین همگام‌سازی + دکمهٔ کوچک «↻». پیام بلند فقط وقتی لازم باشد
+ * (آفلاین یا خطای همگام‌سازی) و در همان سطر، بریده‌شده نمایش داده می‌شود.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { readSyncStatus } from '@/shared/components/auto-sync-runner';
@@ -13,24 +13,25 @@ import { useApp } from '@/shared/domain/store';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
+function shortTime(at: number): string {
+  return new Date(at).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+}
+
 export function SyncStatusBanner() {
   const { syncData } = useApp();
   const theme = useTheme();
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
   const [busy, setBusy] = useState(false);
-  const [lastSync, setLastSync] = useState<string | null>(null);
-  const [lastMessage, setLastMessage] = useState<string | null>(null);
-  const [autoStatus, setAutoStatus] = useState<string | null>(null);
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // وضعیت «همگام‌سازی خودکار هر ۵ دقیقه»
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const refresh = () => {
       const s = readSyncStatus();
-      if (s) {
-        const t = new Date(s.at).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
-        setAutoStatus(`${s.message} — ${t}`);
-      }
+      if (s) setLastSyncAt(s.at);
     };
     refresh();
     window.addEventListener('sandogh:sync-status', refresh);
@@ -54,29 +55,30 @@ export function SyncStatusBanner() {
     setBusy(true);
     const message = await syncData();
     setBusy(false);
-    setLastSync(new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }));
-    setLastMessage(message);
+    setLastSyncAt(Date.now());
+    setFlash(message);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 6000);
   };
+
+  // سطر وضعیت: «● متصل · همگام ۱۳:۴۵» — پیام فقط وقتی لازم است
+  const statusText = !online
+    ? '● آفلاین — تغییرات روی دستگاه ذخیره می‌شود'
+    : flash
+      ? `${flash}`
+      : lastSyncAt
+        ? `● متصل · همگام ${shortTime(lastSyncAt)}`
+        : '● متصل';
 
   return (
     <View style={[styles.bar, { backgroundColor: online ? theme.backgroundElement : theme.warning + '22', borderColor: theme.border }]}>
-      <View style={styles.status}>
-        <ThemedText type="small" style={{ color: online ? theme.success : theme.warning }}>
-          {online ? '● متصل' : '● آفلاین'}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {online
-            ? lastMessage ?? (lastSync
-              ? `همگام‌سازی انجام شد — ${lastSync}`
-              : 'داده‌ها روی دستگاه ذخیره می‌شوند؛ برای همگام‌سازی «بروزرسانی اطلاعات» را بزنید.')
-            : 'اینترنت قطع است — تغییرات روی دستگاه ذخیره شد و پس از اتصال، با «بروزرسانی اطلاعات» همگام می‌شود.'}
-        </ThemedText>
-        {autoStatus ? (
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            خودکار: {autoStatus}
-          </ThemedText>
-        ) : null}
-      </View>
+      <ThemedText
+        type="small"
+        numberOfLines={1}
+        style={[styles.text, { color: online ? (flash ? theme.success : theme.textSecondary) : theme.warning }]}
+      >
+        {statusText}
+      </ThemedText>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="بروزرسانی اطلاعات"
@@ -86,8 +88,8 @@ export function SyncStatusBanner() {
           { backgroundColor: theme.primary, opacity: pressed || busy ? 0.6 : 1 },
         ]}
       >
-        <ThemedText type="small" style={{ color: theme.onPrimary }}>
-          {busy ? 'در حال همگام‌سازی…' : 'بروزرسانی اطلاعات'}
+        <ThemedText type="small" style={{ color: theme.onPrimary, fontSize: 11 }}>
+          {busy ? '…' : '↻'}
         </ThemedText>
       </Pressable>
     </View>
@@ -99,17 +101,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: 3,
     borderBottomWidth: 1,
+    minHeight: 28,
   },
-  status: {
+  text: {
     flex: 1,
-    gap: 1,
+    fontSize: 11,
+    lineHeight: 15,
   },
   button: {
     borderRadius: Radius.full,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: 2,
+    minWidth: 26,
+    alignItems: 'center',
   },
 });
