@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountField, AppButton, Card, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -133,12 +133,7 @@ export default function LoanRequestsScreen() {
         {role === 'member' ? (
           <Card style={{ gap: Spacing.two }}>
             <SectionTitle>ثبت درخواست جدید</SectionTitle>
-            <TextField
-              label="مبلغ درخواستی (ریال)"
-              value={amountText ? toFaDigits(normalizeDigits(amountText)) : ''}
-              onChangeText={setAmountText}
-              keyboardType="number-pad"
-            />
+            <AmountField label="مبلغ درخواستی (ریال)" value={amountText} onChangeText={setAmountText} />
             <TextField label="تعداد اقساط پیشنهادی" value={installmentsText} onChangeText={setInstallmentsText} keyboardType="number-pad" />
             <TextField label="توضیحات / دلیل درخواست" value={purpose} onChangeText={setPurpose} multiline placeholder="مثلاً: هزینهٔ درمان، تعمیر خانه…" />
             <AppButton label="ارسال درخواست" onPress={handleSubmit} style={{ alignSelf: 'flex-start' }} />

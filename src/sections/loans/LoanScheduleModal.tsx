@@ -4,6 +4,7 @@
 
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 
+import { PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, Money, TableHead, ZebraRow } from '@/shared/components/ui';
 import { installmentSchedule } from '@/shared/domain/calc';
@@ -22,17 +23,18 @@ const STATUS_LABEL: Record<string, { label: string; tone: 'success' | 'warning' 
 export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClose: () => void }) {
   const theme = useTheme();
   const rows = loan ? installmentSchedule(loan) : [];
+  const exportRef = useExportRef();
 
   return (
     <Modal visible={!!loan} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Card style={styles.sheet}>
-          <ThemedText type="subtitle">جدول اقساط — {loan?.id ?? ''}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {loan?.borrowerName ?? ''} · {loan ? `${toFaDigits(loan.installments)} قسط` : ''}
-          </ThemedText>
-
           <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: Spacing.one }}>
+            <View ref={exportRef} collapsable={false} style={{ gap: Spacing.one }}>
+            <ThemedText type="subtitle">جدول اقساط — {loan?.id ?? ''}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {loan?.borrowerName ?? ''} · {loan ? `${toFaDigits(loan.installments)} قسط` : ''}
+            </ThemedText>
             <TableHead cells={['قسط', 'سررسید', 'مبلغ', 'وضعیت']} widths={[1, 2.5, 2.5, 2]} />
             {rows.map((r, i) => (
               <ZebraRow key={r.n} index={i}>
@@ -49,9 +51,14 @@ export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClos
                 </ThemedText>
               </ZebraRow>
             ))}
+            </View>
           </ScrollView>
 
-          <AppButton label="بستن" variant="ghost" onPress={onClose} />
+          <View style={{ flexDirection: 'row-reverse', gap: Spacing.two }}>
+            <PdfButton captureRef={exportRef} filename={`sandogh-loan-schedule-${loan?.id ?? 'loan'}.pdf`} label="📄 خروجی PDF" />
+            <SendPdfButton captureRef={exportRef} filename={`sandogh-loan-schedule-${loan?.id ?? 'loan'}.pdf`} />
+            <AppButton label="بستن" variant="ghost" onPress={onClose} style={{ flex: 1 }} />
+          </View>
         </Card>
       </View>
     </Modal>

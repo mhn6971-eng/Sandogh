@@ -17,7 +17,7 @@ import {
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { ThemedView } from '@/shared/components/themed-view';
-import { formatNumber, formatTomanHuman, normalizeDigits, parseAmount } from '@/shared/utils/format';
+import { formatNumber, formatTomanHuman, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -276,12 +276,12 @@ export function Money({ value, style }: { value: number; style?: StyleProp<TextS
   return (
     <ThemedText style={style}>
       {`${formatNumber(value)} ریال`}
-      <ThemedText type="small" themeColor="textSecondary">{`\n${formatTomanHuman(value)}`}</ThemedText>
+      <ThemedText style={{ fontSize: 11, lineHeight: 15, opacity: 0.6 }}>{`\n${formatTomanHuman(value)}`}</ThemedText>
     </ThemedText>
   );
 }
 
-/** فیلد مبلغ ریالی — زیرش معادل تومان (ریز و کم‌رنگ) نمایش داده می‌شود */
+/** فیلد مبلغ ریالی — جداکنندهٔ سه‌رقمی زنده + زیرش «ریال» و معادل تومان (خیلی ریز و کم‌رنگ) */
 export function AmountField({
   label,
   value,
@@ -295,14 +295,27 @@ export function AmountField({
   value: string;
   onChangeText: (t: string) => void;
 }) {
-  const amount = parseAmount(normalizeDigits(value));
+  const raw = normalizeDigits(value).replace(/[^\d]/g, '');
+  const amount = parseAmount(raw);
+  const display = raw === '' ? '' : toFaDigits(formatNumber(Number(raw)));
   return (
     <View style={{ gap: 2 }}>
-      <TextField label={label} value={value} onChangeText={onChangeText} keyboardType="numeric" {...rest} />
-      {value.trim() !== '' && amount !== null ? (
-        <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
-          {formatTomanHuman(amount)}
-        </ThemedText>
+      <TextField
+        label={label}
+        value={display}
+        onChangeText={(t) => onChangeText(normalizeDigits(t).replace(/[^\d]/g, ''))}
+        keyboardType="numeric"
+        {...rest}
+      />
+      {raw !== '' && amount !== null ? (
+        <>
+          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
+            {`${formatNumber(amount)} ریال`}
+          </ThemedText>
+          <ThemedText style={{ textAlign: 'right', fontSize: 11, lineHeight: 15, opacity: 0.6 }}>
+            {formatTomanHuman(amount)}
+          </ThemedText>
+        </>
       ) : null}
     </View>
   );

@@ -199,9 +199,15 @@ export function MemberPaymentPanel({ member }: { member: Member }) {
   return (
     <View style={{ gap: Spacing.three, paddingTop: Spacing.two }}>
       <View style={styles.dueRow}>
-        <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
-          مبلغ مقرر ماهانهٔ این عضو: <Money value={monthlyDue} /> ({formatNumber(member.shares)} سهم × <Money value={data.settings.monthlyRatePerShare} />)
-        </ThemedText>
+        <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
+          <ThemedText type="small" themeColor="textSecondary">
+            مبلغ مقرر ماهانهٔ این عضو
+          </ThemedText>
+          <Money value={monthlyDue} style={{ fontWeight: '700' }} />
+          <ThemedText type="small" themeColor="textSecondary" style={{ opacity: 0.6 }}>
+            {`${toFaDigits(member.shares)} سهم × ${formatNumber(data.settings.monthlyRatePerShare)} ریال`}
+          </ThemedText>
+        </View>
         <StatusPill status={monthStatus} />
       </View>
 

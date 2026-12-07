@@ -6,7 +6,7 @@
 
 import { Redirect, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, ScrollView, StyleSheet } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DesignerCredit } from '@/shared/components/designer-credit';
@@ -28,24 +28,43 @@ export default function LoginScreen() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // دو گزینهٔ ورود: «مدیر / حسابدار» یا «اعضا» — حساب فقط با گزینهٔ خودش باز می‌شود
+  const [mode, setMode] = useState<'manager' | 'member' | null>(null);
 
-  // فهرست حساب‌ها برای انتخاب با «تیک»: حسابدار، مدیرها، سپس اعضا (با نام)
+  // فهرست حساب‌ها برای انتخاب با «تیک» — فقط حساب‌های همان گزینه
   const accountOptions = useMemo(() => {
     const rank = (role: string) => (role === 'accountant' ? 0 : role === 'manager' ? 1 : 2);
     return [...data.accounts]
+      .filter((a) => (mode === 'member' ? a.role === 'member' : a.role !== 'member'))
       .sort((a, b) => rank(a.role) - rank(b.role) || a.username.localeCompare(b.username))
       .map((a) => {
         const memberName = a.memberId ? data.members.find((m) => m.id === a.memberId)?.fullName : null;
         const label = memberName ? `${memberName} (${a.username})` : `${a.username} — ${ROLE_LABELS[a.role]}`;
         return { key: a.username, label };
       });
-  }, [data.accounts, data.members]);
+  }, [data.accounts, data.members, mode]);
 
   if (user) {
     return <Redirect href={user.mustChangePassword ? '/change-password' : '/home'} />;
   }
 
   const handleLogin = () => {
+    if (!mode) {
+      setError('ابتدا یکی از دو گزینهٔ «مدیر / حسابدار» یا «اعضا» را انتخاب کنید.');
+      return;
+    }
+    const account = data.accounts.find((a) => a.username === username.trim());
+    if (account) {
+      const isMemberAccount = account.role === 'member';
+      if (mode === 'member' && !isMemberAccount) {
+        setError('این حساب، حساب «عضو» نیست. برای ورود، گزینهٔ «مدیر / حسابدار» را انتخاب کنید.');
+        return;
+      }
+      if (mode === 'manager' && isMemberAccount) {
+        setError('حساب اعضا با گزینهٔ «مدیر / حسابدار» باز نمی‌شود؛ گزینهٔ «اعضا» را انتخاب کنید.');
+        return;
+      }
+    }
     const result = login(username, password);
     if (!result.ok) {
       setError(result.error);
@@ -64,16 +83,45 @@ export default function LoginScreen() {
             ورود به صندوق قرض‌الحسنه شب زنده داران
           </ThemedText>
 
-          <SelectField
-            label="انتخاب حساب (با تیک)"
-            value={username || null}
-            onSelect={(key) => {
-              setUsername(key);
-              if (error) setError(null);
-            }}
-            options={accountOptions}
-            placeholder="حساب خود را از لیست انتخاب کنید…"
-          />
+          <View style={styles.modeRow}>
+            <AppButton
+              label="👤 اعضا"
+              variant={mode === 'member' ? 'primary' : 'secondary'}
+              onPress={() => {
+                setMode('member');
+                setUsername('');
+                if (error) setError(null);
+              }}
+              style={{ flex: 1 }}
+            />
+            <AppButton
+              label="🛡 مدیر / حسابدار"
+              variant={mode === 'manager' ? 'primary' : 'secondary'}
+              onPress={() => {
+                setMode('manager');
+                setUsername('');
+                if (error) setError(null);
+              }}
+              style={{ flex: 1 }}
+            />
+          </View>
+
+          {mode ? (
+            <SelectField
+              label="انتخاب حساب (با تیک)"
+              value={username || null}
+              onSelect={(key) => {
+                setUsername(key);
+                if (error) setError(null);
+              }}
+              options={accountOptions}
+              placeholder="حساب خود را از لیست انتخاب کنید…"
+            />
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+              اول مشخص کنید با کدام گزینه می‌خواهید وارد شوید.
+            </ThemedText>
+          )}
           <TextField
             label="نام کاربری"
             value={username}
@@ -118,6 +166,10 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  modeRow: {
+    flexDirection: 'row-reverse',
+    gap: Spacing.two,
+  },
   content: {
     flexGrow: 1,
     justifyContent: 'center',

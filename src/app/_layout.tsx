@@ -8,6 +8,7 @@ import { View } from 'react-native';
 import { AuthProvider, useAuth } from '@/shared/domain/auth';
 import { AppProvider, useApp } from '@/shared/domain/store';
 import { OnboardingTour } from '@/shared/components/onboarding';
+import { PendingReviewBanner } from '@/shared/components/pending-review-banner';
 import { SyncStatusBanner } from '@/shared/components/sync-status';
 import { NewMessageModal } from '@/shared/components/new-message-modal';
 import { ReminderRunner } from '@/shared/components/reminder-runner';
@@ -32,6 +33,7 @@ function RootNavigator() {
       <StatusBar style="dark" />
       {/* نوار وضعیت اتصال/همگام‌سازی بالای برنامه (استاندارد موبایل) */}
       <SyncStatusBanner />
+      <PendingReviewBanner />
       <View style={{ flex: 1 }}>
         <Stack
           screenOptions={{
