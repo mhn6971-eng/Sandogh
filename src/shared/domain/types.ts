@@ -181,6 +181,8 @@ export interface UserMessage {
   createdAt: string;
   /** چه کسانی پیام را دیده‌اند (نام کاربری) — برای پیام همگانی، هر کاربر جدا «دیدم» می‌زند */
   readBy: string[];
+  /** برچسب یکتای یادآور خودکار (برای جلوگیری از ارسال تکراری) */
+  tag?: string | null;
   /** پاسخ مدیر/حسابدار */
   reply: string | null;
 }

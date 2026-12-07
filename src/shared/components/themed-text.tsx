@@ -10,8 +10,10 @@ export type ThemedTextProps = TextProps & {
 
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
+  // در وب، شکستن خط با \n (مثل «ریال\nتومان») باید واقعاً خط جدید شود — نه فاصله
+  const webLineBreak = Platform.OS === 'web' ? ({ whiteSpace: 'pre-line' } as unknown as typeof style) : null;
 
-  return <Text style={[styles.base, { color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  return <Text style={[styles.base, webLineBreak, { color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
 }
 
 const styles = StyleSheet.create({

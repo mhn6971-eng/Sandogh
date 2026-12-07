@@ -129,6 +129,8 @@ export interface AppApi {
     toMemberId?: string | null;
     kind: 'complaint' | 'suggestion' | 'other';
     body: string;
+    /** برچسب یادآور خودکار (اختیاری) */
+    tag?: string | null;
   }) => void;
   /** خواندن یک پیام توسط گیرنده (به‌ازای هر کاربر جدا ثبت می‌شود) */
   markMessageRead: (id: string, username: string) => void;
@@ -490,6 +492,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               createdAt: new Date().toISOString(),
               readBy: [],
               reply: null,
+              tag: input.tag ?? null,
             },
             ...prev.messages,
           ],

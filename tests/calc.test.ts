@@ -256,6 +256,7 @@ if (failures === 0) {
   console.assert(bal.grossBalance - bal.netBalance === bal.remainingInstallmentsTotal, 'gross-net: difference = receivables');
 
   const rep = memberReport(data, 'N014', 1405, 9, '2026-12-21');
+  if (!rep) throw new Error('gross-net: N014 report missing');
   console.assert(rep.profitPerShare > 0, 'gross-net: gross per-share positive');
   console.assert(rep.profitPerShareNet <= rep.profitPerShare, 'gross-net: net per-share ≤ gross (collected ≤ contractual)');
   console.assert(rep.profitPerShare === Math.round(data.settings.totalContractualProfit / rep.totalShares), 'gross-net: gross basis = contractual ÷ shares');

@@ -135,6 +135,17 @@ export default function MemberReportScreen() {
         />
         {user?.role === 'member' ? null : <MemberPicker members={data.members} selectedId={memberId} onSelect={setMemberId} />}
 
+        {report ? (
+          <Card style={{ gap: Spacing.one }}>
+            <ThemedText type="smallBold">
+              نام: {report.member.fullName} — نام کاربری: {report.member.username}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {toFaDigits(report.member.shares)} سهم · کد عضو: {report.member.code}
+            </ThemedText>
+          </Card>
+        ) : null}
+
         {!report ? (
           <EmptyState title="عضوی انتخاب نشده" message="یک عضو را انتخاب کنید تا گزارش دقیق او نمایش داده شود." />
         ) : (

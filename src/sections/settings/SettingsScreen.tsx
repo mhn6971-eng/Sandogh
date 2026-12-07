@@ -16,6 +16,7 @@ import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, EmptyState, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
+import { UpdateCard } from '@/shared/components/update-card';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
 import { SETTINGS } from '@/shared/domain/seed';
@@ -31,7 +32,7 @@ export default function SettingsScreen() {
   const { user, logout } = useAuth();
   const theme = useTheme();
 
-  // نسخهٔ عضو/مدیر: تنظیمات شخصی — راهنما، همگام‌سازی ابری و خروج از حساب
+  // نسخهٔ عضو/مدیر: تنظیمات شخصی — راهنما، بروزرسانی و خروج از حساب
   if (user?.role !== 'accountant') {
     return (
       <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -48,10 +49,9 @@ export default function SettingsScreen() {
                 })
               }
             />
-            <SyncButton />
           </ScreenHeader>
 
-          <CloudCard />
+          <UpdateCard />
 
           <Card style={{ gap: Spacing.one }}>
             <SectionTitle>درباره</SectionTitle>
@@ -91,6 +91,7 @@ export default function SettingsScreen() {
         <LoansManager />
         <BaleCard />
         <CloudCard />
+        <UpdateCard />
 
         <Card style={{ gap: Spacing.one }}>
           <SectionTitle>درباره</SectionTitle>

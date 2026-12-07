@@ -3,6 +3,7 @@
  */
 
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
 import { ThemedText } from '@/shared/components/themed-text';
@@ -30,7 +31,7 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   { name: 'settings', label: 'تنظیمات', icon: '⚙️', roles: ['accountant', 'manager', 'member'] },
 ];
 
-export function AppTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
+export function AppTabBar({ state, insets }: BottomTabBarProps) {
   const theme = useTheme();
   const { data } = useApp();
   const { user } = useAuth();
@@ -78,7 +79,10 @@ export function AppTabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
                 },
               ]}
               onPress={() => {
-                if (!focused) navigateToTab(route.key);
+                if (!focused) {
+                  // push (نه jumpTo) تا دکمهٔ برگشت گوشی/مرورگر به صفحهٔ قبلی برگردد
+                  router.push(`/${route.name}` as never);
+                }
               }}>
               <View style={styles.iconWrap}>
                 <ThemedText style={{ fontSize: 18, textAlign: 'center' }}>{tab.icon}</ThemedText>

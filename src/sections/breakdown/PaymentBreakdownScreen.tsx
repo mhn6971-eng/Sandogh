@@ -31,6 +31,19 @@ const VIEWS: [ViewKey, string][] = [
   ['overdue', 'واریزی‌های عقب‌افتاده'],
 ];
 
+/** یک سطر مبلغ: برچسب در راست، مبلغ (ریال + تومان زیرش) در چپ — بدون قاطی‌شدن */
+function AmountLine({ label, value, danger }: { label: string; value: number; danger?: boolean }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.two }}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <Money value={value} style={danger ? { color: theme.danger } : undefined} />
+    </View>
+  );
+}
+
 export default function PaymentBreakdownScreen() {
   const { data } = useApp();
   const theme = useTheme();
@@ -128,9 +141,11 @@ export default function PaymentBreakdownScreen() {
                 {formatNumber(report.shareCount)} سهم
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                مقرر: <Money value={report.totalDue} />{'\n'}واریزی: <Money value={report.totalPaid} />{'\n'}کسری:{' '}
-                <Money value={report.totalShortage} />
+                سهم: {formatNumber(report.shareCount)}
               </ThemedText>
+              <AmountLine label="مقرر" value={report.totalDue} />
+              <AmountLine label="واریزی" value={report.totalPaid} />
+              <AmountLine label="کسری" value={report.totalShortage} />
             </Card>
             {report.rows.map((r) => (
               <Card key={r.member.id} style={{ gap: 2 }}>
@@ -141,9 +156,11 @@ export default function PaymentBreakdownScreen() {
                   <StatusPill status={r.status} />
                 </View>
                 <ThemedText type="small" themeColor="textSecondary">
-                  سهم: {formatNumber(r.member.shares)}{'\n'}مقرر: <Money value={r.due} />{'\n'}واریزی: <Money value={r.paid} />{'\n'}کسری:{' '}
-                  <Money value={r.shortage} />
+                  سهم: {formatNumber(r.member.shares)}
                 </ThemedText>
+                <AmountLine label="مقرر" value={r.due} />
+                <AmountLine label="واریزی" value={r.paid} />
+                <AmountLine label="کسری" value={r.shortage} />
               </Card>
             ))}
           </>
@@ -174,9 +191,8 @@ export default function PaymentBreakdownScreen() {
             ) : (
               listRows.map((p) => (
                 <Card key={p.id} style={{ gap: 2 }}>
-                  <ThemedText type="smallBold">
-                    {memberName(p.memberId)} — <Money value={p.amount} />
-                  </ThemedText>
+                  <ThemedText type="smallBold">{memberName(p.memberId)}</ThemedText>
+                  <Money value={p.amount} />
                   <ThemedText type="small" themeColor="textSecondary">
                     {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)}{'\n'}واریز: {p.depositDate ? formatJalaliShort(p.depositDate) : '—'} ·{' '}
                     {p.review === 'confirmed' ? 'تأیید شد' : p.review === 'pending' ? 'در حال بررسی' : 'برگشت خورد'}
@@ -207,9 +223,9 @@ export default function PaymentBreakdownScreen() {
                   <ThemedText type="smallBold">
                     {r.member.fullName} ({r.member.username}) — {JALALI_MONTHS[r.month - 1]} {toFaDigits(r.year)}
                   </ThemedText>
-                  <ThemedText type="small" style={{ color: theme.danger }}>
-                    مقرر: <Money value={r.due} />{'\n'}واریزی: <Money value={r.paid} />{'\n'}کسری: <Money value={r.shortage} />
-                  </ThemedText>
+                  <AmountLine label="مقرر" value={r.due} />
+                  <AmountLine label="واریزی" value={r.paid} />
+                  <AmountLine label="کسری" value={r.shortage} danger />
                 </Card>
               ))
             )}

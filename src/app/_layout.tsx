@@ -10,6 +10,7 @@ import { AppProvider, useApp } from '@/shared/domain/store';
 import { OnboardingTour } from '@/shared/components/onboarding';
 import { SyncStatusBanner } from '@/shared/components/sync-status';
 import { NewMessageModal } from '@/shared/components/new-message-modal';
+import { ReminderRunner } from '@/shared/components/reminder-runner';
 import { UpdateBanner } from '@/shared/components/update-banner';
 import { useTheme } from '@/theme/use-theme';
 
@@ -41,6 +42,7 @@ function RootNavigator() {
       </View>
       <NewMessageModal />
       <UpdateBanner />
+      <ReminderRunner />
       <OnboardingTour />
     </View>
   );

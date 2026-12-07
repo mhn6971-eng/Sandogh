@@ -61,4 +61,17 @@ for (const file of walk(dist)) {
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 }
 
+// نسخهٔ ساخت (برای دکمهٔ «بروزرسانی برنامه»)
+writeFileSync(
+  join(dist, 'version.json'),
+  JSON.stringify(
+    {
+      builtAt: new Date().toISOString(),
+      commit: process.env.GITHUB_SHA ? String(process.env.GITHUB_SHA).slice(0, 7) : 'local',
+    },
+    null,
+    2,
+  ),
+);
+
 console.log(`postbuild-web: ${count} HTML تزریق شد (base="${base || '/'}")`);

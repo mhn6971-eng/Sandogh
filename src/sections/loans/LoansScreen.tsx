@@ -383,9 +383,10 @@ export default function LoansScreen() {
                   <View style={{ flex: 1, gap: 2 }}>
                     <ThemedText type="smallBold">
                       {loan.id} — {loan.borrowerName}
+                      {loan.borrowerType === 'member' && loan.memberUsername ? ` (${loan.memberUsername})` : ''}
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
-                      {loan.borrowerType === 'member' ? `عضو ${loan.memberUsername ?? ''}` : 'خارج از اعضا'} ·{' '}
+                      {loan.borrowerType === 'member' ? `عضو ${data.members.find((m) => m.username === loan.memberUsername)?.fullName ?? ''} — ${loan.memberUsername ?? ''}` : 'خارج از اعضا'} ·{' '}
                       {loan.disbursedAt ? formatJalaliShort(loan.disbursedAt) : 'تاریخ ندارد'}
                     </ThemedText>
                   </View>
