@@ -102,3 +102,12 @@ google_drive/                     📂 کپی خصوصی اکسل (فقط خوا
 - بک‌آپ: دستگاه + اینترنت (هاستینگ و گوگل‌درایو)
 - ربات بله (فعلاً مهم نیست)
 - همگام‌سازی آنلاین (Supabase)
+
+## انتشار وب + افزوده‌های ۱۴۰۵/۰۹/۱۶
+- **`docs/`**: فقط خروجی انتشار GitHub Pages (ساخت با `EXPO_BASE_URL=/Sandogh` + `scripts/build-web.mjs` + `scripts/postbuild-web.mjs`)؛ هرگز سند داخلی اینجا نگذارید.
+- **`dev-docs/`**: اسناد توسعه (همین فایل) — از docs/ منتقل شد.
+- **`.github/workflows/publish-docs.yml`**: با هر push، docs/ بازسازی و commit می‌شود (`[skip ci]`)؛ منبع Pages = شاخه + پوشهٔ docs.
+- **`src/sections/receipts/ReceiptsArchiveScreen.tsx`** (`/receipts-archive`): آرشیو رسیدها — فیلتر عضو/ماه/نوع + چاپ تک‌رسید؛ helper: `src/shared/domain/receipts.ts`.
+- **`src/sections/loan-calc/LoanCalcScreen.tsx`** (`/loan-calc`): ماشین‌حساب وام — سود/قسط/جدول سررسید؛ helper: `src/shared/domain/loan-calc.ts`.
+- **`release/sandogh-web-v2.zip`**: فایل دانلود نسخهٔ وب.
+- آزمون: `tests/receipts.test.ts` (مجموعهٔ ۱۰).
