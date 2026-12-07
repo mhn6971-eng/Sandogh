@@ -14,11 +14,14 @@ import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/c
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, fundBalanceReport } from '@/shared/domain/calc';
+import { annualReport, loansStatusChart, membersDepositsChart, monthlyDepositsChart } from '@/shared/domain/charts';
+import { BarChart } from '@/shared/components/bar-chart';
+import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
-import { formatJalaliShort, JALALI_MONTHS } from '@/shared/utils/jalali';
+import { formatJalaliShort, isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
@@ -219,6 +222,61 @@ export default function BalanceScreen() {
             </>
           ) : null}
         </Card>
+
+        {/* نمودارهای صندوق */}
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>📊 نمودارهای صندوق</SectionTitle>
+          <ThemedText type="smallBold" themeColor="textSecondary">روند واریز ماهانه (تأییدشده)</ThemedText>
+          <BarChart data={monthlyDepositsChart(data)} />
+          <ThemedText type="smallBold" themeColor="textSecondary">سهم هر عضو از واریزها</ThemedText>
+          <BarChart data={membersDepositsChart(data)} />
+          <ThemedText type="smallBold" themeColor="textSecondary">وضعیت وام‌ها (اصل)</ThemedText>
+          <BarChart data={loansStatusChart(data)} />
+        </Card>
+
+        {/* گزارش سالانهٔ گردش صندوق */}
+        {(() => {
+          const jy = isoToJalali(todayISO()).jy;
+          const annual = annualReport(data, jy);
+          return (
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>📅 گزارش سالانهٔ گردش صندوق ({toFaDigits(jy)})</SectionTitle>
+              <ThemedText type="small" themeColor="textSecondary">
+                گردشِ سال جاری شمسی — فقط مقادیر ثبت‌شده؛ سود تعلق‌گرفته در «گزارش عضو» هر عضو جدا نشان داده می‌شود.
+              </ThemedText>
+              <InfoRow label="واریزهای تأییدشدهٔ سال" value=<Money value={annual.depositsTotal} /> strong />
+              <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={annual.pendingTotal} /> />
+              <InfoRow label="وام‌های پرداخت‌شدهٔ سال (اصل)" value=<Money value={annual.loansDisbursedTotal} /> />
+              <InfoRow label="اقساط وصول‌شدهٔ سال (فیش‌دار)" value=<Money value={annual.installmentsCollectedTotal} /> />
+              <InfoRow label="هزینه‌های ثبت‌شدهٔ سال" value=<Money value={annual.expensesTotal} /> />
+              <InfoRow label="اعضا / وام‌های جاری" value={`${toFaDigits(annual.memberCount)} نفر · ${toFaDigits(annual.activeLoanCount)} وام`} />
+              <AppButton
+                label="📊 خروجی اکسل گزارش سالانه"
+                variant="secondary"
+                onPress={() =>
+                  downloadExcel(`sandogh-annual-${jy}`, [
+                    {
+                      title: `گزارش سالانه ${jy}`,
+                      headers: ['ماه', 'واریز تأییدشده (ریال)'],
+                      rows: annual.depositsByMonth.map((d) => [d.label, String(d.value)]),
+                    },
+                    {
+                      title: 'خلاصه',
+                      headers: ['شرح', 'مبلغ (ریال)'],
+                      rows: [
+                        ['واریزهای تأییدشده', String(annual.depositsTotal)],
+                        ['واریزهای در انتظار', String(annual.pendingTotal)],
+                        ['وام‌های پرداخت‌شده', String(annual.loansDisbursedTotal)],
+                        ['اقساط وصول‌شده', String(annual.installmentsCollectedTotal)],
+                        ['هزینه‌ها', String(annual.expensesTotal)],
+                      ],
+                    },
+                  ])
+                }
+              />
+            </Card>
+          );
+        })()}
       </ScrollView>
     </SafeAreaView>
   );

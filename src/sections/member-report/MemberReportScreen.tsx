@@ -21,6 +21,8 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanSchedule, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
+import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
+import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
@@ -90,6 +92,7 @@ export default function MemberReportScreen() {
   const theme = useTheme();
   const exportRef = useExportRef();
   const closureRef = useExportRef();
+  const [ledgerOpen, setLedgerOpen] = useState(false);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [year, setYear] = useState<number>(ERA_START.year);
   const [month, setMonth] = useState<number>(ERA_START.month);
@@ -101,6 +104,11 @@ export default function MemberReportScreen() {
   const report = useMemo(
     () => (selectedId ? memberReport(data, selectedId, year, month) : null),
     [data, selectedId, year, month],
+  );
+
+  const ledger: LedgerReport | null = useMemo(
+    () => (report ? memberLedger(data, report.member, todayISO()) : null),
+    [data, report],
   );
 
   /** جریمهٔ دیرکرد اقساط این عضو — اطلاع به عضو */
@@ -273,6 +281,47 @@ export default function MemberReportScreen() {
               })()}
             </Card>
 
+
+            {/* کیف پول و تاریخچهٔ تراکنش‌ها — دسته‌ها جدا، بدون ادغام */}
+            {ledger ? (
+              <Card style={{ gap: Spacing.two }}>
+                <SectionTitle>👛 کیف پول و تاریخچهٔ تراکنش‌ها</SectionTitle>
+                <ThemedText type="small" themeColor="textSecondary">
+                  ماندهٔ تراکمی فقط از «واریزهای تأییدشده + ماندهٔ پایه» است؛ وام بدهی است و روی مانده اثر ندارد؛ سود و کسری جدا
+                  نشان داده می‌شوند.
+                </ThemedText>
+                <InfoRow label="ماندهٔ تراکمی (پایه + واریزهای تأییدشده)" value=<Money value={ledger.balance} /> strong />
+                <InfoRow label="جمع واریزهای تأییدشده" value=<Money value={ledger.totals.deposits} /> />
+                <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> />
+                <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
+                <InfoRow label="سود قراردادی تعلق‌گرفته" value=<Money value={ledger.totals.profit} /> />
+                <InfoRow label="وام دریافتی / اقساط پرداختی" value={`${formatRial(ledger.totals.loanReceived)} / ${formatRial(ledger.totals.loanInstallments)}`} />
+                <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
+                  <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
+                  <AppButton
+                    label="📊 خروجی اکسل"
+                    variant="ghost"
+                    onPress={() =>
+                      downloadExcel(`sandogh-ledger-${ledger.member.username}`, [
+                        {
+                          title: `تاریخچهٔ تراکنش‌ها — ${ledger.member.fullName}`,
+                          headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در مانده', 'مانده (ریال)', 'وضعیت'],
+                          rows: ledger.rows.map((r) => [
+                            r.date,
+                            r.label,
+                            String(r.amount),
+                            String(r.balanceDelta),
+                            String(r.balanceAfter),
+                            r.status,
+                          ]),
+                        },
+                      ])
+                    }
+                  />
+                </View>
+              </Card>
+            ) : null}
+
             <AppButton label="📄 ریز واریزهای ماهانه (صفحهٔ جدا)" onPress={() => setRowsOpen(true)} />
           </View>
         )}
@@ -370,11 +419,49 @@ export default function MemberReportScreen() {
               </ScrollView>
         </SafeAreaView>
       </Modal>
+
+      {/* صفحهٔ جدا: همهٔ تراکنش‌های کیف پول */}
+      <Modal visible={ledgerOpen} animationType="slide" onRequestClose={() => setLedgerOpen(false)}>
+        <SafeAreaView edges={['top', 'bottom']} style={[styles.modalContainer, { backgroundColor: theme.background }]}>
+          <View style={styles.modalHeader}>
+            <ThemedText type="subtitle">تاریخچهٔ تراکنش‌ها</ThemedText>
+            <AppButton label="بستن" variant="ghost" onPress={() => setLedgerOpen(false)} />
+          </View>
+          <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
+            {ledger?.rows.map((r, i) => (
+              <View key={`${r.date}-${r.kind}-${i}`} style={styles.ledgerRow}>
+                <ThemedText type="small" themeColor="textSecondary" style={{ width: '20%' }}>
+                  {formatJalaliShort(r.date)}
+                </ThemedText>
+                <ThemedText type="small" style={{ width: '46%' }}>
+                  {r.label}
+                </ThemedText>
+                <ThemedText type="small" style={{ width: '30%', textAlign: 'left' }}>
+                  {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
+                  {formatRial(r.amount)}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
+                  مانده: {formatRial(r.balanceAfter)} — {r.status}
+                </ThemedText>
+              </View>
+            ))}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  ledgerRow: {
+    flexDirection: 'row-reverse',
+    flexWrap: 'wrap',
+    gap: Spacing.one,
+    paddingVertical: Spacing.one,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(127,127,127,0.2)',
+    alignItems: 'flex-start',
+  },
   container: { flex: 1 },
   content: {
     padding: Spacing.three,

@@ -1,0 +1,101 @@
+/** آزمون کیف پول و تاریخچهٔ تراکنش‌های عضو (ledger) */
+import assert from 'node:assert';
+
+import { memberLedger } from '../src/shared/domain/ledger';
+import { memberReport } from '../src/shared/domain/calc';
+import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
+import type { AppData, Payment } from '../src/shared/domain/types';
+
+function makeData(): AppData {
+  const members = seedMembers();
+  return {
+    version: 1,
+    settings: { ...SETTINGS },
+    members,
+    payments: seedPayments(),
+    loans: seedLoans(),
+    expenses: [],
+    installmentReceipts: [],
+    notifications: [],
+    accounts: seedAccounts(members),
+    messages: [],
+    loanRequests: [],
+    balanceReviews: [],
+  };
+}
+
+const TODAY = '2026-12-22';
+
+// تراکمی = پایه + واریزهای تأییدشده — سازگار با memberReport
+{
+  const d = makeData();
+  const member = d.members.find((m) => m.username === 'N008')!;
+  const ledger = memberLedger(d, member, TODAY);
+  const report = memberReport(d, member.id, 1405, 9);
+  assert.strictEqual(ledger.balance, report!.totalContributions, 'ماندهٔ تراکمی باید = کل واریزی گزارش عضو باشد');
+  assert.ok(ledger.balance >= member.baseUntilAban, 'مانده حداقل پایه است');
+}
+console.log('سازگاری ماندهٔ تراکمی با گزارش عضو: ✓');
+
+// وام: بدون اثر در مانده
+{
+  const d = makeData();
+  const member = d.members.find((m) => m.username === 'N008')!;
+  const ledger = memberLedger(d, member, TODAY);
+  const loanRows = ledger.rows.filter((r) => r.kind === 'loan_received' || r.kind === 'loan_installment');
+  for (const r of loanRows) assert.strictEqual(r.balanceDelta, 0, 'ردیف وام نباید مانده را تغییر دهد');
+  if (ledger.totals.loanReceived > 0) {
+    assert.ok(loanRows.length > 0, 'اگر وام هست ردیف وام باید باشد');
+  }
+}
+console.log('عدم اثر وام در مانده: ✓');
+
+// دسته‌ها جدا: هر ردیف برچسب دستهٔ خودش را دارد
+{
+  const d = makeData();
+  const member = d.members[0];
+  const ledger = memberLedger(d, member, TODAY);
+  for (const r of ledger.rows) {
+    assert.ok(r.label.length > 0, 'برچسب ردیف خالی نیست');
+    if (r.kind === 'deposit') assert.ok(r.balanceDelta === r.amount, 'واریز تأییدشده = اثر کامل در مانده');
+    if (r.kind === 'pending' || r.kind === 'shortage' || r.kind === 'profit') {
+      assert.strictEqual(r.balanceDelta, 0, `${r.kind} نباید مانده را عوض کند`);
+    }
+  }
+  // ترتیب زمانی صعودی
+  for (let i = 1; i < ledger.rows.length; i += 1) {
+    const a = ledger.rows[i - 1];
+    const b = ledger.rows[i];
+    const key = (r: typeof a) => r.year * 100 + r.month;
+    assert.ok(key(a) <= key(b), 'ردیف‌ها باید به ترتیب زمانی باشند');
+  }
+}
+console.log('جدا بودن دسته‌ها + ترتیب زمانی: ✓');
+
+// واریز چندنوبتی = چند ردیف
+{
+  const d = makeData();
+  const member = d.members.find((m) => m.username === 'N008')!;
+  const extra: Payment = {
+    id: 'p-extra',
+    memberId: member.id,
+    year: 1405,
+    month: 9,
+    amount: 5_000_000,
+    depositDate: null,
+    method: null,
+    trackingNumber: null,
+    receiptImage: null,
+    notes: '',
+    review: 'confirmed',
+    reviewedAt: null,
+  };
+  const extra2: Payment = { ...extra, id: 'p-extra-2', amount: 7_000_000 };
+  d.payments = [...d.payments, extra, extra2];
+  const ledger = memberLedger(d, member, TODAY);
+  const sepRows = ledger.rows.filter((r) => r.year === 1405 && r.month === 9 && r.kind === 'deposit' && r.amount >= 5_000_000);
+  assert.strictEqual(sepRows.length, 2, 'هر واریز باید ردیف جدا داشته باشد (دو واریز = دو ردیف)');
+}
+console.log('واریز چندنوبتی = چند ردیف: ✓');
+
+console.log('🎉 آزمون کیف پول سبز است.');

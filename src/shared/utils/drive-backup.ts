@@ -9,6 +9,7 @@
  */
 
 import type { AppData } from '@/shared/domain/types';
+import { isoToJalali, todayISO } from '@/shared/utils/jalali';
 
 export const BACKUP_FILE_NAME = 'sandogh-backup-latest.json';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -16,6 +17,16 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 /** نام فایل پشتیبان با تاریخ (برای نسخه‌های جدا) */
 export function datedBackupName(now = new Date()): string {
   return `sandogh-backup-${now.toISOString().slice(0, 10)}.json`;
+}
+
+/** نام نسخهٔ بایگانیِ ماهانهٔ شمسی (یک نسخه برای هر ماه) */
+export function monthlyArchiveName(jy: number, jm: number): string {
+  return `sandogh-backup-${jy}-${String(jm).padStart(2, '0')}.json`;
+}
+
+/** آیا برای این ماه شمسی هنوز نسخهٔ بایگانی در درایو نیست؟ */
+export function needsMonthlyArchive(existingNames: string[], jy: number, jm: number): boolean {
+  return !existingNames.includes(monthlyArchiveName(jy, jm));
 }
 
 /** جست‌وجوی فایل پشتیبان در پوشه (بدون شبکه — برای تست) */
@@ -119,21 +130,42 @@ export async function runDriveBackup(settings: AppData['settings'], data: AppDat
         headers: { 'Content-Type': 'application/json' },
         body: content,
       }, token);
-      return res.ok ? `درایو: ${BACKUP_FILE_NAME} به‌روز شد ✓` : `درایو: به‌روزرسانی ناموفق بود (${res.status}).`;
+      if (!res.ok) return `درایو: به‌روزرسانی ناموفق بود (${res.status}).`;
+    } else {
+      const created = await createDriveFile(token, folderId, BACKUP_FILE_NAME, content);
+      if (!created) return 'درایو: بارگذاری ناموفق بود.';
     }
 
-    const boundary = 'sandoghbackupboundary';
-    const meta = { name: BACKUP_FILE_NAME, parents: [folderId], mimeType: 'application/json' };
-    const body =
-      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
-      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${content}\r\n--${boundary}--`;
-    const res = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-      method: 'POST',
-      headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-      body,
-    }, token);
-    return res.ok ? `درایو: ${BACKUP_FILE_NAME} ساخته شد ✓` : `درایو: بارگذاری ناموفق بود (${res.status}).`;
+    // بایگانی ماهانهٔ تاریخ‌دار — فقط یک بار در هر ماه شمسی
+    const jal = isoToJalali(todayISO());
+    const allQuery = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+    const allRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${allQuery}&fields=files(name)&pageSize=1000`, { method: 'GET' }, token);
+    const allBody = allRes.ok ? ((await allRes.json()) as { files?: { name: string }[] }) : { files: [] };
+    const names = (allBody.files ?? []).map((f) => f.name);
+    if (needsMonthlyArchive(names, jal.jy, jal.jm)) {
+      const archiveName = monthlyArchiveName(jal.jy, jal.jm);
+      const created = await createDriveFile(token, folderId, archiveName, content);
+      return created
+        ? `درایو: ${BACKUP_FILE_NAME} به‌روز + بایگانی ${archiveName} ساخته شد ✓`
+        : `درایو: ${BACKUP_FILE_NAME} به‌روز شد ✓`;
+    }
+    return `درایو: ${BACKUP_FILE_NAME} به‌روز شد ✓`;
   } catch {
     return 'درایو: اتصال برقرار نشد (اینترنت یا مجوز).';
   }
+}
+
+/** ساخت فایل جدید (multipart) در پوشه */
+async function createDriveFile(token: string, folderId: string, name: string, content: string): Promise<boolean> {
+  const boundary = 'sandoghbackupboundary';
+  const meta = { name, parents: [folderId], mimeType: 'application/json' };
+  const body =
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${content}\r\n--${boundary}--`;
+  const res = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body,
+  }, token);
+  return res.ok;
 }
