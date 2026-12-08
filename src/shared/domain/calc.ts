@@ -9,7 +9,7 @@
  * - سود قراردادی جدا از واریزی است و مبنای آن «سهم از مجموع سهم‌های صندوق» است
  */
 
-import type { AppData, InstallmentReceipt, Loan, Member, Payment } from './types';
+import type { AppData, InstallmentReceipt, Loan, Member, Payment, SettlementMethod } from './types';
 import { addJalaliMonths, isoToJalali, jalaliMonthDays, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 /** شروع دورهٔ واریز ماهانه: آذر ۱۴۰۵ */
@@ -630,6 +630,41 @@ export function fundLoanDueInMonth(settings: AppData['settings'], year: number, 
   return k >= 0 && k < n ? m : 0;
 }
 
+  /** برچسب روش‌های تسویه */
+export const SETTLEMENT_METHOD_LABELS: Record<SettlementMethod, string> = {
+  fair: 'منصفانه — سود فقط تا امروز',
+  middle: 'میانه — نصف سود آینده تخفیف',
+  contractual: 'قراردادی — همهٔ اقساط مانده',
+};
+
+export interface SettlementBreakdown {
+  method: SettlementMethod;
+  /** اصل باقی‌مانده */
+  unpaidPrincipal: number;
+  /** سود باقی‌مانده (پیش از تخفیف) */
+  remainingProfit: number;
+  /** تخفیف سود */
+  discount: number;
+  /** جمع قابل دریافت هنگام تسویه */
+  total: number;
+}
+
+/**
+ * مبلغ تسویهٔ زودهنگام وام طبق روش انتخابی:
+ * - fair (منصفانه): فقط اصل باقی‌مانده — سود فقط بابت ماه‌های استفاده‌شده که در قسط‌ها گرفته شده
+ * - middle (میانه): اصل + نصف سود باقی‌مانده
+ * - contractual (قراردادی): اصل + همهٔ سود باقی‌مانده (جمع اقساط مانده)
+ */
+export function settlementBreakdown(loan: Loan, method: SettlementMethod): SettlementBreakdown {
+  const remainingCount = Math.max(0, loan.installments - loan.paidInstallments);
+  const perPrincipal = loan.installments > 0 ? loan.principal / loan.installments : 0;
+  const perProfit = loan.installments > 0 ? loan.profit / loan.installments : 0;
+  const unpaidPrincipal = Math.round(remainingCount * perPrincipal);
+  const remainingProfit = Math.round(remainingCount * perProfit);
+  const discount = method === 'fair' ? remainingProfit : method === 'middle' ? Math.round(remainingProfit / 2) : 0;
+  return { method, unpaidPrincipal, remainingProfit, discount, total: unpaidPrincipal + remainingProfit - discount };
+}
+
 /** باقیماندهٔ کل اقساط وام صندوق تا پایان ۳۶ ماه (بدهی صندوق) */
 export function fundLoanRemainingTotal(settings: AppData['settings']): number {
   const m = settings.fundLoanMonthlyInstallment;
@@ -715,7 +750,7 @@ export interface FundBalanceReport {
   plannedExpenseNextMonth: number;
   /** قسط ماهانهٔ وام صندوق در ماه بعد (0 اگر خارج از بازه باشد) */
   fundLoanInstallmentNextMonth: number;
-  /** باقیماندهٔ کل اقساط وام صندوق (بدهی صندوق) */
+/** باقیماندهٔ کل اقساط وام صندوق (بدهی صندوق) */
   fundLoanRemainingTotal: number;
   /** پول احتمالیِ آخر ماه بعد (برآورد — پس از کسر هزینهٔ برنامه‌ای و اقساط وام صندوق) */
   nextMonthExpectedEnd: number;
