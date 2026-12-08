@@ -266,7 +266,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       baleChannelId: str(saved.baleChannelId),
       baleBackupChannel: str(saved.baleBackupChannel ?? ''),
       cloudUrl: str(saved.cloudUrl) || SETTINGS.cloudUrl,
-      cloudSyncToken: str(saved.cloudSyncToken),
+      cloudSyncToken: str(saved.cloudSyncToken) || SETTINGS.cloudSyncToken,
       paymentReviewers: isRecord(saved.paymentReviewers)
         ? {
             manager: str((saved.paymentReviewers as Record<string, unknown>).manager),

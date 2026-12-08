@@ -138,7 +138,7 @@ function CloudCard() {
         value={token}
         onChangeText={(t) => { setToken(t); setSaved(false); }}
         autoCapitalize="none"
-        placeholder="از مدیر سیستم بگیرید"
+        placeholder="پیش‌فرض صندوق — بدون نیاز به تغییر"
       />
       <View style={styles.row}>
         <AppButton
