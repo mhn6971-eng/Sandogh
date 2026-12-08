@@ -19,7 +19,7 @@ import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/c
 import { SyncButton } from '@/shared/components/sync-button';
 import { downloadExcel } from '@/shared/utils/excel';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanPenalty, loanReport } from '@/shared/domain/calc';
+import { ERA_START, loanInstallment, loanPenalty, loanReport } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useAuth } from '@/shared/domain/auth';
 import { LoanScheduleModal } from './LoanScheduleModal';
@@ -420,11 +420,19 @@ export default function LoansScreen() {
                         <AppButton
                           label="تسویه و بایگانی"
                           variant="secondary"
-                          onPress={() =>
-                            confirmDialog('تسویه و بایگانی', `${loan.id} تسویه شد و به «سابقهٔ وام‌ها» منتقل می‌شود.`, () => closeLoan(loan.id, 'settled'), {
-                              confirmLabel: 'تسویه شد',
-                            })
-                          }
+                          onPress={() => {
+                            const remainingCount = Math.max(0, loan.installments - loan.paidInstallments);
+                            const perPrincipal = loan.installments > 0 ? loan.principal / loan.installments : 0;
+                            const unpaidPrincipal = Math.round(remainingCount * perPrincipal);
+                            const remainingTotal = remainingCount * loanInstallment(loan);
+                            const remainingProfit = remainingTotal - unpaidPrincipal;
+                            confirmDialog(
+                              'تسویه و بایگانی',
+                              `${loan.id} — مبلغ تسویه (اقساط باقی‌مانده):\nاصل باقی‌مانده: ${formatRial(unpaidPrincipal)}\nسود باقی‌مانده: ${formatRial(remainingProfit)}\nجمع قابل دریافت: ${formatRial(remainingTotal)}\n\nپس از دریافت مبلغ، «تسویه شد» را بزنید تا به «سابقهٔ وام‌ها» منتقل شود.`,
+                              () => closeLoan(loan.id, 'settled'),
+                              { confirmLabel: 'تسویه شد' },
+                            );
+                          }}
                           style={styles.rowButton}
                         />
                         <AppButton

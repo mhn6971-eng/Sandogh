@@ -175,6 +175,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /** وقتی داده از سرور آمده، افکت ذخیره نباید dirty کند */
   const applyingRemoteRef = useRef(false);
   const pendingDataRef = useRef<AppData | null>(null);
+  /** ارسال سریع تغییرات به سرور (با تأخیر کوتاه) — هیچ تغییری منتظر چرخهٔ ۵ دقیقه‌ای نمی‌ماند */
+  const syncKickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const apiRef = useRef<AppApi | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -209,6 +212,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cloudMetaRef.current = { ...cloudMetaRef.current, dirty: true };
       saveCloudMeta(cloudMetaRef.current).catch(() => {});
     }
+    // ارسال به سرور با تأخیر ~۲.۵ ثانیه (جمع تغییرهای پشت‌سرهم) — تا هیچ تغییری روی دستگاه نماند
+    if (syncKickTimerRef.current) clearTimeout(syncKickTimerRef.current);
+    syncKickTimerRef.current = setTimeout(() => {
+      void apiRef.current?.syncData().catch(() => {});
+    }, 2500);
     return () => clearTimeout(timer);
   }, [data, hydrated]);
 
@@ -707,6 +715,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [data, hydrated],
   );
+
+  useEffect(() => {
+    apiRef.current = api;
+  }, [api]);
 
   return <AppContext.Provider value={api}>{children}</AppContext.Provider>;
 }
