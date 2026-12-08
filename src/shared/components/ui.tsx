@@ -212,10 +212,10 @@ export function EmptyState({ title, message }: { title: string; message: string 
 export function SectionTitle({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <View style={styles.sectionTitle}>
-      <ThemedText type="default" style={{ fontWeight: '700' }}>
+      <ThemedText type="default" style={{ fontWeight: '700', flex: 1 }}>
         {children}
       </ThemedText>
-      {right ? <View>{right}</View> : null}
+      {right ? <View style={{ flexShrink: 0 }}>{right}</View> : null}
     </View>
   );
 }
@@ -263,9 +263,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
   },
   sectionTitle: {
-    flexDirection: 'row-reverse',
+    // زیر dir=rtl: «row» یعنی از راست به چپ — عنوان راست می‌نشیند و وسط کلمه نمی‌شکند
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.two,
   },
 });
 

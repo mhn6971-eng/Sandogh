@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -260,64 +260,81 @@ export default function PaymentsScreen() {
         ) : (
           <View style={{ gap: Spacing.two }}>
             {members.map((m) => {
-              const open = expandedId === m.id;
               const row = rowOf(m.id);
+              const pendingRow = !!row && row.pending > 0;
               return (
-                <Card key={m.id} style={{ padding: 0, overflow: 'hidden' }}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: open }}
-                    onPress={() => setExpandedId(open ? null : m.id)}
-                    style={({ pressed }) => [
-                      styles.memberRow,
-                      { backgroundColor: open ? theme.backgroundSelected : 'transparent', opacity: pressed ? 0.8 : 1 },
-                    ]}>
-                    <ThemedText style={{ color: theme.primary, fontSize: 14 }}>{open ? '▲' : '▼'}</ThemedText>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <ThemedText type="smallBold">{m.fullName}</ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {m.username} · {formatNumber(m.shares)} سهم
-                      </ThemedText>
-                      <View style={styles.rowAmounts}>
-                        <View style={styles.miniAmount}>
-                          <ThemedText type="small" themeColor="textSecondary">
-                            واریزی ماه
-                          </ThemedText>
-                          {row ? <Money value={row.paid} /> : <ThemedText type="small">—</ThemedText>}
-                        </View>
-                        <View style={styles.miniAmount}>
-                          <ThemedText type="small" themeColor="textSecondary">
-                            کسری
-                          </ThemedText>
-                          {row ? (
-                            <Money value={row.shortage} style={row.shortage > 0 ? { color: theme.danger } : undefined} />
-                          ) : (
-                            <ThemedText type="small">—</ThemedText>
-                          )}
-                        </View>
-                        <View style={styles.miniAmount}>
-                          <ThemedText type="small" themeColor="textSecondary">
-                            در انتظار
-                          </ThemedText>
-                          {row && row.pending > 0 ? (
-                            <Money value={row.pending} style={{ color: theme.warning }} />
-                          ) : (
-                            <ThemedText type="small">—</ThemedText>
-                          )}
-                        </View>
+                <Pressable
+                  key={m.id}
+                  accessibilityRole="button"
+                  onPress={() => setExpandedId(m.id)}
+                  style={({ pressed }) => [
+                    styles.memberRow,
+                    {
+                      backgroundColor: pendingRow ? theme.warning + '26' : theme.backgroundElement,
+                      borderWidth: 1,
+                      borderColor: pendingRow ? theme.warning : theme.border,
+                      borderRadius: 12,
+                    },
+                    { opacity: pressed ? 0.8 : 1 },
+                  ]}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <ThemedText type="smallBold">{m.fullName}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {m.username} · {formatNumber(m.shares)} سهم
+                    </ThemedText>
+                    <View style={styles.rowAmounts}>
+                      <View style={styles.miniAmount}>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          واریزی ماه
+                        </ThemedText>
+                        {row ? <Money value={row.paid} /> : <ThemedText type="small">—</ThemedText>}
+                      </View>
+                      <View style={styles.miniAmount}>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          کسری
+                        </ThemedText>
+                        {row ? (
+                          <Money value={row.shortage} style={row.shortage > 0 ? { color: theme.danger } : undefined} />
+                        ) : (
+                          <ThemedText type="small">—</ThemedText>
+                        )}
+                      </View>
+                      <View style={styles.miniAmount}>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          در انتظار
+                        </ThemedText>
+                        {row && row.pending > 0 ? (
+                          <Money value={row.pending} style={{ color: theme.warning }} />
+                        ) : (
+                          <ThemedText type="small">—</ThemedText>
+                        )}
                       </View>
                     </View>
-                    {row ? <StatusPill status={row.status} /> : null}
-                    <Pill label={open ? 'بستن' : 'ثبت واریز'} tone={open ? 'neutral' : 'primary'} />
-                  </Pressable>
-                  {open ? (
-                    <View style={{ padding: Spacing.three, paddingTop: 0 }}>
-                      <MemberPaymentPanel member={m} highlightPaymentId={highlightPaymentId} />
-                    </View>
-                  ) : null}
-                </Card>
+                  </View>
+                  {row ? <StatusPill status={row.status} /> : null}
+                  <Pill label="مشاهده و ثبت" tone="primary" />
+                </Pressable>
               );
             })}
+            {/* پنجرهٔ جداگانهٔ هر عضو — فقط همان شخص + دکمهٔ بستن */}
+            <Modal visible={expandedId !== null} animationType="slide" onRequestClose={() => setExpandedId(null)}>
+              <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+                <View style={styles.modalHeader}>
+                  <ThemedText type="subtitle">
+                    {members.find((mm) => mm.id === expandedId)?.fullName ?? ''}
+                  </ThemedText>
+                  <AppButton label="✕ بستن" variant="ghost" onPress={() => setExpandedId(null)} />
+                </View>
+                <ScrollView contentContainerStyle={{ padding: Spacing.three, paddingBottom: Spacing.six }}>
+                  {expandedId ? (
+                    <MemberPaymentPanel
+                      member={members.find((mm) => mm.id === expandedId)!}
+                      highlightPaymentId={highlightPaymentId}
+                    />
+                  ) : null}
+                </ScrollView>
+              </SafeAreaView>
+            </Modal>
           </View>
         )}
 
@@ -398,6 +415,14 @@ export default function PaymentsScreen() {
 }
 
 const styles = StyleSheet.create({
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderBottomWidth: 1,
+  },
   container: { flex: 1 },
   content: {
     padding: Spacing.three,

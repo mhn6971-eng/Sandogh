@@ -4,7 +4,7 @@
  * مدیر/حسابدار: اعلان‌های خودشان + هشدار بررسی واریزها اگر مسئول باشند).
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -29,7 +29,7 @@ function tagLabel(m: UserMessage): string {
 
 export default function NotificationsScreen() {
   const { user } = useAuth();
-  const { data, markMessageRead } = useApp();
+  const { data, markMessageRead, markNotificationsRead } = useApp();
   const theme = useTheme();
   const [showRead, setShowRead] = useState(false);
 
@@ -46,6 +46,16 @@ export default function NotificationsScreen() {
     const read = list.filter((m) => m.readBy.includes('*') || m.readBy.includes(user?.username ?? ''));
     return { unread, read };
   }, [data.messages, user]);
+
+  // «دیده‌شدن = خوانده‌شدن» — نشان‌های بالای برنامه با باز کردن این صفحه پاک می‌شوند
+  useEffect(() => {
+    if (!user) return;
+    const timer = setTimeout(() => {
+      for (const m of mine.unread) markMessageRead(m.id, user.username);
+      if (data.notifications.some((n) => !n.read)) markNotificationsRead();
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [mine, user, data.notifications, markMessageRead, markNotificationsRead]);
 
   const pendingCount = data.payments.filter((p) => p.review === 'pending').length;
   const reviewer = !!user && isPaymentReviewer(user.username, data);

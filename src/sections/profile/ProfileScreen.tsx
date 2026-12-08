@@ -32,6 +32,10 @@ export default function ProfileScreen() {
   const [nationalId, setNationalId] = useState(member?.nationalId ?? '');
   const [email, setEmail] = useState(account?.email ?? '');
   const [saved, setSaved] = useState(false);
+  const edit = (fn: (t: string) => void) => (t: string) => {
+    setSaved(false);
+    fn(t);
+  };
 
   const profileIncomplete = member ? !member.phone || !member.nationalId || !member.fatherName : false;
 
@@ -84,12 +88,12 @@ export default function ProfileScreen() {
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>اطلاعات شخصی</SectionTitle>
-          <TextField label="نام و نام خانوادگی" value={fullName} onChangeText={setFullName} />
-          <TextField label="نام پدر" value={fatherName} onChangeText={setFatherName} />
-          <TextField label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <TextField label="کد ملی" value={nationalId} onChangeText={setNationalId} keyboardType="numeric" />
-          <TextField label="ایمیل (برای بازیابی رمز)" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-          <AppButton label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ اطلاعات'} variant="primary" onPress={handleSaveProfile} />
+          <TextField label="نام و نام خانوادگی" value={fullName} onChangeText={edit(setFullName)} />
+          <TextField label="نام پدر" value={fatherName} onChangeText={edit(setFatherName)} />
+          <TextField label="شماره تماس" value={phone} onChangeText={edit(setPhone)} keyboardType="phone-pad" />
+          <TextField label="کد ملی" value={nationalId} onChangeText={edit(setNationalId)} keyboardType="numeric" />
+          <TextField label="ایمیل (برای بازیابی رمز)" value={email} onChangeText={edit(setEmail)} autoCapitalize="none" keyboardType="email-address" />
+          <AppButton label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ اطلاعات'} variant="primary" disabled={saved} onPress={handleSaveProfile} />
         </Card>
 
         <Card style={{ gap: Spacing.two }}>

@@ -4,7 +4,7 @@
  * ۲) «پیغام جدید» فیش‌های ارسالی اعضا (فقط حسابدار)
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -81,6 +81,17 @@ export default function MessagesScreen() {
   });
   const sent = data.messages.filter((m) => m.fromUsername === user?.username);
   const isUnread = (m: UserMessage) => !m.readBy.includes('*') && !m.readBy.includes(user?.username ?? '');
+
+  // «دیده‌شدن = خوانده‌شدن»: با باز شدن این صفحه، نشان «پیام جدید» خودکار پاک می‌شود
+  useEffect(() => {
+    if (!user) return;
+    const timer = setTimeout(() => {
+      for (const m of received) {
+        if (!m.readBy.includes('*') && !m.readBy.includes(user.username)) markMessageRead(m.id, user.username);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [received, user, markMessageRead]);
 
   const handleSendToMembers = () => {
     if (!memberBody.trim()) {

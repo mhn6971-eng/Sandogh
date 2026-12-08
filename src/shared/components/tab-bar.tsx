@@ -8,6 +8,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { useAuth } from '@/shared/domain/auth';
+import { isPaymentReviewer } from '@/shared/domain/reviewers';
 import { useApp } from '@/shared/domain/store';
 import { toFaDigits } from '@/shared/utils/format';
 import { Radius, Spacing } from '@/theme/theme';
@@ -19,9 +20,8 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   // پرکاربردها جلو؛ «پیام‌ها» آخر، «تنظیمات» قبلش، «درخواست وام» قبلِ تنظیمات
   { name: 'payments', label: 'واریز ماهانه', icon: '💰', roles: ['accountant', 'manager', 'member'] },
   { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['accountant', 'manager', 'member'] },
-  { name: 'member-report', label: 'گزارش عضو', icon: '👤', roles: ['accountant', 'manager', 'member'] },
+  { name: 'member-report', label: 'گزارش عضو', icon: '📋', roles: ['accountant', 'manager', 'member'] },
   { name: 'notifications', label: 'اعلان‌ها', icon: '🔔', badge: true, roles: ['accountant', 'manager', 'member'] },
-  { name: 'home', label: 'اعضا', icon: '👥', roles: ['accountant', 'manager'] },
   { name: 'loan-breakdown', label: 'تفکیک وام', icon: '📊', roles: ['accountant', 'manager'] },
   { name: 'payment-breakdown', label: 'تفکیک واریز', icon: '💳', roles: ['accountant', 'manager'] },
   { name: 'expenses', label: 'هزینه‌ها', icon: '🧾', roles: ['accountant', 'manager'] },
@@ -31,6 +31,7 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   { name: 'loan-requests', label: 'درخواست وام', icon: '📝', roles: ['accountant', 'manager', 'member'] },
   { name: 'settings', label: 'تنظیمات', icon: '⚙️', roles: ['accountant', 'manager', 'member'] },
   { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true, roles: ['accountant', 'manager', 'member'] },
+  { name: 'home', label: 'اعضا', icon: '👥', roles: ['accountant', 'manager'] },
 ];
 
 export function AppTabBar({ state, insets }: BottomTabBarProps) {
@@ -47,7 +48,9 @@ export function AppTabBar({ state, insets }: BottomTabBarProps) {
         : m.to === (role === 'manager' ? 'manager' : 'accountant');
     return relevant && !m.readBy.includes('*') && !m.readBy.includes(user?.username ?? '');
   }).length;
-  const unread = data.notifications.filter((n) => !n.read).length + unreadMessages;
+  // فیش‌های در انتظار بررسی فقط به «مسئول بررسی» مربوط است — نشان اعضا با دیدن پیام‌ها پاک می‌شود
+  const receiptAlerts = isPaymentReviewer(user?.username ?? '', data) ? data.notifications.filter((n) => !n.read).length : 0;
+  const unread = receiptAlerts + unreadMessages;
 
   return (
     <View

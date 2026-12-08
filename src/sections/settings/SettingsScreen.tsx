@@ -152,6 +152,7 @@ function CloudCard() {
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
           variant="primary"
+          disabled={saved}
           onPress={() => {
             setCloudSettings({ url: url.trim(), token: token.trim() });
             setSaved(true);
@@ -229,7 +230,7 @@ function DriveBackupCard() {
         درایو به‌روز می‌شود (فایل تکراری ساخته نمی‌شود). «شناسهٔ کلاینت گوگل» (Client ID) را یک‌بار در Google Cloud Console
         می‌سازید و «شناسهٔ پوشه» (Folder ID) را از آدرس پوشهٔ گوگل‌درایو برمی‌دارید.
       </ThemedText>
-      <AmountField
+      <TextField
         label="شناسهٔ کلاینت گوگل (Client ID)"
         value={clientId}
         onChangeText={(t) => {
@@ -237,8 +238,9 @@ function DriveBackupCard() {
           setSaved(false);
         }}
         autoCapitalize="none"
+        autoCorrect={false}
       />
-      <AmountField
+      <TextField
         label="شناسهٔ پوشهٔ درایو (Folder ID)"
         value={folderId}
         onChangeText={(t) => {
@@ -246,11 +248,13 @@ function DriveBackupCard() {
           setSaved(false);
         }}
         autoCapitalize="none"
+        autoCorrect={false}
       />
       <View style={styles.row}>
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیره'}
           variant="primary"
+          disabled={saved}
           style={{ flex: 1 }}
           onPress={() => {
             updateSettings({ driveClientId: clientId.trim(), driveFolderId: folderId.trim() });
