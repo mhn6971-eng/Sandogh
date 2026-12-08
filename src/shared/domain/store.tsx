@@ -624,6 +624,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
               ? 'اینترنت قطع است — داده‌ها روی دستگاه ذخیره شد و بعد از اتصال همگام می‌شود.'
               : `اتصال به سرور برقرار نشد (${got.error}) — داده‌های روی دستگاه محفوظ است.`;
           }
+          // اولین اتصال دستگاه به سرورِ دارای داده ← همیشه «دریافت»؛
+          // دادهٔ واقعی سرور هرگز با نسخهٔ کهنهٔ یک دستگاه تازه بازنویسی نمی‌شود.
+          const firstContact = cloudMetaRef.current.revision === 0 && got.snapshot.revision > 0 && got.snapshot.data;
+          if (firstContact) {
+            const firstClean = sanitizeAppData(got.snapshot.data);
+            if (!firstClean) return 'دادهٔ سرور نامعتبر است؛ چیزی تغییر نکرد.';
+            await saveConflictBackup(data).catch(() => {}); // نسخهٔ محلی همیشه نگه داشته می‌شود
+            applyingRemoteRef.current = true;
+            setData(firstClean);
+            cloudMetaRef.current = { revision: got.snapshot.revision, dirty: false };
+            await saveCloudMeta(cloudMetaRef.current);
+            return 'اطلاعات از سرور دریافت شد ✓';
+          }
+
           // دادهٔ دست‌نخوردهٔ اولیه = هنوز کاری نشده؛ حتی اگر dirty باشد روی دادهٔ واقعی سرور نمی‌نویسیم
           const pristine = JSON.stringify(data) === JSON.stringify(seedData());
           const dirty = cloudMetaRef.current.dirty && !pristine;
