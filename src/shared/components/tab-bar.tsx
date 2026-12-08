@@ -16,12 +16,11 @@ import type { UserRole } from '@/shared/domain/types';
 
 /** همهٔ گزینه‌ها در نوار پایین — اسکرول چپ‌و‌راست — هر نقش فقط گزینه‌های خودش را می‌بیند */
 const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; roles: UserRole[] }[] = [
+  // پرکاربردها جلو؛ «پیام‌ها» آخر، «تنظیمات» قبلش، «درخواست وام» قبلِ تنظیمات
   { name: 'payments', label: 'واریز ماهانه', icon: '💰', roles: ['accountant', 'manager', 'member'] },
   { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['accountant', 'manager', 'member'] },
   { name: 'member-report', label: 'گزارش عضو', icon: '👤', roles: ['accountant', 'manager', 'member'] },
-  { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true, roles: ['accountant', 'manager', 'member'] },
   { name: 'notifications', label: 'اعلان‌ها', icon: '🔔', badge: true, roles: ['accountant', 'manager', 'member'] },
-  { name: 'loan-requests', label: 'درخواست وام', icon: '📝', roles: ['accountant', 'manager', 'member'] },
   { name: 'home', label: 'اعضا', icon: '👥', roles: ['accountant', 'manager'] },
   { name: 'loan-breakdown', label: 'تفکیک وام', icon: '📊', roles: ['accountant', 'manager'] },
   { name: 'payment-breakdown', label: 'تفکیک واریز', icon: '💳', roles: ['accountant', 'manager'] },
@@ -29,7 +28,9 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   { name: 'balance', label: 'موجودی', icon: '📈', roles: ['accountant', 'manager'] },
   { name: 'cash', label: 'پول ماه', icon: '💵', roles: ['accountant', 'manager'] },
   { name: 'profile', label: 'پروفایل', icon: '👤', roles: ['accountant', 'manager', 'member'] },
+  { name: 'loan-requests', label: 'درخواست وام', icon: '📝', roles: ['accountant', 'manager', 'member'] },
   { name: 'settings', label: 'تنظیمات', icon: '⚙️', roles: ['accountant', 'manager', 'member'] },
+  { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true, roles: ['accountant', 'manager', 'member'] },
 ];
 
 export function AppTabBar({ state, insets }: BottomTabBarProps) {
