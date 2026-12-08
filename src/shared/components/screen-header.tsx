@@ -7,6 +7,7 @@
 import { useWindowDimensions, StyleSheet, View, type ViewProps } from 'react-native';
 import type { ReactNode } from 'react';
 
+import { AmountText } from '@/shared/components/ui';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Spacing } from '@/theme/theme';
 
@@ -33,7 +34,7 @@ export function ScreenHeader({
         </ThemedText>
         {subtitle ? (
           <ThemedText type="small" themeColor="textSecondary">
-            {subtitle}
+            {typeof subtitle === 'string' ? <AmountText text={subtitle} /> : subtitle}
           </ThemedText>
         ) : null}
       </View>

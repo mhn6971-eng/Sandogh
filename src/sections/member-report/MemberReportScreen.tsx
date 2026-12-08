@@ -14,7 +14,7 @@ import { MemberPicker } from '@/shared/components/member-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Money, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
+import { AmountText, AppButton, Card, EmptyState, Money, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
@@ -35,7 +35,7 @@ function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNo
         {label}
       </ThemedText>
       <ThemedText type="smallBold" style={tone ? { color: tone } : undefined}>
-        {value}
+        {typeof value === 'string' ? <AmountText text={value} /> : value}
       </ThemedText>
     </View>
   );

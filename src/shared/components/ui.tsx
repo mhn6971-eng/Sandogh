@@ -276,7 +276,25 @@ export function Money({ value, style }: { value: number; style?: StyleProp<TextS
   return (
     <ThemedText style={style}>
       {`${formatNumber(value)} ریال`}
-      <ThemedText style={{ fontSize: 9.5, lineHeight: 12, opacity: 0.5 }}>{`\n${formatTomanHuman(value)}`}</ThemedText>
+      <ThemedText style={{ fontSize: 9.5, lineHeight: 12, opacity: 0.5, fontWeight: '400' }}>{`\n${formatTomanHuman(value)}`}</ThemedText>
+    </ThemedText>
+  );
+}
+
+/** متن مبلغ چندخطی — خط‌های «تومان» خودکار ریزتر و کم‌رنگ‌تر (قانون تومان) */
+export function AmountText({ text, style }: { text: string; style?: StyleProp<TextStyle> }) {
+  return (
+    <ThemedText style={style}>
+      {text.split('\n').map((line, i) => {
+        const content = (i === 0 ? '' : '\n') + line;
+        return line.includes('تومان') ? (
+          <ThemedText key={i} style={{ fontSize: 9.5, lineHeight: 12, opacity: 0.5, fontWeight: '400' }}>
+            {content}
+          </ThemedText>
+        ) : (
+          <ThemedText key={i}>{content}</ThemedText>
+        );
+      })}
     </ThemedText>
   );
 }

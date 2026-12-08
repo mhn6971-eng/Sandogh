@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AmountField, AppButton, Card, Money, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountText, AmountField, AppButton, Card, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -30,7 +30,7 @@ function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNo
         {label}
       </ThemedText>
       <ThemedText type="smallBold" style={tone ? { color: tone } : undefined}>
-        {value}
+        {typeof value === 'string' ? <AmountText text={value} /> : value}
       </ThemedText>
     </View>
   );

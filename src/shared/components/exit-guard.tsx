@@ -20,6 +20,8 @@ function routeOf(pathname: string): string {
 
 export function ExitGuard() {
   const currentRef = useRef<string>(typeof location !== 'undefined' ? location.pathname : '/');
+  const pressCountRef = useRef(0);
+  const lastPressRef = useRef(0);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -51,12 +53,20 @@ export function ExitGuard() {
 
       if (!floorReached) return; // بازگشت عادی بین صفحات — بدون مزاحمت
 
-      // بازگشتی که می‌خواست برنامه را ببندد ← سؤال خروج
+      // بازگشتی که می‌خواست برنامه را ببندد ← محافظت + شمارش «پشت‌سرهم»
       history.pushState({ sandoghGuard: true }, '', from || to);
       currentRef.current = from || to;
       if (from && fromRoute !== toRoute && fromRoute !== '/') {
         router.replace(fromRoute as never); // در همان صفحه بماند
       }
+
+      // فقط با ۳ بار بازگشت پشت‌سرهم (کمتر از ۲٫۵ ثانیه فاصله) سؤال خروج می‌آید
+      const now = Date.now();
+      pressCountRef.current = now - lastPressRef.current < 2500 ? pressCountRef.current + 1 : 1;
+      lastPressRef.current = now;
+      if (pressCountRef.current < 3) return;
+      pressCountRef.current = 0;
+
       confirmDialog(
         'خروج از برنامه',
         'آیا می‌خواهید از برنامه خارج شوید؟',
