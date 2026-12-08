@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   header: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
-  headerButtons: { flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' },
+  headerButtons: { flexDirection: 'row', width: '100%', gap: Spacing.two, flexWrap: 'wrap' },
   infoRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
   formActions: { flexDirection: 'row-reverse', gap: Spacing.two },
   receiptThumb: { width: '100%', height: 160, borderRadius: 10 },

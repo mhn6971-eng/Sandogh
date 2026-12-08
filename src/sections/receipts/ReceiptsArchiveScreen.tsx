@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: Spacing.two,
   },
-  headerButtons: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one },
+  headerButtons: { flexDirection: 'row', width: '100%', flexWrap: 'wrap', gap: Spacing.one },
   modalContainer: { flex: 1 },
   modalContent: {
     padding: Spacing.three,

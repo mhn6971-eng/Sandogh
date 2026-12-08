@@ -18,6 +18,9 @@ import { useTheme } from '@/theme/use-theme';
 
 const LINE_H = 150;
 const BAR_H = 48;
+/** فضای بالای هر پنل برای برچسب مبلغ‌ها — برچسب هرگز از کادر بیرون نمی‌زند */
+const PAD_T_LINE = 34;
+const PAD_T_BAR = 14;
 const AXIS_H = 38;
 const PAD_R = 52;
 const PAD_L = 8;
@@ -40,8 +43,8 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
   const plotW = Math.max(80, width - PAD_R - PAD_L);
   const colW = plotW / Math.max(1, n);
   const xAt = (i: number) => width - PAD_R - (i + 0.5) * colW;
-  const yAt = (v: number) => LINE_H * (1 - v / maxB);
-  const barTop = (v: number) => BAR_H * (1 - v / maxP);
+  const yAt = (v: number) => PAD_T_LINE + (LINE_H - PAD_T_LINE) * (1 - v / maxB);
+  const barTop = (v: number) => LINE_H + PAD_T_BAR + (BAR_H - PAD_T_BAR) * (1 - v / maxP);
   const barW = Math.min(16, Math.max(6, colW * 0.42));
   const stagger = colW < 30;
 
@@ -67,18 +70,18 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
             {/* خطوط راهنمای افقی + برچسب محور عمودی (راست) */}
             {(
               [
-                { f: 0, label: tomanM(maxB) },
-                { f: 0.5, label: tomanM(maxB / 2) },
-                { f: 1, label: '۰' },
+                { y: yAt(maxB), label: tomanM(maxB) },
+                { y: yAt(maxB / 2), label: tomanM(maxB / 2) },
+                { y: LINE_H, label: '۰' },
               ] as const
             ).map((g) => (
-              <View key={g.f}>
+              <View key={g.y}>
                 <View
                   style={{
                     position: 'absolute',
                     left: PAD_L,
                     width: plotW,
-                    top: LINE_H * g.f,
+                    top: g.y,
                     height: 1,
                     backgroundColor: theme.border,
                   }}
@@ -88,7 +91,7 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
                     position: 'absolute',
                     left: width - PAD_R + 4,
                     width: PAD_R - 8,
-                    top: LINE_H * g.f - 7,
+                    top: g.y - 7,
                     alignItems: 'center',
                   }}
                 >
@@ -102,7 +105,7 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
             {/* میله‌های سود ماهانه (مقیاس جدا) */}
             {points.map((p, i) => {
               const zero = p.profit <= 0;
-              const top = zero ? BAR_H - 2 : barTop(p.profit);
+              const top = zero ? LINE_H + BAR_H - 2 : barTop(p.profit);
               return (
                 <View key={`bar-${i}`}>
                   <View
@@ -111,7 +114,7 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
                       left: xAt(i) - barW / 2,
                       top,
                       width: barW,
-                      height: Math.max(2, BAR_H - top),
+                      height: Math.max(2, LINE_H + BAR_H - top),
                       borderRadius: 3,
                       backgroundColor: zero ? theme.danger : theme.success,
                       opacity: zero ? 0.55 : 0.8,
