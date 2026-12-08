@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -53,6 +53,7 @@ export default function SettingsScreen() {
           </ScreenHeader>
 
           <UpdateCard />
+          <TextSizeCard />
 
           <Card style={{ gap: Spacing.one }}>
             <SectionTitle>درباره</SectionTitle>
@@ -99,6 +100,7 @@ export default function SettingsScreen() {
         <CloudCard />
         <DriveBackupCard />
         <UpdateCard />
+        <TextSizeCard />
 
         <Card style={{ gap: Spacing.one }}>
           <SectionTitle>درباره</SectionTitle>
@@ -113,6 +115,35 @@ export default function SettingsScreen() {
         </Card>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/* ------------------------------------------ اندازهٔ متن (چشم‌های ضعیف) */
+
+function TextSizeCard() {
+  const { data, updateSettings } = useApp();
+  const current = data.settings.textSize ?? 'normal';
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>🔎 اندازهٔ متن</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        برای راحتی خواندن: «نرمال» یا «درشت‌تر» — بلافاصله روی کل برنامه اعمال می‌شود.
+      </ThemedText>
+      <View style={styles.row}>
+        <AppButton
+          label="نرمال"
+          variant={current === 'normal' ? 'primary' : 'secondary'}
+          style={{ flex: 1 }}
+          onPress={() => updateSettings({ textSize: 'normal' })}
+        />
+        <AppButton
+          label="🔎 درشت‌تر"
+          variant={current === 'large' ? 'primary' : 'secondary'}
+          style={{ flex: 1 }}
+          onPress={() => updateSettings({ textSize: 'large' })}
+        />
+      </View>
+    </Card>
   );
 }
 
@@ -710,14 +741,16 @@ function MembersManager() {
         👥 مدیریت اعضا
       </SectionTitle>
 
-      {formOpen ? (
+      <Modal visible={formOpen} animationType="slide" onRequestClose={() => setFormOpen(false)}>
+        <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+          <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six }}>
         <View style={{ gap: Spacing.two, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: Spacing.two }}>
           <ThemedText type="smallBold">{editingId ? `ویرایش عضو ${editingId}` : 'عضو جدید'}</ThemedText>
           <TextField label="نام و نام خانوادگی *" value={fullName} onChangeText={setFullName} />
           <TextField label="نام پدر" value={fatherName} onChangeText={setFatherName} />
           <TextField label="تعداد سهم (۱ تا ۱۰) *" value={sharesText} onChangeText={setSharesText} keyboardType="numeric" />
           <TextField label="شماره تماس" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <AmountField label="کد ملی" value={nationalId} onChangeText={setNationalId} keyboardType="numeric" />
+          <TextField label="کد ملی" value={nationalId} onChangeText={setNationalId} keyboardType="numeric" />
           <AmountField
             label="ماندهٔ پایه تا پایان آبان (ریال)"
             value={baseText}
@@ -735,7 +768,9 @@ function MembersManager() {
             <AppButton label="انصراف" variant="ghost" onPress={() => setFormOpen(false)} style={{ flex: 1 }} />
           </View>
         </View>
-      ) : null}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
 
       {data.members.length === 0 ? (
         <EmptyState title="عضوی نیست" message="با دکمهٔ «＋ عضو جدید» اضافه کنید." />

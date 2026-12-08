@@ -225,7 +225,8 @@ export default function LoansScreen() {
                 ])
               }
             />
-        </ScreenHeader>
+            <AppButton label="🧾 آرشیو فیش اقساط" variant="secondary" onPress={() => router.push('/receipts-archive?kind=installment')} />
+          </ScreenHeader>
 
         <MonthYearPicker
           year={year}

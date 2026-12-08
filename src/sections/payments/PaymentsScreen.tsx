@@ -117,6 +117,7 @@ export default function PaymentsScreen() {
           <ScreenHeader title="پرداخت‌های من" subtitle="ثبت واریز، ارسال فیش و توضیحات — تاریخچهٔ واریزهای قبل">
             <AppButton label="📚 آرشیو رسیدها" variant="secondary" onPress={() => router.push('/receipts-archive')} />
             <SyncButton />
+            <AppButton label="🧾 آرشیو فیش‌ها" variant="secondary" onPress={() => router.push('/receipts-archive?kind=deposit')} />
           </ScreenHeader>
           <MemberPaymentPanel member={myMember} />
         </ScrollView>

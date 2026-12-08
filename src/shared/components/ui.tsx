@@ -19,6 +19,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { ThemedView } from '@/shared/components/themed-view';
 import { formatNumber, formatTomanHuman, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
 import { Radius, Spacing } from '@/theme/theme';
+import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 
 export type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
@@ -102,6 +103,8 @@ export function TextField({
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
+  const { data } = useApp();
+  const textScale = data.settings.textSize === 'large' ? 1.22 : 1;
   return (
     <View style={[{ gap: Spacing.one }, style]}>
       <ThemedText type="smallBold" themeColor="textSecondary">
@@ -112,6 +115,7 @@ export function TextField({
         style={[
           styles.input,
           {
+            fontSize: 16 * textScale,
             backgroundColor: theme.backgroundElement,
             borderColor: error ? theme.danger : theme.border,
             color: theme.text,
@@ -184,7 +188,14 @@ export function ZebraRow({
     <View
       style={[
         styles.tableRow,
-        { backgroundColor: index % 2 === 0 ? theme.backgroundElement : theme.stripe, borderBottomColor: theme.border },
+        {
+          backgroundColor: index % 2 === 0 ? theme.backgroundElement : theme.stripe,
+          // خط کم‌رنگ دور هر ردیف تا ردیف‌ها کاملاً از هم جدا باشند
+          borderWidth: 1,
+          borderColor: theme.border,
+          borderRadius: 8,
+          marginBottom: 4,
+        },
         style,
       ]}>
       {children}

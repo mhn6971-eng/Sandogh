@@ -1,5 +1,6 @@
-import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
+import { Platform, StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
 
+import { useApp } from '@/shared/domain/store';
 import { Fonts, ThemeColor } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -13,7 +14,21 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
   // در وب، شکستن خط با \n (مثل «ریال\nتومان») باید واقعاً خط جدید شود — نه فاصله
   const webLineBreak = Platform.OS === 'web' ? ({ whiteSpace: 'pre-line' } as unknown as typeof style) : null;
 
-  return <Text style={[styles.base, webLineBreak, { color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  // «حالت درشت» برای چشم‌های ضعیف — همهٔ اندازه‌های متن ۱.۲۲ برابر می‌شوند
+  const { data } = useApp();
+  const scale = data.settings.textSize === 'large' ? 1.22 : 1;
+
+  const flat = (StyleSheet.flatten([styles.base, webLineBreak, { color: theme[themeColor ?? 'text'] }, styles[type], style]) ?? {}) as TextStyle;
+  const scaled =
+    scale === 1
+      ? flat
+      : {
+          ...flat,
+          fontSize: flat.fontSize ? flat.fontSize * scale : undefined,
+          lineHeight: flat.lineHeight ? flat.lineHeight * scale : undefined,
+        };
+
+  return <Text style={scaled} {...rest} />;
 }
 
 const styles = StyleSheet.create({

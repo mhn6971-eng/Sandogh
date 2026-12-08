@@ -249,6 +249,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     version: 1,
     settings: {
       ...SETTINGS,
+      textSize: saved.textSize === 'large' ? ('large' as const) : ('normal' as const),
       monthlyRatePerShare: num(saved.monthlyRatePerShare, SETTINGS.monthlyRatePerShare),
       basePerShareUntilAban1405: num(saved.basePerShareUntilAban1405, SETTINGS.basePerShareUntilAban1405),
       totalContractualProfit: num(saved.totalContractualProfit, SETTINGS.totalContractualProfit),

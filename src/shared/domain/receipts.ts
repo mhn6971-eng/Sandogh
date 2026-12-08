@@ -3,7 +3,7 @@
  * خالص (بدون وابستگی UI) تا با آزمون پوشش داده شود.
  */
 
-import { JALALI_MONTHS, isoToJalali } from '@/shared/utils/jalali';
+import { JALALI_MONTHS, formatJalaliShort, isoToJalali } from '@/shared/utils/jalali';
 import { toFaDigits } from '@/shared/utils/format';
 
 import type { AppData, PaymentMethod, PaymentReview } from './types';
@@ -85,6 +85,29 @@ export function receiptArchive(data: ReceiptSource): ReceiptRow[] {
 }
 
 /** برچسب «بابت» رسید */
+
+/** شرح کامل فیش برای نمایش به کاربر — «این فیش مربوط به واریزی آذر در تاریخ فلان است» */
+export function receiptCaption(row: ReceiptRow): { title: string; sentence: string } {
+  const jdate = row.date ? formatJalaliShort(row.date) : null;
+  if (row.kind === 'deposit') {
+    const monthName = row.month ? JALALI_MONTHS[row.month - 1] : null;
+    const period = monthName && row.year ? `${monthName} ${toFaDigits(row.year)}` : 'ماه نامشخص';
+    return {
+      title: `فیش واریزی ${period}`,
+      sentence: jdate
+        ? `این فیش مربوط به واریزی ${period} در تاریخ ${jdate} است.`
+        : `این فیش مربوط به واریزی ${period} است (تاریخ ثبت نشده).`,
+    };
+  }
+  const loan = row.loanId ?? 'وام';
+  return {
+    title: `فیش قسط ${loan}`,
+    sentence: jdate
+      ? `این فیش مربوط به پرداخت قسط ${loan} در تاریخ ${jdate} است.`
+      : `این فیش مربوط به پرداخت قسط ${loan} است (تاریخ ثبت نشده).`,
+  };
+}
+
 export function receiptLabel(row: ReceiptRow): string {
   if (row.kind === 'deposit') {
     return row.year && row.month ? `واریز ماهانه ${toFaDigits(row.year)}/${toFaDigits(row.month)}` : 'واریز ماهانه';

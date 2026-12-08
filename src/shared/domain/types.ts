@@ -119,6 +119,8 @@ export interface InstallmentReceipt {
 
 export interface FundSettings {
   fundName: string;
+  /** اندازهٔ متن برنامه: نرمال | درشت (برای چشم‌های ضعیف) */
+  textSize: 'normal' | 'large';
   monthlyRatePerShare: number; // نرخ ماهانهٔ هر سهم از آذر ۱۴۰۵
   basePerShareUntilAban1405: number; // پایهٔ هر سهم تا پایان آبان ۱۴۰۵ (پیش‌فرض محاسبهٔ ماندهٔ پایه)
   totalContractualProfit: number; // سود کل قراردادهای وام (سرانهٔ سهم‌ها)

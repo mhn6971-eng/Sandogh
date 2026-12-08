@@ -6,14 +6,15 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Money, Pill, TableHead, ZebraRow } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Money, Pill } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
-import { receiptArchive, receiptLabel, receiptMonths, type ReceiptRow } from '@/shared/domain/receipts';
+import { receiptArchive, receiptCaption, receiptLabel, receiptMonths, type ReceiptRow } from '@/shared/domain/receipts';
 import { useApp } from '@/shared/domain/store';
 import type { PaymentReview } from '@/shared/domain/types';
 import { formatNumber, toFaDigits } from '@/shared/utils/format';
@@ -38,6 +39,58 @@ function SummaryBox({ label, value, tone }: { label: string; value: ReactNode; t
         {value}
       </ThemedText>
     </View>
+  );
+}
+
+/** مودال «پرینت کلی» — همهٔ رسیدهای انتخاب‌شده در یک PDF؛ هر رسید یک جعبهٔ جدا (صفحه‌بندی بین جعبه‌ها) */
+function ReceiptsPrintAllModal({ rows, onClose }: { rows: ReceiptRow[] | null; onClose: () => void }) {
+  const theme = useTheme();
+  const exportRef = useExportRef();
+  if (!rows || rows.length === 0) return null;
+
+  const filename = 'sandogh-receipts-all.pdf';
+
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView edges={['top', 'bottom']} style={[styles.modalContainer, { backgroundColor: theme.background }]}>
+        <ScrollView contentContainerStyle={styles.modalContent}>
+          <ScreenHeader title="پرینت کلی رسیدها" subtitle={`${toFaDigits(rows.length)} رسید — هر رسید یک جعبهٔ جدا`}>
+            <View style={styles.headerButtons}>
+              <PdfButton captureRef={exportRef} filename={filename} />
+              <SendPdfButton captureRef={exportRef} filename={filename} />
+              <AppButton label="بستن ✕" variant="ghost" onPress={onClose} />
+            </View>
+          </ScreenHeader>
+
+          <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
+            <ExportHeader
+              title="آرشیو رسیدهای صندوق قرض‌الحسنه شب‌زنده‌داران"
+              subtitle={`${toFaDigits(rows.length)} رسید — واریز ماهانه و اقساط وام`}
+            />
+            {rows.map((r) => {
+              const cap = receiptCaption(r);
+              return (
+                <View
+                  key={`${r.kind}-${r.id}`}
+                  style={{ borderWidth: 1, borderColor: '#888', borderRadius: 8, padding: 10, marginTop: 12, gap: 4 }}>
+                  <ThemedText type="smallBold">
+                    {cap.title} — {r.memberName}
+                  </ThemedText>
+                  <ThemedText type="small">{cap.sentence}</ThemedText>
+                  <ThemedText type="small">
+                    مبلغ: {formatNumber(r.amount)} ریال · شمارهٔ پیگیری: {r.trackingNumber ?? '—'} · وضعیت:{' '}
+                    {REVIEW_LABEL[r.review].label}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    امضای صندوق‌دار: ……………… — امضای عضو: ………………
+                  </ThemedText>
+                </View>
+              );
+            })}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
   );
 }
 
@@ -109,10 +162,14 @@ export default function ReceiptsArchiveScreen() {
   const theme = useTheme();
   const { user } = useAuth();
   const { data } = useApp();
-  const [kindFilter, setKindFilter] = useState('all');
+  const params = useLocalSearchParams<{ kind?: string }>();
+  const [kindFilter, setKindFilter] = useState(
+    params.kind === 'deposit' || params.kind === 'installment' ? params.kind : 'all',
+  );
   const [monthFilter, setMonthFilter] = useState('all');
   const [memberFilter, setMemberFilter] = useState('all');
   const [printRow, setPrintRow] = useState<ReceiptRow | null>(null);
+  const [printAll, setPrintAll] = useState(false);
 
   const isMember = user?.role === 'member';
 
@@ -189,44 +246,56 @@ export default function ReceiptsArchiveScreen() {
           <EmptyState title="رسیدی یافت نشد" message="با فیلترهای بالا ماه یا عضو دیگری را انتخاب کنید." />
         ) : (
           <Card style={{ gap: Spacing.one }}>
-            <TableHead cells={['شناسه', 'عضو', 'بابت', 'مبلغ', 'تاریخ', 'وضعیت', 'چاپ']} widths={[1.4, 2, 1.8, 1.8, 1.5, 1.4, 1]} />
-            {rows.map((r, i) => {
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, flexWrap: 'wrap' }}>
+              <ThemedText type="smallBold" style={{ flex: 1, minWidth: 160 }}>
+                {toFaDigits(rows.length)} رسید
+              </ThemedText>
+              <AppButton label="🖨 پرینت کلی همهٔ رسیدها" variant="primary" onPress={() => setPrintAll(true)} />
+            </View>
+            {rows.map((r) => {
+              const cap = receiptCaption(r);
               const review = REVIEW_LABEL[r.review];
               return (
-                <ZebraRow key={`${r.kind}-${r.id}`} index={i}>
-                  <ThemedText type="small" style={{ flex: 1.4 }} numberOfLines={1}>
-                    {toFaDigits(r.id)}
-                  </ThemedText>
-                  <ThemedText type="small" style={{ flex: 2 }} numberOfLines={1}>
-                    {r.memberName}
-                  </ThemedText>
-                  <ThemedText type="small" style={{ flex: 1.8 }} numberOfLines={1}>
-                    {receiptLabel(r)}
-                  </ThemedText>
-                  <ThemedText type="small" style={{ flex: 1.8 }}>
-                    <Money value={r.amount} />
-                  </ThemedText>
-                  <ThemedText type="small" style={{ flex: 1.5 }}>
-                    {r.date ? formatJalaliShort(r.date) : '—'}
-                  </ThemedText>
-                  <View style={{ flex: 1.4 }}>
+                <View
+                  key={`${r.kind}-${r.id}`}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: theme.border,
+                    borderRadius: 10,
+                    padding: Spacing.two,
+                    gap: 4,
+                    backgroundColor: theme.backgroundElement,
+                  }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two }}>
+                    <ThemedText type="smallBold" style={{ flex: 1 }}>
+                      {cap.title}
+                    </ThemedText>
                     <Pill label={review.label} tone={review.tone} />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <AppButton label="🖨" variant="ghost" onPress={() => setPrintRow(r)} accessibilityLabel={`چاپ رسید ${r.id}`} />
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {cap.sentence}
+                  </ThemedText>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, flexWrap: 'wrap' }}>
+                    <ThemedText type="small">
+                      {r.memberName} · <Money value={r.amount} /> · شناسه: {toFaDigits(r.id)}
+                    </ThemedText>
+                    {!isMember ? (
+                      <AppButton label="🖨 چاپ این رسید" variant="ghost" onPress={() => setPrintRow(r)} />
+                    ) : null}
                   </View>
-                </ZebraRow>
+                </View>
               );
             })}
           </Card>
         )}
 
         <ThemedText type="small" themeColor="textSecondary">
-          نکته: رسیدهای واریز بر اساس ماهِ ثبت‌شده و رسیدهای قسط بر اساس تاریخ وصول مرتب می‌شوند. برای هر رسید می‌توانید خروجی PDF بگیرید یا بفرستید.
+          نکته: رسیدهای واریز بر اساس ماهِ ثبت‌شده و رسیدهای قسط بر اساس تاریخ وصول مرتب می‌شوند. با «پرینت کلی» همهٔ رسیدهای انتخاب‌شده در یک فایل PDF چاپ می‌شوند.
         </ThemedText>
       </ScrollView>
 
       <ReceiptPrintModal row={printRow} onClose={() => setPrintRow(null)} />
+      <ReceiptsPrintAllModal rows={printAll ? rows : null} onClose={() => setPrintAll(false)} />
     </SafeAreaView>
   );
 }

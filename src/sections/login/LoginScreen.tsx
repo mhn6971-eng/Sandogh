@@ -106,7 +106,7 @@ export default function LoginScreen() {
               setUsername(t);
               if (error) setError(null);
             }}
-            placeholder="N001 یا Admin یا modir1"
+            placeholder=""
             autoCapitalize="none"
             autoCorrect={false}
           />
