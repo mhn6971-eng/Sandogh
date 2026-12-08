@@ -610,10 +610,10 @@ const styles = StyleSheet.create({
     padding: Spacing.two,
   },
   loanHeader: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
-  rowActions: { flexDirection: 'row-reverse', gap: Spacing.one, flexWrap: 'wrap', justifyContent: 'flex-start' },
+  rowActions: { width: '100%', flexDirection: 'row', gap: Spacing.one, flexWrap: 'wrap' },
   rowButton: { paddingHorizontal: Spacing.two },
   receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
-  formActions: { flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' },
+  formActions: { width: '100%', flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
   exportArea: {
     position: 'absolute',
     top: 0,
