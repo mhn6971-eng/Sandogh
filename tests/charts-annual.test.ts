@@ -1,7 +1,7 @@
 /** آزمون دادهٔ نمودارها + گزارش سالانه */
 import assert from 'node:assert';
 
-import { annualReport, loansStatusChart, membersDepositsChart, monthlyDepositsChart } from '../src/shared/domain/charts';
+import { annualReport, loansStatusChart, memberGrowthSeries, membersDepositsChart, monthlyDepositsChart } from '../src/shared/domain/charts';
 import { monthlyReport, paidOfMember } from '../src/shared/domain/calc';
 import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
 import type { AppData } from '../src/shared/domain/types';
@@ -78,5 +78,52 @@ console.log('نمودار وضعیت وام‌ها: ✓');
   assert.strictEqual(annual.memberCount, d.members.length, 'شمار اعضا');
 }
 console.log('گزارش سالانه: ✓');
+
+// سری «سود و موجودی» عضو — اعداد دستی قابل راستی‌آزمایی
+{
+  const member = {
+    id: 'M1', code: 'M1', username: 'm1', fullName: 'عضو آزمون', fatherName: '—', shares: 2,
+    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 0,
+    status: 'active' as const, closedAt: null, profileCompletedAt: null,
+  };
+  const d: AppData = {
+    version: 1,
+    settings: {
+      ...SETTINGS,
+      monthlyRatePerShare: 10_000_000,
+      basePerShareUntilAban1405: 100_000_000,
+      profitMonths: 10,
+      totalContractualProfit: 1_000_000_000,
+    },
+    members: [member],
+    payments: [
+      { id: 'p1', memberId: 'M1', year: 1405, month: 9, amount: 50_000_000, depositDate: '2026-11-20', method: 'card' as const, trackingNumber: 'T1', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-11-20' },
+      { id: 'p2', memberId: 'M1', year: 1405, month: 10, amount: 60_000_000, depositDate: '2026-12-05', method: 'card' as const, trackingNumber: 'T2', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-12-05' },
+    ],
+    loans: [], expenses: [], installmentReceipts: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
+  };
+  // سود سهم = round(1000M ÷ 2) = 500M → ماهانه = round(500M ÷ 10) = 50M → سود عضو = 2 × 50M = 100M
+  // پایه = 2 سهم × 100M = 200M
+  const pts = memberGrowthSeries(d, 'M1', 1405, 10, '2026-12-22');
+  assert.strictEqual(pts.length, 2, 'آذر و دی (ماه آینده پیش‌بینی نمی‌شود)');
+  assert.strictEqual(pts[0].profit, 100_000_000, 'سود ماهانهٔ آذر');
+  assert.strictEqual(pts[1].profit, 100_000_000, 'سود ماهانهٔ دی');
+  assert.strictEqual(pts[0].balance, 350_000_000, 'موجودی آذر = 200 پایه + 50 واریز + 100 سود');
+  assert.strictEqual(pts[1].balance, 510_000_000, 'موجودی دی = 200 + 110 واریز + 200 سود تجمعی');
+}
+console.log('سری سود و موجودی عضو: ✓');
+
+// سری روی دادهٔ بذری: فقط ماه‌های سپری‌شده، موجودی صعودی
+{
+  const d = makeData();
+  const pts = memberGrowthSeries(d, d.members[0].id, 1405, 12, TODAY);
+  // TODAY = 2026-12-22 = دی ۱۴۰۵ → فقط آذر و دی سپری شده‌اند
+  assert.strictEqual(pts.length, 2, 'فقط ماه‌های سپری‌شده');
+  for (let i = 1; i < pts.length; i += 1) {
+    assert.ok(pts[i].balance >= pts[i - 1].balance, 'موجودی نزولی نمی‌شود');
+    assert.ok(pts[i].profit >= 0, 'سود منفی نیست');
+  }
+}
+console.log('سری سود و موجودی (دادهٔ بذری): ✓');
 
 console.log('🎉 آزمون نمودارها و گزارش سالانه سبز است.');

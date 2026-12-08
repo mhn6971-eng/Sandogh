@@ -10,6 +10,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MemberGrowthChart } from '@/shared/components/member-growth-chart';
 import { MemberPicker } from '@/shared/components/member-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
@@ -21,6 +22,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
+import { memberGrowthSeries } from '@/shared/domain/charts';
 import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -119,6 +121,10 @@ export default function MemberReportScreen() {
       0,
     );
   }, [data, report]);
+  const growth = useMemo(
+    () => (report ? memberGrowthSeries(data, report.member.id, year, month) : []),
+    [data, report, year, month],
+  );
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -160,6 +166,31 @@ export default function MemberReportScreen() {
           <EmptyState title="عضوی انتخاب نشده" message="یک عضو را انتخاب کنید تا گزارش دقیق او نمایش داده شود." />
         ) : (
           <View style={{ gap: Spacing.three }}>
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>📈 نمودار سود و موجودی</SectionTitle>
+              <ThemedText type="small" themeColor="textSecondary">
+                رشد حساب عضو از {toFaDigits(ERA_START.year)}/{JALALI_MONTHS[ERA_START.month - 1]} تا{' '}
+                {growth.length > 0
+                  ? `${toFaDigits(growth[growth.length - 1].year)}/${JALALI_MONTHS[growth[growth.length - 1].month - 1]}`
+                  : `${toFaDigits(year)}/${JALALI_MONTHS[month - 1]}`}{' '}
+                — شیب خط، رشد موجودی را نشان می‌دهد و مبلغ هر ماه روی نمودار نوشته شده است.
+              </ThemedText>
+              {growth.length > 0 ? (
+                <>
+                  <MemberGrowthChart points={growth} />
+                  <InfoRow
+                    label="آخرین موجودی (جمع واریزی + سود تا این ماه)"
+                    value=<Money value={growth[growth.length - 1].balance} />
+                  />
+                  <InfoRow label="سود تعلق‌گرفتهٔ آخرین ماه" value=<Money value={growth[growth.length - 1].profit} /> />
+                </>
+              ) : (
+                <ThemedText type="small" themeColor="textSecondary">
+                  هنوز ماهی سپری نشده تا نمودار کشیده شود.
+                </ThemedText>
+              )}
+            </Card>
+
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>خلاصهٔ ماه انتخابی</SectionTitle>
               <InfoRow label="مبلغ مقرر ماه" value=<Money value={report.selectedDue} /> />

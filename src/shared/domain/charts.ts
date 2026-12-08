@@ -7,7 +7,7 @@
  */
 
 import type { AppData, ISODate } from './types';
-import { ERA_START, loanSchedule, paidOfMember } from './calc';
+import { ERA_START, loanSchedule, memberReport, paidOfMember } from './calc';
 import { isoToJalali } from '@/shared/utils/jalali';
 
 export interface BarDatum {
@@ -132,4 +132,42 @@ export function annualReport(data: AppData, year: number): AnnualReport {
 
 function todayISOSafe(): ISODate {
   return new Date().toISOString().slice(0, 10);
+}
+
+/* ------------------------------------- سری «سود و موجودی» عضو (نمودار گزارش عضو) */
+
+export interface MemberGrowthPoint {
+  year: number;
+  month: number;
+  /** سود تعلق‌گرفتهٔ این ماه (ریال) — صفر برای ماه‌هایی که سودشان صفر شده */
+  profit: number;
+  /** موجودی حساب عضو: جمع واریزی از پایه + سود تعلق‌گرفتهٔ تجمعی (ریال) */
+  balance: number;
+}
+
+/**
+ * سری ماهانهٔ «سود و موجودی» عضو از آذر ۱۴۰۵ تا ماه انتخابی — فقط ماه‌های سپری‌شده
+ * (ماه‌های آینده پیش‌بینی نمی‌شوند؛ سود ماه‌های صفرشده صفر است).
+ */
+export function memberGrowthSeries(
+  data: AppData,
+  memberId: string,
+  year: number,
+  month: number,
+  today: ISODate = todayISOSafe(),
+): MemberGrowthPoint[] {
+  const report = memberReport(data, memberId, year, month, today);
+  if (!report) return [];
+  const t = isoToJalali(today);
+  const currentIdx = t.jy * 12 + t.jm;
+  const monthly = report.shareCount * report.monthlyProfitPerShare;
+  let accrued = 0;
+  const out: MemberGrowthPoint[] = [];
+  for (const row of report.rows) {
+    if (row.year * 12 + row.month > currentIdx) break; // ماه آینده — پیش‌بینی نکن
+    const profit = row.profitForfeited ? 0 : monthly;
+    accrued += profit;
+    out.push({ year: row.year, month: row.month, profit, balance: row.cumulative + accrued });
+  }
+  return out;
 }
