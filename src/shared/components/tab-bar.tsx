@@ -109,14 +109,14 @@ export function AppTabBar({ state, insets }: BottomTabBarProps) {
 
 const styles = StyleSheet.create({
   bar: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: Spacing.two,
     paddingHorizontal: Spacing.two,
     gap: Spacing.one,
   },
   scrollContent: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.one,
   },
   item: {
