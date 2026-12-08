@@ -135,8 +135,6 @@ export function FilesFolder() {
               />
             </Card>
           </ScrollView>
-            </Card>
-          </ScrollView>
         </SafeAreaView>
       </Modal>
 

@@ -17,7 +17,7 @@ import { useApp } from '@/shared/domain/store';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-const LOGO = require('@/assets/images/shabzendeh-logo.webp');
+const LOGO = require('@/assets/images/logo-truck-road.png');
 
 export default function LoginScreen() {
   const { user, login } = useAuth();
