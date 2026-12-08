@@ -7,7 +7,6 @@ import { useMemo, useState } from 'react';
 import { Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MASTER_PROMPT, masterPromptFilename } from '@/shared/assets/master-prompt';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, SectionTitle } from '@/shared/components/ui';
 import { useApp } from '@/shared/domain/store';
@@ -35,7 +34,6 @@ export function FilesFolder() {
   const { data } = useApp();
   const theme = useTheme();
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
 
   const receipts = useMemo(
@@ -124,39 +122,19 @@ export function FilesFolder() {
               </View>
             </Card>
 
-            {/* ۳) پرامپت ساخت کلی برنامه */}
+            {/* ۳) پرامپت ساخت کلی برنامه — فقط به‌صورت «فایل» (در درایو)، نه داخل برنامه */}
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>📝 پرامپت ساخت کلی برنامه</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
-                این پرامپت کامل و جزءبه‌جـزء است؛ با دادن آن به یک دستیار برنامه‌نویس، «عین همین برنامه» ساخته می‌شود.
+                فایل کامل پرامپت (MASTER-PROMPT) در پوشهٔ فایل‌های گوگل‌درایو نگهداری می‌شود؛ داخل خود برنامه جاسازی نشده است.
               </ThemedText>
-              <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
-                <AppButton
-                  label={copied ? '✓ کپی شد' : 'کپی پرامپت'}
-                  variant="secondary"
-                  onPress={() => {
-                    void (async () => {
-                      try {
-                        await navigator.clipboard.writeText(MASTER_PROMPT);
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2500);
-                      } catch {
-                        /* مرورگر بدون کلیپ‌بورد */
-                      }
-                    })();
-                  }}
-                />
-                <AppButton
-                  label="⬇ دانلود فایل (.md)"
-                  variant="secondary"
-                  onPress={() => downloadFile(masterPromptFilename(), MASTER_PROMPT, 'text/markdown;charset=utf-8')}
-                />
-              </View>
-              <ScrollView style={[styles.promptBox, { borderColor: theme.border }]} nestedScrollEnabled>
-                <ThemedText type="small" style={{ writingDirection: 'rtl', lineHeight: 20 }}>
-                  {MASTER_PROMPT}
-                </ThemedText>
-              </ScrollView>
+              <AppButton
+                label="باز کردن فایل پرامپت در درایو"
+                variant="secondary"
+                onPress={() => void Linking.openURL('https://drive.google.com/file/d/1oMlQ4iqiX6L7Gu1jQvJY20yYzRt2chTW/view')}
+              />
+            </Card>
+          </ScrollView>
             </Card>
           </ScrollView>
         </SafeAreaView>
