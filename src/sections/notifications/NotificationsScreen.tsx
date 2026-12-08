@@ -50,11 +50,15 @@ export default function NotificationsScreen() {
   // «دیده‌شدن = خوانده‌شدن» — نشان‌های بالای برنامه با باز کردن این صفحه پاک می‌شوند
   useEffect(() => {
     if (!user) return;
-    const timer = setTimeout(() => {
+    const markAll = () => {
       for (const m of mine.unread) markMessageRead(m.id, user.username);
       if (data.notifications.some((n) => !n.read)) markNotificationsRead();
-    }, 1200);
-    return () => clearTimeout(timer);
+    };
+    const timer = setTimeout(markAll, 200);
+    return () => {
+      clearTimeout(timer);
+      markAll();
+    };
   }, [mine, user, data.notifications, markMessageRead, markNotificationsRead]);
 
   const pendingCount = data.payments.filter((p) => p.review === 'pending').length;

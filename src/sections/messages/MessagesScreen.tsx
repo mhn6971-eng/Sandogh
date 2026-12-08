@@ -85,13 +85,20 @@ export default function MessagesScreen() {
   // «دیده‌شدن = خوانده‌شدن»: با باز شدن این صفحه، نشان «پیام جدید» خودکار پاک می‌شود
   useEffect(() => {
     if (!user) return;
-    const timer = setTimeout(() => {
+    const markAll = () => {
       for (const m of received) {
         if (!m.readBy.includes('*') && !m.readBy.includes(user.username)) markMessageRead(m.id, user.username);
       }
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [received, user, markMessageRead]);
+      // فیش‌های «در انتظار بررسی» هم با دیده‌شدن خوانده می‌شوند تا نشان بالای برنامه پاک شود
+      if (data.notifications.some((n) => !n.read)) markNotificationsRead();
+    };
+    // با باز شدن صفحه + حتی اگر کاربر زود خارج شود — نشان حتماً پاک می‌شود
+    const timer = setTimeout(markAll, 200);
+    return () => {
+      clearTimeout(timer);
+      markAll();
+    };
+  }, [received, user, data.notifications, markMessageRead, markNotificationsRead]);
 
   const handleSendToMembers = () => {
     if (!memberBody.trim()) {
@@ -137,7 +144,7 @@ export default function MessagesScreen() {
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <ScreenHeader title="پیام‌ها" subtitle="انتقاد، پیشنهاد و پیام به مدیر/حسابدار">
-          {role === 'accountant' && unread > 0 ? <AppButton label="خواندن همه" variant="secondary" onPress={markNotificationsRead} /> : null}
+          {role !== 'member' && unread > 0 ? <AppButton label="خواندن همه" variant="secondary" onPress={markNotificationsRead} /> : null}
           <SyncButton />
         </ScreenHeader>
 

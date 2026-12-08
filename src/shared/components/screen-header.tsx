@@ -45,7 +45,8 @@ export function ScreenHeader({
 
 const styles = StyleSheet.create({
   header: {
-    flexDirection: 'row-reverse',
+    // زیر dir=rtl: «row» یعنی از راست به چپ — عنوان راست، دکمه‌ها چپ و هرگز از لبه بیرون نمی‌زنند
+    flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: Spacing.two,
@@ -63,8 +64,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   actions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     flexWrap: 'wrap',
+    width: '100%',
+    justifyContent: 'flex-start',
     gap: Spacing.two,
   },
 });

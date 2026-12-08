@@ -40,7 +40,7 @@ export function SyncButton() {
         },
       ]}>
       <ThemedText type="smallBold" style={{ color: theme.primary }}>
-        {busy ? '…' : '↻'} بروزرسانی
+        {busy ? '…' : '🔄'} بروزرسانی
       </ThemedText>
     </Pressable>
   );
