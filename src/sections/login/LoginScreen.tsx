@@ -70,10 +70,6 @@ export default function LoginScreen() {
           <ThemedText type="subtitle" style={styles.welcome}>
             ورود به صندوق قرض‌الحسنه شب زنده داران
           </ThemedText>
-          {/* نشان موقت آزمایش به‌روزرسانی — بعد از تست برداشته می‌شود */}
-          <ThemedText type="small" style={{ color: theme.success, textAlign: 'center' }}>
-            🔄 تست به‌روزرسانی موفق — ۱۴۰۵/۰۹/۱۶
-          </ThemedText>
 
           <View style={styles.modeRow}>
             <AppButton
