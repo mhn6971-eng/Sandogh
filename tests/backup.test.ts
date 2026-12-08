@@ -5,6 +5,7 @@
 
 import { backupFilename, buildBackupJson, parseBackup } from '../src/shared/utils/backup';
 import { seedData } from '../src/shared/domain/seed';
+import { sanitizeAppData } from '../src/shared/domain/storage';
 
 let failures = 0;
 
@@ -67,6 +68,46 @@ checkBool('فایل بیگانه رد می‌شود', !parseBackup(JSON.stringif
 checkBool('نسخهٔ ناشناخته رد می‌شود', !parseBackup(JSON.stringify({ app: 'sandogh', version: 99, data: {} })).ok);
 checkBool('دادهٔ ناقص رد می‌شود', !parseBackup(JSON.stringify({ app: 'sandogh', version: 1, data: { members: 'x' } })).ok);
 checkStr('نام فایل پشتیبان', backupFilename().slice(0, 15), 'sandogh-backup-');
+
+// ——— schema افزوده: syncedAt واریز (وضعیت ارسال به سرور) ———
+{
+  const d = seedData();
+  d.payments = [
+    {
+      id: 'P1',
+      memberId: 'N001',
+      year: 1405,
+      month: 9,
+      amount: 1_000_000,
+      depositDate: null,
+      method: null,
+      trackingNumber: null,
+      receiptImage: null,
+      notes: '',
+      review: 'pending',
+      reviewedAt: null,
+      syncedAt: '2026-12-08T00:00:00.000Z',
+    },
+    {
+      id: 'P2',
+      memberId: 'N001',
+      year: 1405,
+      month: 10,
+      amount: 2_000_000,
+      depositDate: null,
+      method: null,
+      trackingNumber: null,
+      receiptImage: null,
+      notes: '',
+      review: 'pending',
+      reviewedAt: null,
+    },
+  ];
+  const restored = parseBackup(buildBackupJson(d));
+  checkBool('syncedAt در پشتیبان رفت‌وبرگشت حفظ می‌شود', restored.ok && restored.data.payments[0].syncedAt === '2026-12-08T00:00:00.000Z');
+  const clean = sanitizeAppData(d);
+  checkBool('syncedAt از sanitize عبور می‌کند و نبودش → null', clean !== null && clean.payments[0].syncedAt === '2026-12-08T00:00:00.000Z' && clean.payments[1].syncedAt === null);
+}
 
 console.log('');
 if (failures === 0) {

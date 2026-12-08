@@ -19,6 +19,7 @@ import { downloadExcel } from '@/shared/utils/excel';
 import { AppButton, Card, EmptyState, Money, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
+import { SyncBadge } from '@/shared/components/sync-badge';
 import { SyncButton } from '@/shared/components/sync-button';
 import { DUE_STATUS_LABELS, ERA_START, monthlyReport } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
@@ -382,10 +383,11 @@ export default function PaymentsScreen() {
               <View style={{ flex: 1 }}>
                 <ThemedText type="small">{isAnnounced(p) ? 'اعلامی' : 'دارای سند'}</ThemedText>
               </View>
-              <View style={{ flex: 1.1 }}>
+              <View style={{ flex: 1.1, flexDirection: 'row-reverse', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                 <ThemedText type="small">
                   {p.review === 'confirmed' ? 'تأیید شد' : p.review === 'pending' ? 'در حال بررسی' : 'برگشت خورد'}
                 </ThemedText>
+                {p.review === 'pending' ? <SyncBadge syncedAt={p.syncedAt} /> : null}
               </View>
             </ZebraRow>
           ))}

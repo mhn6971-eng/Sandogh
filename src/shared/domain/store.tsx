@@ -636,6 +636,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (plan.action === 'pull') {
             const clean = sanitizeAppData(plan.server.data);
             if (!clean) return 'دادهٔ سرور نامعتبر است؛ چیزی تغییر نکرد.';
+            // هرچه در دادهٔ سرور است، روی سرور هست ← نشان «ارسال‌شده»
+            clean.payments = clean.payments.map((pay) => ({ ...pay, syncedAt: pay.syncedAt ?? new Date().toISOString() }));
             applyingRemoteRef.current = true;
             setData(clean);
             cloudMetaRef.current = { revision: plan.server.revision, dirty: false };
@@ -658,6 +660,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
           cloudMetaRef.current = { revision: posted.revision, dirty: false };
           await saveCloudMeta(cloudMetaRef.current);
+          // همه چیز با موفقیت ارسال شد ← نشان «ارسال‌شده» برای واریزها (بدون کثیف کردن داده)
+          if (data.payments.some((pay) => !pay.syncedAt)) {
+            applyingRemoteRef.current = true;
+            setData({
+              ...data,
+              payments: data.payments.map((pay) => (pay.syncedAt ? pay : { ...pay, syncedAt: new Date().toISOString() })),
+            });
+          }
           return plan.action === 'force-push'
             ? 'تغییرات شما ارسال شد ✓ — نسخهٔ قبلی سرور به‌صورت پشتیبان ذخیره شد.'
             : 'تغییرات به سرور ارسال شد ✓';

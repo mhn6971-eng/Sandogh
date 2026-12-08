@@ -68,6 +68,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       // داده‌های قدیمی بدون وضعیت تأیید → «تأییدشده» (قبلاً در حساب‌ها لحاظ می‌شدند)
       review: p.review === 'pending' || p.review === 'confirmed' || p.review === 'rejected' ? p.review : 'confirmed',
       reviewedAt: typeof p.reviewedAt === 'string' && p.reviewedAt ? p.reviewedAt : null,
+      syncedAt: typeof p.syncedAt === 'string' && p.syncedAt ? p.syncedAt : null,
     });
   }
 

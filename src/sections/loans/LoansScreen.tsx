@@ -41,9 +41,9 @@ const EMPTY_LOAN: LoanInput = {
   notes: '',
 };
 
-function SummaryBox({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
+function SummaryBox({ label, value, tone, wide }: { label: string; value: ReactNode; tone?: string; wide?: boolean }) {
   return (
-    <View style={styles.summaryBox}>
+    <View style={[styles.summaryBox, wide ? { flexBasis: '46%' } : null]}>
       <ThemedText type="small" themeColor="textSecondary">
         {label}
       </ThemedText>
@@ -454,7 +454,22 @@ export default function LoansScreen() {
                   </View>
                 </View>
                 <View style={styles.summaryGrid}>
-                  <SummaryBox label="اصل / سود" value={`${formatRial(loan.principal)} + ${formatRial(loan.profit)}`} />
+                  <SummaryBox
+                    label="اصل / سود"
+                    wide
+                    value={
+                      <View style={{ gap: 2, alignItems: 'flex-end' }}>
+                        <ThemedText type="smallBold">
+                          {'اصل: '}
+                          <Money value={loan.principal} />
+                        </ThemedText>
+                        <ThemedText type="smallBold">
+                          {'سود: '}
+                          <Money value={loan.profit} />
+                        </ThemedText>
+                      </View>
+                    }
+                  />
                   <SummaryBox label="اقساط (پرداخت‌شده/کل)" value={`${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)}`} />
                   <SummaryBox label="مبلغ قسط" value=<Money value={schedule.installment} /> />
                   <SummaryBox label="ماندهٔ کل" value=<Money value={schedule.remainingTotal} /> />
@@ -595,10 +610,10 @@ const styles = StyleSheet.create({
     padding: Spacing.two,
   },
   loanHeader: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
-  rowActions: { flexDirection: 'row-reverse', gap: Spacing.one },
+  rowActions: { flexDirection: 'row-reverse', gap: Spacing.one, flexWrap: 'wrap', justifyContent: 'flex-start' },
   rowButton: { paddingHorizontal: Spacing.two },
   receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
-  formActions: { flexDirection: 'row-reverse', gap: Spacing.two },
+  formActions: { flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' },
   exportArea: {
     position: 'absolute',
     top: 0,

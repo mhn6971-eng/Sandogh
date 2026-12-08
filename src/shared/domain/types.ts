@@ -62,6 +62,8 @@ export interface Payment {
   review: PaymentReview;
   /** تاریخ تأیید/برگشت — وقتی هنوز بررسی نشده باشد null */
   reviewedAt: ISODate | null;
+  /** آخرین زمان ارسال موفق به سرور (همگام‌سازی) — null یعنی «در صف ارسال» (هنوز روی سرور نرفته) */
+  syncedAt?: string | null;
 }
 
 /**

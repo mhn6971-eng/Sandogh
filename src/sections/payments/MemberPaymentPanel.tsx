@@ -11,6 +11,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { StatusPill } from '@/shared/components/status-pill';
+import { SyncBadge } from '@/shared/components/sync-badge';
 import { ERA_START, dueStatusFor, isPaymentLate, paidOfMember, pendingOfMember } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
 import { isMonthLocked } from '@/shared/domain/lock';
@@ -32,7 +33,7 @@ const REVIEW_META: Record<PaymentReview, { label: string; tone: 'success' | 'war
 };
 
 export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Member; highlightPaymentId?: string | null }) {
-  const { data, addPayment, updatePayment, deletePayment, setPaymentReview } = useApp();
+  const { data, addPayment, updatePayment, deletePayment, setPaymentReview, syncData } = useApp();
   const { user } = useAuth();
   const theme = useTheme();
 
@@ -184,6 +185,11 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
       alertDialog('ثبت نشد', result.error);
       return;
     }
+
+    // ارسال فوری به سرور (همگام‌سازی) تا وضعیت «ارسال‌شده» سریع نمایش داده شود
+    setTimeout(() => {
+      void syncData();
+    }, 1500);
 
     // ارسال خودکار فیش و توضیحات برای حسابدار در بله (در صورت تنظیم بودن)
     const baleTarget = { token: data.settings.baleBotToken, channelId: data.settings.baleChannelId };
@@ -406,6 +412,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                     {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)}
                   </ThemedText>
                   <Pill label={REVIEW_META[p.review].label} tone={REVIEW_META[p.review].tone} />
+                  {p.review === 'pending' ? <SyncBadge syncedAt={p.syncedAt} /> : null}
                   <Pill label={isAnnounced(p) ? 'اعلامی' : 'دارای سند'} tone={isAnnounced(p) ? 'warning' : 'success'} />
                   {isPaymentLate(p) ? <Pill label="با تأخیر" tone="warning" /> : null}
                 </View>
