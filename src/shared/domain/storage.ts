@@ -266,8 +266,12 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       baleBotToken: str(saved.baleBotToken),
       baleChannelId: str(saved.baleChannelId),
       baleBackupChannel: str(saved.baleBackupChannel ?? ''),
-      cloudUrl: str(saved.cloudUrl) || SETTINGS.cloudUrl,
-      cloudSyncToken: str(saved.cloudSyncToken) || SETTINGS.cloudSyncToken,
+      // ترمیم خودکار: اگر توکن/آدرس خراب شده باشد (مثلاً با فیلد مبلغ ذخیره شده)، پیش‌فرض صندوق جایگزین می‌شود
+      cloudUrl: /^https?:\/\//.test(str(saved.cloudUrl)) ? str(saved.cloudUrl) : SETTINGS.cloudUrl,
+      cloudSyncToken:
+        str(saved.cloudSyncToken) && !/^\d+$/.test(str(saved.cloudSyncToken))
+          ? str(saved.cloudSyncToken)
+          : SETTINGS.cloudSyncToken,
       paymentReviewers: isRecord(saved.paymentReviewers)
         ? {
             manager: str((saved.paymentReviewers as Record<string, unknown>).manager),

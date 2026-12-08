@@ -1,22 +1,20 @@
 /**
  * 📁 پوشهٔ فایل‌ها — دکمهٔ شناور گوشهٔ برنامه:
- * ۱) عکس فیش‌های واریزی (مشاهده/دانلود) ۲) اصل کدها و برنامهٔ اصلی ۳) پرامپت ساخت کلی برنامه.
+ * عکس فیش‌های واریزی (مشاهده/دانلود) — فقط در نسخهٔ حسابدار؛ پرامپت و فایل زیپ طبق نظر کاربر حذف شدند.
  */
 
 import { useMemo, useState } from 'react';
-import { Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, SectionTitle } from '@/shared/components/ui';
+import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { formatRial } from '@/shared/utils/format';
 import { formatJalaliShort } from '@/shared/utils/jalali';
-
-const REPO_URL = 'https://github.com/mhn6971-eng/Sandogh';
-const PROGRAM_ZIP_URL = 'https://raw.githubusercontent.com/mhn6971-eng/Sandogh/arena/61e113e6-sandogh/release/sandogh-web-v2.zip';
 
 function downloadFile(filename: string, content: BlobPart, mime: string): void {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -32,9 +30,11 @@ function downloadFile(filename: string, content: BlobPart, mime: string): void {
 
 export function FilesFolder() {
   const { data } = useApp();
+  const { user } = useAuth();
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
+
 
   const receipts = useMemo(
     () =>
@@ -43,6 +43,9 @@ export function FilesFolder() {
         .map((p) => ({ payment: p, member: data.members.find((m) => m.id === p.memberId) ?? null })),
     [data.payments, data.members],
   );
+
+  // فقط نسخهٔ حسابدار — برای اعضا نمایش داده نمی‌شود
+  if (user?.role === 'member') return null;
 
   return (
     <>
@@ -93,47 +96,6 @@ export function FilesFolder() {
               )}
             </Card>
 
-            {/* ۲) اصل کدها و برنامهٔ اصلی */}
-            <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>💻 اصل کدها و برنامهٔ اصلی</SectionTitle>
-              <ThemedText type="small" themeColor="textSecondary">
-                نسخهٔ کامل برنامه (zip) و مخزن کدها در گیت‌هاب — همیشه آخرین نسخهٔ منتشرشده.
-              </ThemedText>
-              <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
-                <AppButton
-                  label="⬇ دانلود برنامه (zip)"
-                  variant="primary"
-                  onPress={() => {
-                    if (Platform.OS === 'web') {
-                      const a = document.createElement('a');
-                      a.href = PROGRAM_ZIP_URL;
-                      a.download = 'sandogh-web.zip';
-                      a.target = '_blank';
-                      a.rel = 'noreferrer';
-                      document.body.appendChild(a);
-                      a.click();
-                      document.body.removeChild(a);
-                    } else {
-                      void Linking.openURL(PROGRAM_ZIP_URL);
-                    }
-                  }}
-                />
-                <AppButton label="کدها در گیت‌هاب" variant="secondary" onPress={() => void Linking.openURL(REPO_URL)} />
-              </View>
-            </Card>
-
-            {/* ۳) پرامپت ساخت کلی برنامه — فقط به‌صورت «فایل» (در درایو)، نه داخل برنامه */}
-            <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📝 پرامپت ساخت کلی برنامه</SectionTitle>
-              <ThemedText type="small" themeColor="textSecondary">
-                فایل کامل پرامپت (MASTER-PROMPT) در پوشهٔ فایل‌های گوگل‌درایو نگهداری می‌شود؛ داخل خود برنامه جاسازی نشده است.
-              </ThemedText>
-              <AppButton
-                label="باز کردن فایل پرامپت در درایو"
-                variant="secondary"
-                onPress={() => void Linking.openURL('https://drive.google.com/file/d/1oMlQ4iqiX6L7Gu1jQvJY20yYzRt2chTW/view')}
-              />
-            </Card>
           </ScrollView>
         </SafeAreaView>
       </Modal>

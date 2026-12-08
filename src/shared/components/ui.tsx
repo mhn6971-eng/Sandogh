@@ -276,7 +276,7 @@ export function Money({ value, style }: { value: number; style?: StyleProp<TextS
   return (
     <ThemedText style={style}>
       {`${formatNumber(value)} ریال`}
-      <ThemedText style={{ fontSize: 9.5, lineHeight: 12, opacity: 0.5, fontWeight: '400' }}>{`\n${formatTomanHuman(value)}`}</ThemedText>
+      <ThemedText style={{ fontSize: 10.5, lineHeight: 13, opacity: 0.5, fontWeight: '400' }}>{`\n${formatTomanHuman(value)}`}</ThemedText>
     </ThemedText>
   );
 }
@@ -288,7 +288,7 @@ export function AmountText({ text, style }: { text: string; style?: StyleProp<Te
       {text.split('\n').map((line, i) => {
         const content = (i === 0 ? '' : '\n') + line;
         return line.includes('تومان') ? (
-          <ThemedText key={i} style={{ fontSize: 9.5, lineHeight: 12, opacity: 0.5, fontWeight: '400' }}>
+          <ThemedText key={i} style={{ fontSize: 10.5, lineHeight: 13, opacity: 0.5, fontWeight: '400' }}>
             {content}
           </ThemedText>
         ) : (
@@ -330,7 +330,7 @@ export function AmountField({
           <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
             {`${formatNumber(amount)} ریال`}
           </ThemedText>
-          <ThemedText style={{ textAlign: 'right', fontSize: 9.5, lineHeight: 12, opacity: 0.5 }}>
+          <ThemedText style={{ textAlign: 'right', fontSize: 10.5, lineHeight: 13, opacity: 0.5 }}>
             {formatTomanHuman(amount)}
           </ThemedText>
         </>

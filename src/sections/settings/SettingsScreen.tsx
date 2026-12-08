@@ -132,12 +132,20 @@ function CloudCard() {
         با فعال‌سازی، داده‌های صندوق روی سرور ذخیره می‌شود و همهٔ دستگاه‌ها (اعضا، مدیرها) به‌روز می‌مانند. داده ابتدا روی
         همین دستگاه ذخیره می‌شود و سپس همگام می‌شود.
       </ThemedText>
-      <AmountField label="آدرس سرور (Supabase)" value={url} onChangeText={(t) => { setUrl(t); setSaved(false); }} autoCapitalize="none" />
-      <AmountField
+      <TextField
+        label="آدرس سرور (Supabase)"
+        value={url}
+        onChangeText={(t) => { setUrl(t); setSaved(false); }}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="پیش‌فرض صندوق — بدون نیاز به تغییر"
+      />
+      <TextField
         label="توکن همگام‌سازی (سری)"
         value={token}
         onChangeText={(t) => { setToken(t); setSaved(false); }}
         autoCapitalize="none"
+        autoCorrect={false}
         placeholder="پیش‌فرض صندوق — بدون نیاز به تغییر"
       />
       <View style={styles.row}>
