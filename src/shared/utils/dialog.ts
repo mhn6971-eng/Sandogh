@@ -1,12 +1,14 @@
 /**
- * گفت‌وگوهای هشدار و تأیید — روی اندروید/iOS و وب.
+ * گفت‌وگوهای هشدار و تأیید — با ظاهر تم برنامه (DialogHost) روی وب؛ Alert بومی روی اندروید/iOS.
  */
 
 import { Alert, Platform } from 'react-native';
 
+import { presentDialog } from '@/shared/components/dialog-host';
+
 export function alertDialog(title: string, message?: string): void {
   if (Platform.OS === 'web') {
-    window.alert(message ? `${title}\n\n${message}` : title);
+    presentDialog({ kind: 'alert', title, message, confirmLabel: 'تأیید' });
     return;
   }
   Alert.alert(title, message);
@@ -22,7 +24,7 @@ export function confirmDialog(
   const destructive = options?.destructive ?? true;
 
   if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n\n${message}`)) onConfirm();
+    presentDialog({ kind: 'confirm', title, message, confirmLabel, destructive, onConfirm });
     return;
   }
   Alert.alert(title, message, [

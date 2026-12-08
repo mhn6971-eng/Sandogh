@@ -1,0 +1,84 @@
+/**
+ * نگهبان خروج (وب/PWA):
+ * دکمهٔ بازگشت گوشی وقتی به صفحهٔ اول می‌رسد، به‌جای بستن بی‌صدای برنامه،
+ * گفت‌وگوی تم‌دار «آیا می‌خواهید از برنامه خارج شوید؟» را نشان می‌دهد.
+ */
+import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
+
+import { router } from 'expo-router';
+
+import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
+
+const BASE = '/Sandogh';
+
+/** مسیر بدون base — مثلاً '/Sandogh/home' → '/home' */
+function routeOf(pathname: string): string {
+  const p = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
+  return p === '' || p === '/' ? '/' : p;
+}
+
+export function ExitGuard() {
+  const currentRef = useRef<string>(typeof location !== 'undefined' ? location.pathname : '/');
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+
+    // ثبت هر جابه‌جایی مسیر (push/replace) تا «مسیر قبل از بازگشت» را بدانیم
+    const origPush = history.pushState.bind(history);
+    const origReplace = history.replaceState.bind(history);
+    history.pushState = (...args: Parameters<typeof history.pushState>) => {
+      origPush(...args);
+      currentRef.current = location.pathname;
+    };
+    history.replaceState = (...args: Parameters<typeof history.replaceState>) => {
+      origReplace(...args);
+      currentRef.current = location.pathname;
+    };
+
+    // دو لایه محافظت؛ با هر بازگشتِ تا کف، دوباره شارژ می‌شود
+    history.pushState({ sandoghGuard: true }, '');
+    history.pushState({ sandoghGuard: true }, '');
+
+    const onPopState = (e: PopStateEvent) => {
+      const from = currentRef.current;
+      const to = location.pathname;
+      currentRef.current = to;
+
+      const fromRoute = routeOf(from);
+      const toRoute = routeOf(to);
+      const floorReached = !!e.state?.sandoghGuard || toRoute === '/';
+
+      if (!floorReached) return; // بازگشت عادی بین صفحات — بدون مزاحمت
+
+      // بازگشتی که می‌خواست برنامه را ببندد ← سؤال خروج
+      history.pushState({ sandoghGuard: true }, '', from || to);
+      currentRef.current = from || to;
+      if (from && fromRoute !== toRoute && fromRoute !== '/') {
+        router.replace(fromRoute as never); // در همان صفحه بماند
+      }
+      confirmDialog(
+        'خروج از برنامه',
+        'آیا می‌خواهید از برنامه خارج شوید؟',
+        () => {
+          window.close();
+          setTimeout(() => {
+            if (!window.closed) {
+              alertDialog('خروج از برنامه', 'اگر برنامه بسته نشد، کلید هوم گوشی را بزنید.');
+            }
+          }, 450);
+        },
+        { confirmLabel: 'خروج', destructive: true },
+      );
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      history.pushState = origPush;
+      history.replaceState = origReplace;
+    };
+  }, []);
+
+  return null;
+}

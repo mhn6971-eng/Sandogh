@@ -11,6 +11,8 @@ import { OnboardingTour } from '@/shared/components/onboarding';
 import { PendingReviewBanner } from '@/shared/components/pending-review-banner';
 import { AutoSyncRunner } from '@/shared/components/auto-sync-runner';
 import { SyncStatusBanner } from '@/shared/components/sync-status';
+import { DialogHost } from '@/shared/components/dialog-host';
+import { ExitGuard } from '@/shared/components/exit-guard';
 import { NewMessageModal } from '@/shared/components/new-message-modal';
 import { ReminderRunner } from '@/shared/components/reminder-runner';
 import { UpdateBanner } from '@/shared/components/update-banner';
@@ -60,6 +62,8 @@ export default function RootLayout() {
       <AppProvider>
         <AuthProvider>
           <RootNavigator />
+          <DialogHost />
+          <ExitGuard />
         </AuthProvider>
       </AppProvider>
     </ThemeProvider>
