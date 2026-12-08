@@ -160,7 +160,7 @@ export interface FundSettings {
   driveClientId: string;
   /** شناسهٔ پوشهٔ گوگل‌درایو برای فایل‌های پشتیبان */
   driveFolderId: string;
-  /** پشتیبان خودکار گوگل‌درایو در هر چرخهٔ همگام‌سازی (هر ۵ دقیقه) */
+  /** پشتیبان خودکار گوگل‌درایو (هر ۵ دقیقه) */
   autoDriveBackup: boolean;
   /** ماه‌های قفل‌شده (مثل '1405-09') — ثبت/ویرایش واریز و یادآور آن ماه بسته است */
   lockedMonths: string[];

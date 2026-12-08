@@ -183,6 +183,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     loadData().then((loaded) => {
       if (cancelled) return;
+      // بارگذاری اولیه «تغییر کاربر» نیست — نباید dirty کند تا دستگاهِ تازه دادهٔ تازهٔ سرور را بازنویسی نکند
+      applyingRemoteRef.current = true;
       setData(loaded);
       setHydrated(true);
     });

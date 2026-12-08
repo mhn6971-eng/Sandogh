@@ -39,7 +39,15 @@ export async function hardRefresh(): Promise<void> {
   } catch {
     // بدون SW هم رفرش کافی است
   }
-  window.location.reload();
+  // عبور از کش HTTP مرورگر (به‌خصوص index.html در گیت‌هاب) با آدرس تازه
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('_v', String(Date.now()));
+    window.location.replace(url.toString());
+    return;
+  } catch {
+    window.location.reload();
+  }
 }
 
 export function UpdateCard() {

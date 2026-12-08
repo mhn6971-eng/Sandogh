@@ -1,5 +1,5 @@
 /**
- * «همگام‌سازی خودکار هر ۵ دقیقه» (فقط وب) — برای همهٔ نقش‌ها (عضو، مدیر، حسابدار):
+ * «همگام‌سازی خودکار هر ۳۰ ثانیه» (فقط وب) — برای همهٔ نقش‌ها (عضو، مدیر، حسابدار):
  * در هر چرخه، برنامه با همهٔ جاهایی که اطلاعات و نسخهٔ برنامه زندگی می‌کند به‌روز می‌شود:
  *  ۱) سرور همگام‌سازی ابری (Supabase): دریافت تغییرات دیگران + ارسال تغییرات خودی.
  *  ۲) سایت و مخزن (GitHub/Pages): بررسی version.json — اگر نسخهٔ جدید منتشر شده باشد
@@ -19,7 +19,8 @@ import { runBaleBackup, runDriveBackup } from '@/shared/utils/drive-backup';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-export const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+export const AUTO_SYNC_INTERVAL_MS = 30 * 1000; // همگام‌سازی و بررسی نسخه: هر ۳۰ ثانیه
+export const AUTO_BACKUP_INTERVAL_MS = 5 * 60 * 1000; // پشتیبان درایو/بله: هر ۵ دقیقه
 export const SYNC_STATUS_KEY = 'sandogh-shab:auto-sync-status:v1';
 
 export function writeSyncStatus(message: string): void {
@@ -62,6 +63,8 @@ export function AutoSyncRunner() {
   const { data, syncData } = useApp();
   const theme = useTheme();
   const busyRef = useRef(false);
+  const lastBackupRef = useRef(0);
+  const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
 
   useEffect(() => {
@@ -73,7 +76,18 @@ export function AutoSyncRunner() {
       const parts: string[] = [];
       try {
         const ver = await checkPublishedVersion();
-        if (ver.newer) setUpdateReady(true);
+        if (ver.newer) {
+          setUpdateReady(true);
+          // بروزرسانی خودکار نسخه — مگر کاربر در حال تایپ باشد
+          if (!updateTimerRef.current) {
+            updateTimerRef.current = setTimeout(() => {
+              updateTimerRef.current = null;
+              const el = typeof document !== 'undefined' ? document.activeElement : null;
+              const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
+              if (!typing) void hardRefresh();
+            }, 10000);
+          }
+        }
       } catch {
         /* وضعیت نسخه فرعی است */
       }
@@ -83,7 +97,9 @@ export function AutoSyncRunner() {
       } catch {
         parts.push('همگام‌سازی ناموفق');
       }
-      if (data.settings.autoDriveBackup) {
+      // پشتیبان درایو/بله هر ۵ دقیقه (نه در هر چرخهٔ ۳۰ ثانیه‌ای)
+      if (data.settings.autoDriveBackup && Date.now() - lastBackupRef.current > AUTO_BACKUP_INTERVAL_MS) {
+        lastBackupRef.current = Date.now();
         try {
           parts.push(await runDriveBackup(data.settings, data));
           const baleMsg = await runBaleBackup(data.settings, data);
@@ -96,7 +112,7 @@ export function AutoSyncRunner() {
       busyRef.current = false;
     };
 
-    const first = setTimeout(() => void runCycle(), 8000);
+    const first = setTimeout(() => void runCycle(), 4000);
     const timer = setInterval(() => void runCycle(), AUTO_SYNC_INTERVAL_MS);
     return () => {
       clearTimeout(first);
@@ -110,7 +126,7 @@ export function AutoSyncRunner() {
   return (
     <View style={[styles.bar, { backgroundColor: theme.warning + '22', borderColor: theme.warning }]}>
       <ThemedText type="small" numberOfLines={1} style={{ flex: 1, fontSize: 11, lineHeight: 15 }}>
-        نسخهٔ جدید منتشر شده
+        نسخهٔ جدید — بروزرسانی خودکار تا چند لحظهٔ دیگر
       </ThemedText>
       <Pressable
         accessibilityRole="button"

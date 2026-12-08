@@ -39,7 +39,7 @@ export const SETTINGS: AppData['settings'] = {
   lockedMonths: [], // ماه‌های قفل‌شده مثل '1405-09'
   driveClientId: '', // شناسهٔ کلاینت گوگل برای پشتیبان خودکار درایو
   driveFolderId: '', // پوشهٔ گوگل‌درایو فایل‌های پشتیبان
-  autoDriveBackup: false, // پشتیبان خودکار درایو در چرخهٔ ۵ دقیقه‌ای
+  autoDriveBackup: false, // پشتیبان خودکار درایو (هر ۵ دقیقه)
 };
 
 const MEMBER_DEFS: [code: string, fullName: string, shares: number][] = [

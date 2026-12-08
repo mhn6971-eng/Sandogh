@@ -26,7 +26,7 @@ export function SyncStatusBanner() {
   const [flash, setFlash] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // وضعیت «همگام‌سازی خودکار هر ۵ دقیقه»
+  // وضعیت «همگام‌سازی خودکار هر ۳۰ ثانیه»
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const refresh = () => {

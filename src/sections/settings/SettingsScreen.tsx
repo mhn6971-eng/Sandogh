@@ -225,7 +225,7 @@ function DriveBackupCard() {
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>☁ پشتیبان خودکار گوگل‌درایو</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        با فعال‌سازی، در هر چرخهٔ همگام‌سازی (هر ۵ دقیقه) آخرین داده‌ها در یک فایل «sandogh-backup-latest.json» داخل پوشهٔ
+        با فعال‌سازی، هر ۵ دقیقه آخرین داده‌ها در یک فایل «sandogh-backup-latest.json» داخل پوشهٔ
         درایو به‌روز می‌شود (فایل تکراری ساخته نمی‌شود). «شناسهٔ کلاینت گوگل» (Client ID) را یک‌بار در Google Cloud Console
         می‌سازید و «شناسهٔ پوشه» (Folder ID) را از آدرس پوشهٔ گوگل‌درایو برمی‌دارید.
       </ThemedText>
