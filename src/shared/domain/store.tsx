@@ -174,6 +174,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const cloudMetaRef = useRef<CloudMeta>({ revision: 0, dirty: true });
   /** وقتی داده از سرور آمده، افکت ذخیره نباید dirty کند */
   const applyingRemoteRef = useRef(false);
+  const pendingDataRef = useRef<AppData | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -192,18 +193,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    saveData(data).catch(() => {
-      // اگر ذخیره‌سازی شکست بخورد، داده‌های جلسهٔ جاری از بین نمی‌رود.
-    });
+    // ذخیره با تأخیر کوتاه — روان ماندن رابط هنگام تغییرهای پشت‌سرهم
+    pendingDataRef.current = data;
+    const timer = setTimeout(() => {
+      pendingDataRef.current = null;
+      saveData(data).catch(() => {
+        // اگر ذخیره‌سازی شکست بخورد، داده‌های جلسهٔ جاری از بین نمی‌رود.
+      });
+    }, 350);
     if (applyingRemoteRef.current) {
       applyingRemoteRef.current = false;
-      return;
+      return () => clearTimeout(timer);
     }
     if (!cloudMetaRef.current.dirty) {
       cloudMetaRef.current = { ...cloudMetaRef.current, dirty: true };
       saveCloudMeta(cloudMetaRef.current).catch(() => {});
     }
+    return () => clearTimeout(timer);
   }, [data, hydrated]);
+
+  // ذخیرهٔ قطعی هنگام بستن/عقب‌رفتن صفحه — هیچ تغییری از دست نرود
+  useEffect(() => {
+    const flush = () => {
+      const pending = pendingDataRef.current;
+      if (pending) {
+        pendingDataRef.current = null;
+        void saveData(pending).catch(() => {});
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   const api = useMemo<AppApi>(
     () => ({
