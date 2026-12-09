@@ -11,7 +11,7 @@
 
 import { jsPDF } from 'jspdf/dist/jspdf.es.min.js';
 
-import { captureStyleFor, planSlices } from '@/shared/utils/pdf-core';
+import { captureStyleFor, desaturateInPlace, inkSampleCount, planSlices } from '@/shared/utils/pdf-core';
 
 export interface PdfResult {
   url: string;
@@ -86,24 +86,54 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
   // برش‌ها روی شکاف بین عناصر می‌افتند تا متن/ردیفی بین دو کاغذ نیفتد
   const slices = planSlices(totalHeight, pageContentPx, cutPoints);
 
-  const { toJpeg } = await import('html-to-image');
+  const { toCanvas } = await import('html-to-image');
 
   const sliceImages: { dataUrl: string; heightPx: number }[] = [];
+  let anyInk = false;
   for (const slice of slices) {
     const sliceHeight = Math.round(slice.height);
-    // رندر موتور خود مرورگر؛ viewBox برابر اندازهٔ صفحه → برش دقیقاً یک صفحه
-    // خروجی «سیاه‌وسفید» (grayscale) تا چاپ خوانا و کم‌هزینه باشد.
-    const dataUrl = await toJpeg(el, {
-      width: CAPTURE_WIDTH_PX,
-      height: Math.round(sliceHeight),
-      pixelRatio: PIXEL_RATIO,
-      backgroundColor: '#ffffff',
-      quality: 0.95,
-      skipFonts: false,
-      // position/left بازنشانی می‌شوند وگرنه ناحیهٔ مطلقِ بیرون از دید → عکس/PDF سفید
-      style: captureStyleFor(slice.offset),
-    });
-    sliceImages.push({ dataUrl, heightPx: sliceHeight });
+    if (sliceHeight <= 0) continue;
+    // رندر موتور خود مرورگر؛ viewBox برابر اندازهٔ صفحه → برش دقیقاً یک صفحه.
+    // مرورگرهای WebKit/Safari بار اول عکس «سفید» برمی‌گردانند (باگ شناخته‌شده) —
+    // عکس بررسی می‌شود و در صورت سفیدبودن، یک بار دیگر گرفته می‌شود.
+    let canvas: HTMLCanvasElement | null = null;
+    let blank = true;
+    for (let attempt = 0; attempt < 2 && blank; attempt += 1) {
+      canvas = await toCanvas(el, {
+        width: CAPTURE_WIDTH_PX,
+        height: sliceHeight,
+        pixelRatio: PIXEL_RATIO,
+        backgroundColor: '#ffffff',
+        skipFonts: false,
+        // position/left بازنشانی می‌شوند وگرنه ناحیهٔ مطلقِ بیرون از دید → عکس/PDF سفید
+        style: captureStyleFor(slice.offset),
+      });
+      const probe = canvas.getContext('2d');
+      if (probe) {
+        blank = inkSampleCount(probe.getImageData(0, 0, canvas.width, canvas.height).data, 4) === 0;
+      } else {
+        blank = false;
+      }
+    }
+    if (!canvas) continue;
+    // خروجی «سیاه‌وسفید» (پیکسل‌گردانی — پایدارتر از filter در همهٔ مرورگرها)
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      desaturateInPlace(img.data);
+      ctx.putImageData(img, 0, 0);
+    }
+    if (!blank) anyInk = true;
+    sliceImages.push({ dataUrl: canvas.toDataURL('image/jpeg', 0.95), heightPx: sliceHeight });
+  }
+
+  if (sliceImages.length === 0) {
+    throw new Error('محتوایی برای خروجی PDF یافت نشد؛ صفحه را باز و دوباره تلاش کنید.');
+  }
+  if (!anyInk) {
+    throw new Error(
+      'عکس صفحه‌ها سفید ساخته شد (محدودیت مرورگر). برنامه را یک بار ببندید و دوباره باز کنید، سپس دوباره خروجی بگیرید.',
+    );
   }
 
   const pdf = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });

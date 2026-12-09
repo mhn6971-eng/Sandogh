@@ -7,7 +7,7 @@
 
 import { writeFileSync } from 'node:fs';
 
-import { buildPdfFromImage, captureStyleFor, planSlices } from '../src/shared/utils/pdf-core';
+import { buildPdfFromImage, captureStyleFor, desaturateInPlace, inkSampleCount, planSlices } from '../src/shared/utils/pdf-core';
 
 // یک JPEG کوچک و معتبر (۱×۱) برای تست
 const TINY_JPEG =
@@ -48,6 +48,26 @@ check('captureStyle: position=static', capStyle.position === 'static');
 check('captureStyle: left=auto', capStyle.left === 'auto');
 check('captureStyle: top=auto', capStyle.top === 'auto');
 check('captureStyle: marginTop منفی برش صفحه', capStyle.marginTop === '-1274px');
+
+// ۴) تشخیص عکس سفید + سیاه‌وسفیدسازی پیکسلی
+{
+  const white = new Uint8ClampedArray(64).fill(255);
+  check('inkSampleCount: عکس تماماً سفید = صفر', inkSampleCount(white, 4) === 0);
+
+  const withInk = new Uint8ClampedArray(64).fill(255);
+  withInk[4 * 8] = 20; // یک پیکسل تیره (روی شبکهٔ نمونه‌برداری)
+  check('inkSampleCount: عکس با جوهر ≥ ۱', inkSampleCount(withInk, 4) >= 1);
+
+  const lightGray = new Uint8ClampedArray(64).fill(250);
+  check('inkSampleCount: خاکستری ۲۵۰ (حاشیهٔ روشن) جوهر حساب نمی‌شود', inkSampleCount(lightGray, 4) === 0);
+
+  const px = new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255]);
+  desaturateInPlace(px);
+  const g1 = Math.round(0.299 * 255);
+  check('desaturate: قرمز → خاکستری', Math.round(px[0]) === g1 && px[1] === px[0] && px[2] === px[0]);
+  check('desaturate: آلفا دست‌نخورده', px[3] === 255);
+}
+console.log('تشخیص عکس سفید و سیاه‌وسفیدسازی: ✓');
 
 console.log('━━━━━━━━━━━━━━━━━━━━');
 if (failures === 0) {

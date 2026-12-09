@@ -60,6 +60,8 @@ export function planSlices(
 const CAPTURE_WIDTH_PX_EXPORT = 900;
 
 export function captureStyleFor(offset: number): Record<string, string> {
+  // بدون filter/grayscale روی ریشه — «filter» داخل foreignObject برخی مرورگرها را سفید می‌کند؛
+  // سیاه‌وسفیدسازی با پیکسل‌گردانی (desaturateInPlace) بعد از عکس‌برداری انجام می‌شود.
   return {
     position: 'static',
     left: 'auto',
@@ -69,8 +71,31 @@ export function captureStyleFor(offset: number): Record<string, string> {
     width: `${CAPTURE_WIDTH_PX_EXPORT}px`,
     margin: '0',
     marginTop: `${-offset}px`,
-    filter: 'grayscale(1)',
   };
+}
+
+/**
+ * شمارش نمونه‌های «جوهری» (غیرسفید) روی شبکهٔ پیکسل‌ها —
+ * برای تشخیص عکس سفیدِ خراب (مرورگرهایی که بار اول خالی عکس می‌گیرند).
+ * data = خروجی getImageData (RGBA)؛ stride = فاصلهٔ نمونه‌برداری به پیکسل.
+ */
+export function inkSampleCount(data: Uint8ClampedArray | number[], stride = 4): number {
+  const step = Math.max(1, Math.floor(stride)) * 4;
+  let count = 0;
+  for (let i = 0; i + 2 < data.length; i += step) {
+    if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) count += 1;
+  }
+  return count;
+}
+
+/** سیاه‌وسفید کردن پیکسل‌ها درجا (جایگزین پایدارِ filter: grayscale) */
+export function desaturateInPlace(data: Uint8ClampedArray): void {
+  for (let i = 0; i + 2 < data.length; i += 4) {
+    const g = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    data[i] = g;
+    data[i + 1] = g;
+    data[i + 2] = g;
+  }
 }
 
 /**
