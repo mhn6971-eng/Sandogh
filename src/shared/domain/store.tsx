@@ -146,6 +146,8 @@ export interface AppApi {
   markMessageRead: (id: string, username: string) => void;
   /** پاسخ مدیر/حسابدار به پیام */
   replyUserMessage: (id: string, reply: string) => void;
+  /** حذف پیام کاربران */
+  deleteUserMessage: (id: string) => void;
   /** ثبت درخواست وام توسط عضو */
   addLoanRequest: (input: { memberId: string; memberName: string; amount: number; installments: number; purpose: string }) => void;
   /** تأیید/رد درخواست وام — دلیل رد برای عضو نمایش داده می‌شود */
@@ -584,6 +586,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setData((prev) => ({
           ...prev,
           messages: prev.messages.map((m) => (m.id === id ? { ...m, reply } : m)),
+        }));
+      },
+      deleteUserMessage: (id) => {
+        setData((prev) => ({
+          ...prev,
+          messages: prev.messages.filter((m) => m.id !== id),
         }));
       },
 

@@ -51,6 +51,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
   const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [tracking, setTracking] = useState('');
   const [receiptImage, setReceiptImage] = useState<string | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [review, setReview] = useState<PaymentReview>('pending');
   const [errors, setErrors] = useState<{ amount?: string }>({});
@@ -467,30 +468,84 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                   </View>
                 ) : null}
               </View>
-              {canEdit && !monthLocked ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="حذف واریز"
-                hitSlop={8}
-                onPress={() =>
-                  confirmDialog('حذف واریز', `واریز ${formatRial(p.amount)} (${JALALI_MONTHS[p.month - 1]} ${toFaDigits(p.year)}) حذف شود؟`, () =>
-                    deletePayment(p.id),
-                  )
-                }>
-                <ThemedText type="smallBold" style={{ color: theme.danger }}>
-                  ✕
-                </ThemedText>
-              </Pressable>
+              {canApprove ? (
+              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two }}>
+                {p.receiptImage ? (
+                  <AppButton
+                    label="👁 عکس فیش"
+                    variant="ghost"
+                    onPress={() => setReceiptPreview(p.receiptImage)}
+                    style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
+                  />
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="حذف واریز"
+                  hitSlop={8}
+                  onPress={() =>
+                    confirmDialog(
+                      'حذف واریز',
+                      `واریز ${formatRial(p.amount)} (${JALALI_MONTHS[p.month - 1]} ${toFaDigits(p.year)}) حذف شود؟${monthLocked ? '\n\nاین ماه قفل است؛ مانده‌ها پس از حذف بازمحاسبه می‌شوند.' : ''}`,
+                      () => deletePayment(p.id),
+                    )
+                  }>
+                  <ThemedText type="smallBold" style={{ color: theme.danger }}>
+                    ✕ حذف
+                  </ThemedText>
+                </Pressable>
+              </View>
               ) : null}
             </Card>
           ))}
         </View>
       )}
+      {receiptPreview ? (
+        <View style={styles.previewOverlay}>
+          <View style={[styles.previewBox, { backgroundColor: theme.backgroundElement }]}>
+            <ThemedText type="subtitle">عکس فیش واریزی</ThemedText>
+            <Image source={{ uri: receiptPreview }} style={styles.previewImage} resizeMode="contain" />
+            <View style={styles.reviewActions}>
+              <AppButton label="دانلود عکس" variant="secondary" onPress={() => downloadReceipt(receiptPreview)} />
+              <AppButton label="بستن" variant="ghost" onPress={() => setReceiptPreview(null)} />
+            </View>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
 
+function downloadReceipt(uri: string): void {
+  if (typeof document === 'undefined') return;
+  const a = document.createElement('a');
+  a.href = uri;
+  a.download = 'fish-varizi.jpg';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
 const styles = StyleSheet.create({
+  previewOverlay: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 50,
+  },
+  previewBox: {
+    width: '92%',
+    maxWidth: 420,
+    borderRadius: 16,
+    padding: Spacing.three,
+    gap: Spacing.two,
+    alignItems: 'center',
+  },
+  previewImage: { width: '100%', height: 320, borderRadius: 10 },
   methodRow: {
     flexDirection: 'row-reverse',
     gap: Spacing.two,

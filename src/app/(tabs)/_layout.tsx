@@ -2,7 +2,6 @@ import { Redirect } from 'expo-router';
 import { View } from 'react-native';
 import { Tabs } from 'expo-router/js-tabs';
 
-import { FilesFolder } from '@/shared/components/files-folder';
 import { AppTabBar } from '@/shared/components/tab-bar';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -48,8 +47,6 @@ export default function TabsLayout() {
         <Tabs.Screen name="profile" />
         <Tabs.Screen name="settings" />
       </Tabs>
-      {/* 📁 پوشهٔ فایل‌ها — گوشهٔ برنامه */}
-      <FilesFolder />
     </View>
   );
 }

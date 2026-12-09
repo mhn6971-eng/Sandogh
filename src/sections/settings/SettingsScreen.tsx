@@ -455,15 +455,22 @@ function FinancialValuesCard() {
   const [penaltyText, setPenaltyText] = useState(String(s.latePenaltyRialPerMonth));
   const [saved, setSaved] = useState(false);
 
+  // عدد ≥ صفر — صفر مجاز است (هزینهٔ برنامه‌ای یا جریمهٔ صفر نباید ذخیره را بلوکه کند)
+  const parseValue = (v: string): number | null => {
+    const cleaned = normalizeDigits(v).replace(/[^\d]/g, '');
+    if (!/^\d+$/.test(cleaned)) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  };
   const save = () => {
-    const monthlyRatePerShare = parseAmount(rate);
-    const basePerShareUntilAban1405 = parseAmount(base);
-    const totalContractualProfit = parseAmount(profit);
-    const plannedExpenseNextMonth = parseAmount(planned);
-    const defaultLoanProfitRate = parseAmount(pct);
-    const defaultLoanProfitRateOther = parseAmount(pctOther);
-    const profitMonths = parseAmount(profitMonthsText);
-    const latePenaltyRialPerMonth = parseAmount(penaltyText);
+    const monthlyRatePerShare = parseValue(rate);
+    const basePerShareUntilAban1405 = parseValue(base);
+    const totalContractualProfit = parseValue(profit);
+    const plannedExpenseNextMonth = parseValue(planned);
+    const defaultLoanProfitRate = parseValue(pct);
+    const defaultLoanProfitRateOther = parseValue(pctOther);
+    const profitMonths = parseValue(profitMonthsText);
+    const latePenaltyRialPerMonth = parseValue(penaltyText);
     if (
       monthlyRatePerShare === null ||
       basePerShareUntilAban1405 === null ||
@@ -577,6 +584,9 @@ function FinancialValuesCard() {
             setProfit(String(SETTINGS.totalContractualProfit));
             setPlanned(String(SETTINGS.plannedExpenseNextMonth));
             setPct(String(SETTINGS.defaultLoanProfitRate));
+            setPctOther(String(SETTINGS.defaultLoanProfitRateOther));
+            setProfitMonthsText(String(SETTINGS.profitMonths));
+            setPenaltyText(String(SETTINGS.latePenaltyRialPerMonth));
             setSaved(false);
           }}
           style={{ flex: 1 }}

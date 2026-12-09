@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
@@ -16,7 +16,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import type { UserMessage } from '@/shared/domain/types';
-import { alertDialog } from '@/shared/utils/dialog';
+import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, formatJalaliShort } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -62,7 +62,7 @@ function ReplyBox({ messageId }: { messageId: string }) {
 
 export default function MessagesScreen() {
   const { user } = useAuth();
-  const { data, markNotificationsRead, addUserMessage, markMessageRead } = useApp();
+  const { data, markNotificationsRead, addUserMessage, markMessageRead, deleteUserMessage } = useApp();
   const theme = useTheme();
 
   const role = user?.role ?? 'member';
@@ -223,6 +223,16 @@ export default function MessagesScreen() {
                   <ThemedText type="smallBold" style={{ flex: 1 }}>
                     از {m.fromName}
                   </ThemedText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="حذف پیام"
+                    hitSlop={8}
+                    onPress={() =>
+                      confirmDialog('حذف پیام', 'این پیام حذف شود؟', () => deleteUserMessage(m.id))
+                    }
+                  >
+                    <ThemedText type="smallBold" style={{ color: theme.danger }}>✕</ThemedText>
+                  </Pressable>
                   {m.toMemberId === null && m.to === 'member' ? <Pill label="همگانی" tone="primary" /> : null}
                   {role !== 'member' ? (
                     <Pill label={KIND_LABEL[m.kind]} tone={m.kind === 'complaint' ? 'danger' : m.kind === 'suggestion' ? 'success' : 'neutral'} />
@@ -266,6 +276,16 @@ export default function MessagesScreen() {
                 <ThemedText type="smallBold" style={{ flex: 1 }}>
                   به {m.to === 'accountant' ? 'حسابدار' : 'مدیر'} · {KIND_LABEL[m.kind]}
                 </ThemedText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="حذف پیام"
+                  hitSlop={8}
+                  onPress={() =>
+                    confirmDialog('حذف پیام', 'این پیام حذف شود؟', () => deleteUserMessage(m.id))
+                  }
+                >
+                  <ThemedText type="smallBold" style={{ color: theme.danger }}>✕</ThemedText>
+                </Pressable>
                 <Pill label={m.reply ? 'پاسخ داده شد' : 'ارسال‌شده'} tone={m.reply ? 'success' : 'neutral'} />
               </View>
               <ThemedText type="small" themeColor="textSecondary">
