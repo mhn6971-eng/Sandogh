@@ -10,7 +10,7 @@
 
 import type { AppData } from '@/shared/domain/types';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
-import { baleConfigured, sendBaleDocument } from '@/shared/utils/bale';
+import { baleConfigured, baleSendOutcome, sendBaleDocument } from '@/shared/utils/bale';
 import { toFaDigits } from '@/shared/utils/format';
 
 export const BACKUP_FILE_NAME = 'sandogh-backup-latest.json';
@@ -111,7 +111,7 @@ export async function runBaleBackup(
   settings: AppData['settings'],
   data: AppData,
   opts?: { force?: boolean },
-): Promise<string | null> {
+): Promise<{ ok: boolean; message: string } | null> {
   const target = { token: settings.baleBotToken ?? '', channelId: settings.baleBackupChannel ?? '' };
   if (!baleConfigured(target)) return null;
   const key = 'sandogh:bale-backup:last';
@@ -136,7 +136,8 @@ export async function runBaleBackup(
   } catch {
     /* ignore */
   }
-  return result.ok ? 'بک‌آپ در کانال بله ارسال شد.' : null;
+  const outcome = baleSendOutcome(result);
+  return { ok: result.ok, message: `${outcome.title} — ${outcome.message}` };
 }
 
 export async function runDriveBackup(settings: AppData['settings'], data: AppData): Promise<string> {

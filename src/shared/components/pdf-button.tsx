@@ -15,7 +15,7 @@ import { useAuth } from '@/shared/domain/auth';
 import { FUND_NAME } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import { alertDialog } from '@/shared/utils/dialog';
-import { baleConfigured, sendBaleDocument } from '@/shared/utils/bale';
+import { baleConfigured, baleSendOutcome, sendBaleDocument } from '@/shared/utils/bale';
 import { exportElementToPdf, type PdfResult } from '@/shared/utils/pdf';
 import { formatJalaliLong, todayISO } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
@@ -207,13 +207,8 @@ export function SendPdfButton({
         filename,
         caption: caption ?? `${FUND_NAME} — ${filename}`,
       });
-      if (result.ok && result.confirmed) {
-        alertDialog('ارسال شد ✓', 'خروجی در کانال بلهٔ صندوق قرار گرفت.');
-      } else if (result.ok) {
-        alertDialog('ارسال شد', 'درخواست ارسال شد؛ اگر در کانال نیامد، تنظیمات بله و اینترنت را بررسی کنید.');
-      } else {
-        alertDialog('ارسال ناموفق', result.error ?? 'ارسال ممکن نشد.');
-      }
+      const outcome = baleSendOutcome(result);
+      alertDialog(outcome.title, outcome.message);
     } catch {
       alertDialog('خطا', 'ساخت یا ارسال خروجی ممکن نشد.');
     } finally {

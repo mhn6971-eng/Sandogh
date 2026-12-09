@@ -4,6 +4,7 @@
  */
 
 import { backupFilename, buildBackupJson, parseBackup } from '../src/shared/utils/backup';
+import { baleSendOutcome } from '../src/shared/utils/bale';
 import { seedData } from '../src/shared/domain/seed';
 import { sanitizeAppData } from '../src/shared/domain/storage';
 
@@ -108,6 +109,23 @@ checkStr('نام فایل پشتیبان', backupFilename().slice(0, 15), 'sando
   const clean = sanitizeAppData(d);
   checkBool('syncedAt از sanitize عبور می‌کند و نبودش → null', clean !== null && clean.payments[0].syncedAt === '2026-12-08T00:00:00.000Z' && clean.payments[1].syncedAt === null);
 }
+
+// نتیجهٔ صادقانهٔ ارسال بله — «ناموفق» فقط وقتی قطعی باشد
+{
+  const ok = baleSendOutcome({ ok: true, confirmed: true });
+  checkStr('بله: تأییدشده → ارسال شد ✓', ok.title, 'ارسال شد ✓');
+
+  const beacon = baleSendOutcome({ ok: true, confirmed: false });
+  checkStr('بله: بدون تأیید قطعی → ارسال شد', beacon.title, 'ارسال شد');
+
+  const uncertain = baleSendOutcome({ ok: false, confirmed: false, uncertain: true, error: 'اینترنت' });
+  checkBool('بله: نامشخص → هرگز «ناموفق» قطعی نیست', !uncertain.title.includes('ناموفق'));
+  checkBool('بله: نامشخص → راهنمای بررسی کانال', uncertain.message.includes('بررسی'));
+
+  const definite = baleSendOutcome({ ok: false, confirmed: true, error: 'توکن اشتباه' });
+  checkStr('بله: خطای قطعی → ارسال ناموفق', definite.title, 'ارسال ناموفق');
+}
+console.log('نتیجهٔ صادقانهٔ ارسال بله: ✓');
 
 console.log('');
 if (failures === 0) {

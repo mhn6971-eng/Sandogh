@@ -16,6 +16,8 @@ export interface BaleSendResult {
   ok: boolean;
   /** آیا پاسخ سرور تأیید شد؟ (false = فقط درخواست ارسال شد) */
   confirmed: boolean;
+  /** نتیجه نامشخص (مثلاً قطعی اینترنت یا خطای ۵۰۲) — پیام ممکن است رسیده باشد */
+  uncertain?: boolean;
   error?: string;
 }
 
@@ -40,7 +42,14 @@ export async function sendBaleText(target: BaleTarget, text: string): Promise<Ba
     });
     const body = (await response.json().catch(() => ({}))) as { ok?: boolean; description?: string };
     if (response.ok && body.ok !== false) return { ok: true, confirmed: true };
-    return { ok: false, confirmed: true, error: body.description || `خطای بله (${response.status})` };
+    // ۴۰۱/۴۰۳/۴۰۴ و… = خطای قطعی (پیام نرسیده)؛ ولی ۵۰۲/۴۲۹/پاسخ مبهم = ممکن است پیام رسیده باشد
+    const definite = (response.status >= 400 && response.status < 500 && response.status !== 429) || (response.ok && body.ok === false);
+    return {
+      ok: false,
+      confirmed: true,
+      ...(definite ? {} : { uncertain: true }),
+      error: body.description || `خطای بله (${response.status})`,
+    };
   } catch {
     // CORS/شبکه — درخواست را بدون خواندن پاسخ می‌فرستیم
     try {
@@ -51,12 +60,12 @@ export async function sendBaleText(target: BaleTarget, text: string): Promise<Ba
         const sent = navigator.sendBeacon(api('sendMessage', target.token), form);
         return sent
           ? { ok: true, confirmed: false }
-          : { ok: false, confirmed: false, error: 'ارسال ممکن نشد (مرورگر).' };
+          : { ok: false, confirmed: false, uncertain: true, error: 'پاسخ قطعی از بله نرسید (مرورگر).' };
       }
     } catch {
       /* fallthrough */
     }
-    return { ok: false, confirmed: false, error: 'ارسال به بله ممکن نشد (اینترنت یا محدودیت مرورگر).' };
+    return { ok: false, confirmed: false, uncertain: true, error: 'پاسخ قطعی از بله نرسید (اینترنت یا محدودیت مرورگر).' };
   }
 }
 
@@ -75,19 +84,26 @@ export async function sendBaleDocument(
     const response = await fetch(api('sendDocument', target.token), { method: 'POST', body: form });
     const body = (await response.json().catch(() => ({}))) as { ok?: boolean; description?: string };
     if (response.ok && body.ok !== false) return { ok: true, confirmed: true };
-    return { ok: false, confirmed: true, error: body.description || `خطای بله (${response.status})` };
+    // ۴۰۱/۴۰۳/۴۰۴ و… = خطای قطعی (پیام نرسیده)؛ ولی ۵۰۲/۴۲۹/پاسخ مبهم = ممکن است پیام رسیده باشد
+    const definite = (response.status >= 400 && response.status < 500 && response.status !== 429) || (response.ok && body.ok === false);
+    return {
+      ok: false,
+      confirmed: true,
+      ...(definite ? {} : { uncertain: true }),
+      error: body.description || `خطای بله (${response.status})`,
+    };
   } catch {
     try {
       if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
         const sent = navigator.sendBeacon(api('sendDocument', target.token), form);
         return sent
           ? { ok: true, confirmed: false }
-          : { ok: false, confirmed: false, error: 'ارسال ممکن نشد (مرورگر).' };
+          : { ok: false, confirmed: false, uncertain: true, error: 'پاسخ قطعی از بله نرسید (مرورگر).' };
       }
     } catch {
       /* fallthrough */
     }
-    return { ok: false, confirmed: false, error: 'ارسال به بله ممکن نشد (اینترنت یا محدودیت مرورگر).' };
+    return { ok: false, confirmed: false, uncertain: true, error: 'پاسخ قطعی از بله نرسید (اینترنت یا محدودیت مرورگر).' };
   }
 }
 
@@ -108,4 +124,19 @@ export function baleMessage(input: {
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+/**
+ * پیام صادقانهٔ نتیجهٔ ارسال — «ارسال ناموفق» فقط وقتی گفته می‌شود که قطعی باشد.
+ * (تجربهٔ کاربر: بعضی خطاها دروغین بودند و پیام در کانال می‌رسید.)
+ */
+export function baleSendOutcome(result: BaleSendResult): { title: string; message: string } {
+  if (result.ok && result.confirmed) return { title: 'ارسال شد ✓', message: 'در کانال بله قرار گرفت.' };
+  if (result.ok) return { title: 'ارسال شد', message: 'درخواست ارسال شد؛ اگر در کانال نیامد، کانال و اینترنت را بررسی کنید.' };
+  if (result.uncertain)
+    return {
+      title: 'ارسال انجام شد؛ تأیید نرسید',
+      message: `کانال بله را بررسی کنید — پیام ممکن است رسیده باشد. اگر نیامد، دوباره ارسال کنید.${result.error ? `\n(${result.error})` : ''}`,
+    };
+  return { title: 'ارسال ناموفق', message: result.error ?? 'ارسال ممکن نشد.' };
 }

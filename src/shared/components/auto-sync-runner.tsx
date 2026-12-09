@@ -102,8 +102,8 @@ export function AutoSyncRunner() {
         lastBackupRef.current = Date.now();
         try {
           parts.push(await runDriveBackup(data.settings, data));
-          const baleMsg = await runBaleBackup(data.settings, data);
-          if (baleMsg) parts.push(baleMsg);
+          const baleRes = await runBaleBackup(data.settings, data);
+          if (baleRes) parts.push(baleRes.message);
         } catch {
           parts.push('درایو: خطا');
         }

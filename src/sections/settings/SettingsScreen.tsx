@@ -23,7 +23,9 @@ import { resolveReviewTargets } from '@/shared/domain/reviewers';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import type { Loan, Member, SettlementMethod } from '@/shared/domain/types';
-import { baleConfigured, sendBaleText } from '@/shared/utils/bale';
+import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
+import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
+import { runBaleBackup } from '@/shared/utils/drive-backup';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -98,6 +100,7 @@ export default function SettingsScreen() {
         <ReviewersCard />
         <LoansManager />
         <BaleCard />
+        <BackupCard />
         <CloudCard />
         <DriveBackupCard />
         <UpdateCard />
@@ -1036,6 +1039,62 @@ function LoansManager() {
 
 /* --------------------------------------------------- ۵) بله */
 
+/* ------------------------------------------ بک‌آپ (نسخهٔ پشتیبان) */
+
+function BackupCard() {
+  const { data } = useApp();
+  const [busy, setBusy] = useState(false);
+  const target = { token: data.settings.baleBotToken, channelId: data.settings.baleBackupChannel ?? '' };
+  const configured = baleConfigured(target);
+
+  const sendNow = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await runBaleBackup(data.settings, data, { force: true });
+      if (!res) {
+        alertDialog(
+          'بک‌آپ',
+          'کانال بک‌آپ هنوز تعیین نشده است. اول در کارت «بله»، «کانال بک‌آپ برنامه» را وارد و ذخیره کنید.',
+        );
+      } else {
+        alertDialog(res.ok ? 'بک‌آپ ارسال شد ✓' : 'ارسال بک‌آپ', res.message);
+      }
+    } catch {
+      alertDialog('خطا', 'ارسال بک‌آپ ممکن نشد؛ اینترنت را بررسی کنید.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card style={{ gap: Spacing.two }}>
+      <SectionTitle>💾 بک‌آپ — نسخهٔ پشتیبان</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary">
+        با «ارسال بک‌آپ»، همهٔ اطلاعات صندوق (اعضا، واریزها، وام‌ها، تنظیمات) به‌صورت فایل در «کانال بک‌آپ» بله قرار می‌گیرد.
+        {configured ? ' هر روز هم خودکار یک نسخه فرستاده می‌شود.' : ' ⚠ اول در کارت «بله»، «کانال بک‌آپ برنامه» را وارد و ذخیره کنید.'}
+      </ThemedText>
+      <View style={styles.row}>
+        <AppButton
+          label={busy ? 'در حال ارسال…' : '📤 ارسال بک‌آپ به کانال بله'}
+          variant="primary"
+          disabled={busy}
+          onPress={() => {
+            void sendNow();
+          }}
+          style={{ flex: 1 }}
+        />
+        <AppButton
+          label="⬇ دانلود فایل بک‌آپ"
+          variant="secondary"
+          onPress={() => downloadBackup(buildBackupJson(data), backupFilename())}
+          style={{ flex: 1 }}
+        />
+      </View>
+    </Card>
+  );
+}
+
 function BaleCard() {
   const { data, setBaleSettings } = useApp();
   const theme = useTheme();
@@ -1055,13 +1114,8 @@ function BaleCard() {
         target,
         kind === 'reports' ? '✅ تست کانال گزارشات — صندوق شب‌زنده‌داران' : '✅ تست کانال بک‌آپ — صندوق شب‌زنده‌داران',
       );
-      if (result.ok && result.confirmed) {
-        alertDialog('موفق ✓', 'پیام تست در کانال قرار گرفت.');
-      } else if (result.ok) {
-        alertDialog('ارسال شد', 'درخواست ارسال شد؛ اگر پیام در کانال نیامد، توکن/کانال را بررسی کنید.');
-      } else {
-        alertDialog('ناموفق', result.error ?? 'ارسال ممکن نشد.');
-      }
+      const outcome = baleSendOutcome(result);
+      alertDialog(outcome.title, outcome.message);
     } finally {
       setTesting(null);
     }
