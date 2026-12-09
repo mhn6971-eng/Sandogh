@@ -317,6 +317,7 @@ export function AmountField({
   label,
   value,
   onChangeText,
+  unit = 'money',
   ...rest
 }: TextInputProps & {
   label: string;
@@ -325,6 +326,8 @@ export function AmountField({
   style?: StyleProp<ViewStyle>;
   value: string;
   onChangeText: (t: string) => void;
+  /** واحد فیلد: پول (ریال + معادل تومان)، درصد (٪)، یا عدد ساده — فقط برای پول معادل تومان نشان داده می‌شود */
+  unit?: 'money' | 'percent' | 'count';
 }) {
   const raw = normalizeDigits(value).replace(/[^\d]/g, '');
   const amount = parseAmount(raw);
@@ -338,7 +341,12 @@ export function AmountField({
         keyboardType="numeric"
         {...rest}
       />
-      {raw !== '' && amount !== null ? (
+      {unit === 'percent' && raw !== '' ? (
+        <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
+          {`${formatNumber(Number(raw))} ٪`}
+        </ThemedText>
+      ) : null}
+      {unit === 'money' && raw !== '' && amount !== null ? (
         <>
           <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
             {`${formatNumber(amount)} ریال`}

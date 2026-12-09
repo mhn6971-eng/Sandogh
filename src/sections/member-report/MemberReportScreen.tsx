@@ -186,28 +186,28 @@ export default function MemberReportScreen() {
         ) : (
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 کل واریزی‌ها و سود خالص و ناخالص</SectionTitle>
+              <SectionTitle>📈 واریزی‌ها و سود تعلق‌گرفته</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
                 رشد حساب عضو از {toFaDigits(ERA_START.year)}/{JALALI_MONTHS[ERA_START.month - 1]} تا{' '}
                 {growth.length > 0
                   ? `${toFaDigits(growth[growth.length - 1].year)}/${JALALI_MONTHS[growth[growth.length - 1].month - 1]}`
                   : `${toFaDigits(year)}/${JALALI_MONTHS[month - 1]}`}{' '}
-                — خطوط انباشتی «کل واریزی‌ها»، «سود ناخالص» و «سود خالص» را نشان می‌دهند؛ مبالغ به ریال و مبلغ هر ماه روی نمودار نوشته شده است.
+                — واریزی ماهانه، موجودی واریزی تا الان و سود تعلق‌گرفته تا الان؛ مبالغ به میلیون ریال و مبلغ تا هر ماه روی خطوط نوشته شده است.
               </ThemedText>
               {growth.length > 0 ? (
                 <>
                   <MemberGrowthChart points={growth} />
                   <InfoRow
-                    label="کل واریزی‌ها"
+                    label="موجودی واریزی تا الان (کل واریزی‌ها)"
                     value=<Money value={growth.reduce((s, p) => s + p.deposit, 0)} />
                   />
                   <InfoRow
-                    label="سود تعلق‌گرفتهٔ ناخالص (کل سود قراردادی)"
-                    value=<Money value={growth.reduce((s, p) => s + p.profitGross, 0)} />
+                    label="سود تعلق‌گرفته تا الان — خالص (منهای ماه‌های صفرشده)"
+                    value=<Money value={growth.reduce((s, p) => s + p.profit, 0)} />
                   />
                   <InfoRow
-                    label="سود تعلق‌گرفتهٔ خالص (منهای ماه‌های صفرشده)"
-                    value=<Money value={growth.reduce((s, p) => s + p.profit, 0)} />
+                    label="سود تعلق‌گرفته تا الان — ناخالص (کل سود قراردادی)"
+                    value=<Money value={growth.reduce((s, p) => s + p.profitGross, 0)} />
                   />
                   <InfoRow
                     label="موجودی صندوقی"
@@ -246,7 +246,6 @@ export default function MemberReportScreen() {
                 «ناخالص» یعنی کل سود قراردادهای وام، شامل سود اقساطی که هنوز وصول نشده و قرار است بعداً حساب شود
                 (طلبکاری وام‌ها). «خالص» یعنی فقط سودی که تاکنون واقعاً وصول شده. مبنا و محاسبهٔ سود اعضا «ناخالص» است.
               </ThemedText>
-              <InfoRow label="سود ماهانهٔ هر سهم" value=<Money value={report.monthlyProfitPerShare} /> />
               {report.forfeitedMonths > 0 ? (
                 <InfoRow
                   label={`ماه‌های بدون سود (صفر) — ${toFaDigits(report.forfeitedMonths)} ماه`}

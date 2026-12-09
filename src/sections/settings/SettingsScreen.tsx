@@ -356,7 +356,7 @@ function AccountsManager() {
           </ThemedText>
           <View style={{ flexDirection: 'row-reverse', gap: Spacing.one, alignItems: 'flex-end' }}>
             <View style={{ flex: 1 }}>
-              <AmountField
+              <TextField
                 label="ایمیل بازیابی"
                 value={emails[a.username] ?? a.email ?? ''}
                 onChangeText={(t) => setEmails({ ...emails, [a.username]: t })}
@@ -524,6 +524,7 @@ function FinancialValuesCard() {
         keyboardType="numeric"
       />
       <AmountField
+        unit="percent"
         label="درصد پیش‌فرض سود وام"
         value={pct}
         onChangeText={(t) => {
@@ -534,6 +535,7 @@ function FinancialValuesCard() {
         hint="هنگام ثبت وام جدید، سود از این درصد پیشنهاد می‌شود"
       />
       <AmountField
+        unit="percent"
         label="درصد پیش‌فرض سود وام‌های بیرون از صندوق"
         value={pctOther}
         onChangeText={(t) => {
@@ -544,6 +546,7 @@ function FinancialValuesCard() {
         hint="پیش‌فرض فرم وام — درصد هر وام جدا قابل انتخاب است"
       />
       <AmountField
+        unit="count"
         label="تعداد ماه‌های تقسیم سود قراردادی"
         value={profitMonthsText}
         onChangeText={(t) => {
@@ -554,6 +557,7 @@ function FinancialValuesCard() {
         hint="سود ماهانهٔ هر سهم = سود قراردادی ÷ این عدد (پیش‌فرض ۱۲)"
       />
       <AmountField
+        unit="percent"
         label="جریمهٔ دیرکرد اقساط (درصد در ماه از قسط معوق)"
         value={penaltyText}
         onChangeText={(t) => {
@@ -973,7 +977,7 @@ function LoansManager() {
               <AmountField label="سود قرارداد (ریال) *" value={profitText} onChangeText={setProfitText} keyboardType="numeric" />
             </View>
             <View style={{ flex: 1 }}>
-              <AmountField label="درصد سود" value={pctText} onChangeText={setPctText} keyboardType="numeric" />
+              <AmountField unit="percent" label="درصد سود" value={pctText} onChangeText={setPctText} keyboardType="numeric" />
             </View>
           </View>
           <AppButton label="٪ محاسبهٔ سود از درصد" variant="ghost" onPress={applyPercent} />

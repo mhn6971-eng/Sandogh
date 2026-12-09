@@ -314,7 +314,8 @@ export default function LoansScreen() {
               keyboardType="number-pad"
             />
             <AmountField
-              label="درصد سود (برای همهٔ وام‌ها قابل انتخاب)"
+              unit="percent"
+            label="درصد سود (برای همهٔ وام‌ها قابل انتخاب)"
               value={pctText}
               onChangeText={(t) => {
                 setPctText(t);
