@@ -143,6 +143,8 @@ export interface MemberGrowthPoint {
   profit: number;
   /** موجودی حساب عضو: جمع واریزی از پایه + سود تعلق‌گرفتهٔ تجمعی (ریال) */
   balance: number;
+  /** واریزی تأییدشدهٔ همان ماه (ریال) */
+  deposit: number;
 }
 
 /**
@@ -167,7 +169,47 @@ export function memberGrowthSeries(
     if (row.year * 12 + row.month > currentIdx) break; // ماه آینده — پیش‌بینی نکن
     const profit = row.profitForfeited ? 0 : monthly;
     accrued += profit;
-    out.push({ year: row.year, month: row.month, profit, balance: row.cumulative + accrued });
+    out.push({ year: row.year, month: row.month, profit, balance: row.cumulative + accrued, deposit: row.paid });
+  }
+  return out;
+}
+
+/* ------------------------------------- هندسهٔ نمودار (خالص — قابل تست) */
+
+/** تیک‌های مرتب محور (گام‌های ۱/۲/۲٫۵/۵/۱۰×توان ده) — برچسب‌های تمیز محور عمودی */
+export function niceTicks(min: number, max: number, count = 5): { start: number; step: number; ticks: number[] } {
+  const span = Math.max(1, max - min);
+  const rawStep = span / Math.max(1, count);
+  const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+  const start = Math.floor(min / step) * step;
+  const ticks: number[] = [];
+  for (let v = start; v <= max + step * 0.001; v += step) ticks.push(Math.round(v));
+  return { start, step, ticks };
+}
+
+/**
+ * هموارسازی Catmull-Rom: منحنی نرم از میان همهٔ نقاط داده (خودِ نقاط عبور می‌کند).
+ * هر بازه به samplesPerSeg تکهٔ کوتاه تقسیم می‌شود تا با Viewهای ساده رسم شود.
+ */
+export function catmullRomPath(pts: { x: number; y: number }[], samplesPerSeg = 6): { x: number; y: number }[] {
+  if (pts.length < 3) return pts.map((p) => ({ x: p.x, y: p.y }));
+  const out: { x: number; y: number }[] = [{ x: pts[0].x, y: pts[0].y }];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let j = 1; j <= samplesPerSeg; j += 1) {
+      const t = j / samplesPerSeg;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push({
+        x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+        y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+      });
+    }
   }
   return out;
 }

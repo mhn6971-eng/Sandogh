@@ -1,7 +1,7 @@
 /** آزمون دادهٔ نمودارها + گزارش سالانه */
 import assert from 'node:assert';
 
-import { annualReport, loansStatusChart, memberGrowthSeries, membersDepositsChart, monthlyDepositsChart } from '../src/shared/domain/charts';
+import { annualReport, catmullRomPath, loansStatusChart, memberGrowthSeries, membersDepositsChart, monthlyDepositsChart, niceTicks } from '../src/shared/domain/charts';
 import { monthlyReport, paidOfMember } from '../src/shared/domain/calc';
 import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
 import type { AppData } from '../src/shared/domain/types';
@@ -110,6 +110,8 @@ console.log('گزارش سالانه: ✓');
   assert.strictEqual(pts[1].profit, 100_000_000, 'سود ماهانهٔ دی');
   assert.strictEqual(pts[0].balance, 350_000_000, 'موجودی آذر = 200 پایه + 50 واریز + 100 سود');
   assert.strictEqual(pts[1].balance, 510_000_000, 'موجودی دی = 200 + 110 واریز + 200 سود تجمعی');
+  assert.strictEqual(pts[0].deposit, 50_000_000, 'واریزی آذر');
+  assert.strictEqual(pts[1].deposit, 60_000_000, 'واریزی دی');
 }
 console.log('سری سود و موجودی عضو: ✓');
 
@@ -125,5 +127,27 @@ console.log('سری سود و موجودی عضو: ✓');
   }
 }
 console.log('سری سود و موجودی (دادهٔ بذری): ✓');
+
+// هندسهٔ نمودار: تیک‌های مرتب + هموارسازی
+{
+  const t = niceTicks(250_000_000, 375_000_000, 5);
+  assert.strictEqual(t.step, 25_000_000, 'گام ۲۵M مثل نمونه');
+  assert.strictEqual(t.ticks[0], 250_000_000, 'شروع از مضرب گام');
+  assert.ok(t.ticks.includes(375_000_000), 'بیشینه تیک می‌خورد');
+
+  const smooth = catmullRomPath(
+    [
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+      { x: 20, y: 5 },
+    ],
+    6,
+  );
+  assert.strictEqual(smooth[0].x, 0, 'منحنی از نقطهٔ اول');
+  assert.strictEqual(smooth[smooth.length - 1].x, 20, 'منحنی به نقطهٔ آخر');
+  assert.strictEqual(smooth.length, 13, '۲ بازه × ۶ نمونه + نقطهٔ اول');
+}
+console.log('هندسهٔ نمودار (تیک‌ها + هموارسازی): ✓');
+
 
 console.log('🎉 آزمون نمودارها و گزارش سالانه سبز است.');
