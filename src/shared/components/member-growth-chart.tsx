@@ -1,8 +1,9 @@
 /**
- * نمودار «سود کلی و اصل پرداخت» — به سبک نمودارهای حرفه‌ای «روند دارایی».
- * - خط تیره = واریزی‌های کلی (انباشت مجموع واریزی‌ها) · خط سبز = سود تعلق‌گرفتهٔ کلی (انباشتی).
+ * نمودار خطی «کل واریزی‌ها + سود تعلق‌گرفتهٔ خالص/ناخالص» — فقط خطی (بدون ستون/کندل).
+ * - خط تیره = کل واریزی‌ها (انباشتی) · خط سبز = سود تعلق‌گرفتهٔ ناخالص · خط زرد = سود تعلق‌گرفتهٔ خالص.
+ * - سود ناخالص = کل سود قراردادی (حتی ماه‌های صفرشده) · سود خالص = منهای ماه‌های صفرشده.
  * - چیپ‌های بازهٔ زمانی (همه / ۱ سال / ۶ ماه / ۳ ماه) · شبکهٔ خط‌چین · منحنی نرم (Catmull-Rom).
- * - مبلغ روی نقاط خطوط («میلیون تومان» — واحد کنار نمودار). جمع دو خط = موجودی.
+ * - مبالغ به ریال (برچسب‌ها: میلیون ریال — واحد کنار نمودار).
  * - ماه‌ها راست‌به‌چپ: ماه اول (آذر ۱۴۰۵) در راست‌ترین نقطه.
  */
 
@@ -17,7 +18,7 @@ import { useTheme } from '@/theme/use-theme';
 
 const LINE_H = 190;
 const AXIS_H = 26;
-const PAD_L = 46;
+const PAD_L = 52;
 const PAD_R = 10;
 const PAD_T = 30;
 
@@ -28,14 +29,14 @@ const RANGES: { key: string; label: string; months: number }[] = [
   { key: 'm3', label: '۳ ماه', months: 3 },
 ];
 
-/** برچسب محور به سبک نمونه: «۳۷۵ M» — مبالغ به میلیون تومان */
+/** برچسب محور — میلیون ریال («۹۵۵۰۰») */
 function axisM(v: number): string {
-  return `${toFaDigits(Math.round(v / 10_000_000))} M`;
+  return toFaDigits(Math.round(v / 1_000_000));
 }
 
-/** برچسب مبلغ: «۵۱» یا «۵۱٫۵» میلیون تومان */
-function tomanM(v: number): string {
-  const rounded = Math.round(v / 10_000_000 * 10) / 10;
+/** برچسب مبلغ هر نقطه — میلیون ریال («۹۵۵۰۰» یا «۱۲٫۵») */
+function rialM(v: number): string {
+  const rounded = Math.round(v / 1_000_000 * 10) / 10;
   const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
   return toFaDigits(text).replace('.', '٫');
 }
@@ -64,22 +65,28 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
   const shown = range.months > 0 ? points.slice(-range.months) : points;
   const n = shown.length;
 
-  // انباشت: اصل پرداخت (مجموع پرداخت‌ها) و سود کلی — هر دو از ابتدای سریِ نمایش‌داده‌شده
-  const cumPrincipal: number[] = [];
-  const cumProfit: number[] = [];
+  // انباشت سه سری: کل واریزی‌ها · سود ناخالص · سود خالص
+  const cumDeposits: number[] = [];
+  const cumGross: number[] = [];
+  const cumNet: number[] = [];
   shown.reduce((acc, p) => {
     const next = acc + p.deposit;
-    cumPrincipal.push(next);
+    cumDeposits.push(next);
+    return next;
+  }, 0);
+  shown.reduce((acc, p) => {
+    const next = acc + p.profitGross;
+    cumGross.push(next);
     return next;
   }, 0);
   shown.reduce((acc, p) => {
     const next = acc + p.profit;
-    cumProfit.push(next);
+    cumNet.push(next);
     return next;
   }, 0);
 
-  // مقیاس مشترک تومان (خطوط + ستون‌ها) — تیک‌های مرتب
-  const maxV = Math.max(1, ...cumPrincipal, ...cumProfit);
+  // مقیاس مشترک ریال — تیک‌های مرتب
+  const maxV = Math.max(1, ...cumDeposits, ...cumGross, ...cumNet);
   const ticks = niceTicks(0, maxV, 5);
   const axisMax = Math.max(ticks.start + ticks.step * (ticks.ticks.length - 1), maxV);
   const plotW = Math.max(80, width - PAD_R - PAD_L);
@@ -147,14 +154,18 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
           <View style={styles.legend}>
             <View style={styles.legendItem}>
               <View style={[styles.lineSample, { backgroundColor: theme.text }]} />
-              <ThemedText type="small">واریزی‌های کلی</ThemedText>
+              <ThemedText type="small">کل واریزی‌ها</ThemedText>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.lineSample, { backgroundColor: theme.primary }]} />
-              <ThemedText type="small">سود تعلق‌گرفتهٔ کلی</ThemedText>
+              <ThemedText type="small">سود ناخالص</ThemedText>
+            </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.lineSample, { backgroundColor: theme.warning }]} />
+              <ThemedText type="small">سود خالص</ThemedText>
             </View>
             <ThemedText type="small" themeColor="textSecondary">
-              مبالغ به میلیون تومان · جمع دو خط = موجودی
+              مبالغ به میلیون ریال
             </ThemedText>
           </View>
 
@@ -177,70 +188,65 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
             {/* خط پایه */}
             <View style={{ position: 'absolute', left: PAD_L, width: plotW, top: LINE_H, height: 1, backgroundColor: theme.border }} />
 
-            {/* خط سود کلی (سبز) */}
-            {renderSmooth(theme.primary, 3, cumProfit)}
+            {/* خط سود خالص (زرد) */}
+            {renderSmooth(theme.warning, 3, cumNet)}
 
-            {/* خط اصل پرداخت (تیره) */}
-            {renderSmooth(theme.text, 3.5, cumPrincipal)}
+            {/* خط سود ناخالص (سبز) */}
+            {renderSmooth(theme.primary, 3, cumGross)}
 
-            {/* نقاط + برچسب مبلغ هر ماه روی خطوط */}
+            {/* خط کل واریزی‌ها (تیره) */}
+            {renderSmooth(theme.text, 3.5, cumDeposits)}
+
+            {/* نقاط + برچسب مبلغ روی خطوط */}
             {shown.map((p, i) => {
               const x = xAt(i);
-              const yd = Math.max(2, yOf(cumPrincipal[i]));
-              const yp = Math.max(2, yOf(cumProfit[i]));
+              const yd = Math.max(2, yOf(cumDeposits[i]));
+              const yg = Math.max(2, yOf(cumGross[i]));
+              const yn = Math.max(2, yOf(cumNet[i]));
               return (
                 <View key={`pt-${i}`}>
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left: x - 5,
-                      top: yd - 5,
-                      width: 10,
-                      height: 10,
-                      borderRadius: 5,
-                      backgroundColor: theme.text,
-                      borderWidth: 2,
-                      borderColor: theme.background,
-                    }}
-                  />
+                  <View style={[styles.dot, { left: x - 3.5, top: yd - 3.5, backgroundColor: theme.text }]} />
                   <View
                     style={{
                       position: 'absolute',
                       left: Math.min(Math.max(x - 26, 0), width - 52),
                       width: 52,
-                      top: yd - 18,
+                      top: yd - 17,
                       alignItems: 'center',
                     }}
                   >
                     <ThemedText type="smallBold" style={[styles.tiny, { color: theme.text }]}>
-                      {tomanM(cumPrincipal[i])}
+                      {rialM(cumDeposits[i])}
                     </ThemedText>
                   </View>
 
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left: x - 4,
-                      top: yp - 4,
-                      width: 8,
-                      height: 8,
-                      borderRadius: 4,
-                      backgroundColor: theme.primary,
-                      borderWidth: 2,
-                      borderColor: theme.background,
-                    }}
-                  />
+                  <View style={[styles.dot, { left: x - 3, top: yg - 3, backgroundColor: theme.primary }]} />
                   <View
                     style={{
                       position: 'absolute',
                       left: Math.min(Math.max(x - 26, 0), width - 52),
                       width: 52,
-                      top: yp + 7,
+                      top: yg - 16,
                       alignItems: 'center',
                     }}
                   >
                     <ThemedText type="smallBold" style={[styles.tiny, { color: theme.primary }]}>
-                      {tomanM(cumProfit[i])}
+                      {rialM(cumGross[i])}
+                    </ThemedText>
+                  </View>
+
+                  <View style={[styles.dot, { left: x - 3, top: yn - 3, backgroundColor: theme.warning }]} />
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: Math.min(Math.max(x - 26, 0), width - 52),
+                      width: 52,
+                      top: yn + 6,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <ThemedText type="smallBold" style={[styles.tiny, { color: theme.warning }]}>
+                      {rialM(cumNet[i])}
                     </ThemedText>
                   </View>
                 </View>
@@ -300,6 +306,6 @@ const styles = StyleSheet.create({
   },
   legendItem: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
   lineSample: { width: 18, height: 3, borderRadius: 2 },
-  barSample: { width: 8, height: 12, borderRadius: 3 },
+  dot: { position: 'absolute', width: 7, height: 7, borderRadius: 4 },
   tiny: { fontSize: 9, lineHeight: 12 },
 });

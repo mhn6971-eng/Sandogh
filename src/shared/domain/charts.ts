@@ -139,8 +139,10 @@ function todayISOSafe(): ISODate {
 export interface MemberGrowthPoint {
   year: number;
   month: number;
-  /** سود تعلق‌گرفتهٔ این ماه (ریال) — صفر برای ماه‌هایی که سودشان صفر شده */
+  /** سود تعلق‌گرفتهٔ این ماه (ریال) — خالص: صفر برای ماه‌هایی که سودشان صفر شده */
   profit: number;
+  /** سود تعلق‌گرفتهٔ ناخالص این ماه (ریال) — کل سود قراردادی، حتی برای ماه‌های صفرشده */
+  profitGross: number;
   /** موجودی حساب عضو: جمع واریزی از پایه + سود تعلق‌گرفتهٔ تجمعی (ریال) */
   balance: number;
   /** واریزی تأییدشدهٔ همان ماه (ریال) */
@@ -169,7 +171,7 @@ export function memberGrowthSeries(
     if (row.year * 12 + row.month > currentIdx) break; // ماه آینده — پیش‌بینی نکن
     const profit = row.profitForfeited ? 0 : monthly;
     accrued += profit;
-    out.push({ year: row.year, month: row.month, profit, balance: row.cumulative + accrued, deposit: row.paid });
+    out.push({ year: row.year, month: row.month, profit, profitGross: monthly, balance: row.cumulative + accrued, deposit: row.paid });
   }
   return out;
 }

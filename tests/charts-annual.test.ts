@@ -112,6 +112,39 @@ console.log('گزارش سالانه: ✓');
   assert.strictEqual(pts[1].balance, 510_000_000, 'موجودی دی = 200 + 110 واریز + 200 سود تجمعی');
   assert.strictEqual(pts[0].deposit, 50_000_000, 'واریزی آذر');
   assert.strictEqual(pts[1].deposit, 60_000_000, 'واریزی دی');
+  assert.strictEqual(pts[0].profitGross, 100_000_000, 'سود ناخالص آذر');
+  assert.strictEqual(pts[1].profitGross, 100_000_000, 'سود ناخالص دی');
+}
+
+// سود خالص و ناخالص: ماهِ صفرشده — خالص صفر، ناخالص کامل
+{
+  const member = {
+    id: 'M1', code: 'M1', username: 'm1', fullName: 'عضو آزمون', fatherName: '—', shares: 2,
+    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 0,
+    status: 'active' as const, closedAt: null, profileCompletedAt: null,
+  };
+  const d: AppData = {
+    version: 1,
+    settings: {
+      ...SETTINGS,
+      monthlyRatePerShare: 10_000_000,
+      basePerShareUntilAban1405: 100_000_000,
+      profitMonths: 10,
+      totalContractualProfit: 1_000_000_000,
+    },
+    members: [member],
+    payments: [
+      // آذر: کسری (۵ از ۲۰ مقرر) → سود آذر صفر می‌شود
+      { id: 'p1', memberId: 'M1', year: 1405, month: 9, amount: 5_000_000, depositDate: '2026-11-20', method: 'card' as const, trackingNumber: 'T1', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-11-20' },
+      { id: 'p2', memberId: 'M1', year: 1405, month: 10, amount: 60_000_000, depositDate: '2026-12-05', method: 'card' as const, trackingNumber: 'T2', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-12-05' },
+    ],
+    loans: [], expenses: [], installmentReceipts: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
+  };
+  const pts = memberGrowthSeries(d, 'M1', 1405, 10, '2026-12-22');
+  assert.strictEqual(pts[0].profit, 0, 'سود خالص آذر = صفر (ماه صفرشده)');
+  assert.strictEqual(pts[0].profitGross, 100_000_000, 'سود ناخالص آذر = کامل');
+  assert.strictEqual(pts[1].profit, 100_000_000, 'سود خالص دی = کامل');
+  assert.strictEqual(pts[1].profitGross, 100_000_000, 'سود ناخالص دی = کامل');
 }
 console.log('سری سود و موجودی عضو: ✓');
 

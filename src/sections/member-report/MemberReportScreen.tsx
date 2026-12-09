@@ -186,27 +186,31 @@ export default function MemberReportScreen() {
         ) : (
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 واریزی‌های کلی و سود تعلق‌گرفته</SectionTitle>
+              <SectionTitle>📈 کل واریزی‌ها و سود خالص و ناخالص</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
                 رشد حساب عضو از {toFaDigits(ERA_START.year)}/{JALALI_MONTHS[ERA_START.month - 1]} تا{' '}
                 {growth.length > 0
                   ? `${toFaDigits(growth[growth.length - 1].year)}/${JALALI_MONTHS[growth[growth.length - 1].month - 1]}`
                   : `${toFaDigits(year)}/${JALALI_MONTHS[month - 1]}`}{' '}
-                — خطوط، «واریزی‌های کلی» و «سود تعلق‌گرفتهٔ کلی» را نشان می‌دهند و مبلغ هر ماه روی نمودار نوشته شده است.
+                — خطوط انباشتی «کل واریزی‌ها»، «سود ناخالص» و «سود خالص» را نشان می‌دهند؛ مبالغ به ریال و مبلغ هر ماه روی نمودار نوشته شده است.
               </ThemedText>
               {growth.length > 0 ? (
                 <>
                   <MemberGrowthChart points={growth} />
                   <InfoRow
-                    label="واریزی‌های کلی"
+                    label="کل واریزی‌ها"
                     value=<Money value={growth.reduce((s, p) => s + p.deposit, 0)} />
                   />
                   <InfoRow
-                    label="سود تعلق‌گرفتهٔ کلی"
+                    label="سود تعلق‌گرفتهٔ ناخالص (کل سود قراردادی)"
+                    value=<Money value={growth.reduce((s, p) => s + p.profitGross, 0)} />
+                  />
+                  <InfoRow
+                    label="سود تعلق‌گرفتهٔ خالص (منهای ماه‌های صفرشده)"
                     value=<Money value={growth.reduce((s, p) => s + p.profit, 0)} />
                   />
                   <InfoRow
-                    label="موجودی صندوقی (= جمع دو خط)"
+                    label="موجودی صندوقی"
                     value=<Money value={growth[growth.length - 1].balance} />
                   />
                 </>
