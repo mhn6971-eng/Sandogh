@@ -186,22 +186,29 @@ export default function MemberReportScreen() {
         ) : (
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 سود کلی و اصل پرداخت</SectionTitle>
+              <SectionTitle>📈 واریزی‌های کلی و سود تعلق‌گرفته</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
                 رشد حساب عضو از {toFaDigits(ERA_START.year)}/{JALALI_MONTHS[ERA_START.month - 1]} تا{' '}
                 {growth.length > 0
                   ? `${toFaDigits(growth[growth.length - 1].year)}/${JALALI_MONTHS[growth[growth.length - 1].month - 1]}`
                   : `${toFaDigits(year)}/${JALALI_MONTHS[month - 1]}`}{' '}
-                — خطوط، انباشت «سود کلی» و «اصل پرداخت» را نشان می‌دهند و مبلغ هر ماه روی نمودار نوشته شده است.
+                — خطوط، «واریزی‌های کلی» و «سود تعلق‌گرفتهٔ کلی» را نشان می‌دهند و مبلغ هر ماه روی نمودار نوشته شده است.
               </ThemedText>
               {growth.length > 0 ? (
                 <>
                   <MemberGrowthChart points={growth} />
                   <InfoRow
-                    label="آخرین موجودی (جمع واریزی + سود تا این ماه)"
+                    label="واریزی‌های کلی"
+                    value=<Money value={growth.reduce((s, p) => s + p.deposit, 0)} />
+                  />
+                  <InfoRow
+                    label="سود تعلق‌گرفتهٔ کلی"
+                    value=<Money value={growth.reduce((s, p) => s + p.profit, 0)} />
+                  />
+                  <InfoRow
+                    label="موجودی صندوقی (= جمع دو خط)"
                     value=<Money value={growth[growth.length - 1].balance} />
                   />
-                  <InfoRow label="سود تعلق‌گرفتهٔ آخرین ماه" value=<Money value={growth[growth.length - 1].profit} /> />
                 </>
               ) : (
                 <ThemedText type="small" themeColor="textSecondary">

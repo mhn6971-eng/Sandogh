@@ -1,7 +1,6 @@
 /**
  * نمودار «سود کلی و اصل پرداخت» — به سبک نمودارهای حرفه‌ای «روند دارایی».
- * - خط تیره = اصل پرداخت (مجموع انباشتی پرداخت‌ها) · خط سبز = سود کلی (انباشتی).
- * - ستون‌های سبز روشن = پرداخت هر ماه (اصلِ ماهانه).
+ * - خط تیره = واریزی‌های کلی (انباشت مجموع واریزی‌ها) · خط سبز = سود تعلق‌گرفتهٔ کلی (انباشتی).
  * - چیپ‌های بازهٔ زمانی (همه / ۱ سال / ۶ ماه / ۳ ماه) · شبکهٔ خط‌چین · منحنی نرم (Catmull-Rom).
  * - مبلغ روی نقاط خطوط («میلیون تومان» — واحد کنار نمودار). جمع دو خط = موجودی.
  * - ماه‌ها راست‌به‌چپ: ماه اول (آذر ۱۴۰۵) در راست‌ترین نقطه.
@@ -148,15 +147,11 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
           <View style={styles.legend}>
             <View style={styles.legendItem}>
               <View style={[styles.lineSample, { backgroundColor: theme.text }]} />
-              <ThemedText type="small">اصل پرداخت</ThemedText>
+              <ThemedText type="small">واریزی‌های کلی</ThemedText>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.lineSample, { backgroundColor: theme.primary }]} />
-              <ThemedText type="small">سود کلی</ThemedText>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.barSample, { backgroundColor: theme.success, opacity: 0.35 }]} />
-              <ThemedText type="small">پرداخت ماهانه</ThemedText>
+              <ThemedText type="small">سود تعلق‌گرفتهٔ کلی</ThemedText>
             </View>
             <ThemedText type="small" themeColor="textSecondary">
               مبالغ به میلیون تومان · جمع دو خط = موجودی
@@ -181,28 +176,6 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
               ))}
             {/* خط پایه */}
             <View style={{ position: 'absolute', left: PAD_L, width: plotW, top: LINE_H, height: 1, backgroundColor: theme.border }} />
-
-            {/* ستون‌های پرداخت ماهانه (سبز روشن) */}
-            {shown.map((p, i) => {
-              if (p.deposit <= 0) return null;
-              const top = yOf(p.deposit);
-              const barW = Math.min(9, Math.max(4, colW * 0.26));
-              return (
-                <View
-                  key={`bar-${i}`}
-                  style={{
-                    position: 'absolute',
-                    left: xAt(i) - barW / 2,
-                    top,
-                    width: barW,
-                    height: Math.max(2, LINE_H - top),
-                    borderRadius: 3,
-                    backgroundColor: theme.success,
-                    opacity: 0.28,
-                  }}
-                />
-              );
-            })}
 
             {/* خط سود کلی (سبز) */}
             {renderSmooth(theme.primary, 3, cumProfit)}
