@@ -65,7 +65,7 @@ function check(name: string, ok: boolean): void {
     loanRequests: [
       { id: 'req-1', memberId: 'N002', memberName: 'x', amount: 100_000_000, installments: 12, purpose: 'درمان', createdAt: '2026-12-06T10:00:00.000Z', status: 'rejected' as const, reason: 'امکان‌پذیر نیست' },
     ],
-    settings: { ...data.settings, profitMonths: 24, latePenaltyRate: 2.5 },
+    settings: { ...data.settings, profitMonths: 24, latePenaltyRialPerMonth: 2_500_000 },
   };
   const json = JSON.stringify(rich);
   const back = sanitizeAppData(JSON.parse(json));
@@ -74,7 +74,7 @@ function check(name: string, ok: boolean): void {
     check('بازیابی: پیام با readBy', back.messages.length === 1 && back.messages[0].readBy.join(',') === 'N001');
     check('بازیابی: پیام همگانی به اعضا', back.messages[0].to === 'member' && back.messages[0].toMemberId === null);
     check('بازیابی: درخواست ردشده با دلیل', back.loanRequests.length === 1 && back.loanRequests[0].reason === 'امکان‌پذیر نیست' && back.loanRequests[0].status === 'rejected');
-    check('بازیابی: profitMonths و latePenaltyRate', back.settings.profitMonths === 24 && back.settings.latePenaltyRate === 2.5);
+    check('بازیابی: profitMonths و latePenaltyRialPerMonth', back.settings.profitMonths === 24 && back.settings.latePenaltyRialPerMonth === 2_500_000);
     check('بازیابی: حساب‌ها', back.accounts.length === rich.accounts.length);
     // سازگاری با نسخه‌های قدیمی: read بدون readBy → همه‌خوانده
     const old = JSON.parse(json);

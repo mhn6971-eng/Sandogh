@@ -452,7 +452,7 @@ function FinancialValuesCard() {
   const [pct, setPct] = useState(String(s.defaultLoanProfitRate));
   const [pctOther, setPctOther] = useState(String(s.defaultLoanProfitRateOther));
   const [profitMonthsText, setProfitMonthsText] = useState(String(s.profitMonths));
-  const [penaltyText, setPenaltyText] = useState(String(s.latePenaltyRate));
+  const [penaltyText, setPenaltyText] = useState(String(s.latePenaltyRialPerMonth));
   const [saved, setSaved] = useState(false);
 
   const save = () => {
@@ -463,7 +463,7 @@ function FinancialValuesCard() {
     const defaultLoanProfitRate = parseAmount(pct);
     const defaultLoanProfitRateOther = parseAmount(pctOther);
     const profitMonths = parseAmount(profitMonthsText);
-    const latePenaltyRate = parseAmount(penaltyText);
+    const latePenaltyRialPerMonth = parseAmount(penaltyText);
     if (
       monthlyRatePerShare === null ||
       basePerShareUntilAban1405 === null ||
@@ -472,13 +472,13 @@ function FinancialValuesCard() {
       defaultLoanProfitRate === null ||
       defaultLoanProfitRateOther === null ||
       profitMonths === null ||
-      latePenaltyRate === null ||
+      latePenaltyRialPerMonth === null ||
       profitMonths < 1
     ) {
       alertDialog('مقدار نامعتبر', 'همهٔ مقادیر باید عدد معتبر باشند (تعداد ماه‌های سود ≥ ۱).');
       return;
     }
-    updateSettings({ monthlyRatePerShare, basePerShareUntilAban1405, totalContractualProfit, plannedExpenseNextMonth, defaultLoanProfitRate, defaultLoanProfitRateOther, profitMonths, latePenaltyRate });
+    updateSettings({ monthlyRatePerShare, basePerShareUntilAban1405, totalContractualProfit, plannedExpenseNextMonth, defaultLoanProfitRate, defaultLoanProfitRateOther, profitMonths, latePenaltyRialPerMonth });
     setSaved(true);
   };
 
@@ -557,15 +557,14 @@ function FinancialValuesCard() {
         hint="سود ماهانهٔ هر سهم = سود قراردادی ÷ این عدد (پیش‌فرض ۱۲)"
       />
       <AmountField
-        unit="percent"
-        label="جریمهٔ دیرکرد اقساط (درصد در ماه از قسط معوق)"
+        label="جریمهٔ دیرکرد اقساط (ریال — به‌ازای هر ماه تأخیر هر قسط)"
         value={penaltyText}
         onChangeText={(t) => {
           setPenaltyText(t);
           setSaved(false);
         }}
         keyboardType="numeric"
-        hint="پیش‌فرض ۰ = بدون جریمه؛ مثلاً ۲ یعنی ۲٪ از قسط معوق به‌ازای هر ماه تأخیر"
+        hint="پیش‌فرض ۰ = بدون جریمه؛ مثلاً ۵٬۰۰۰٬۰۰۰ ریال به‌ازای هر ماه تأخیر"
       />
       <View style={styles.row}>
         <AppButton label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ مقادیر'} variant="primary" onPress={save} style={{ flex: 1 }} />

@@ -395,17 +395,16 @@ export function effectivePaidInstallments(loan: Loan, receipts: InstallmentRecei
 }
 
 /**
- * جریمهٔ دیرکرد اقساط = درصد از قسطِ معوق × تعداد ماه‌های تأخیر هر قسط.
- * نرخ در «تنظیمات» قابل انتخاب است؛ پیش‌فرض ۰ = بدون جریمه.
+ * جریمهٔ دیرکرد اقساط = مبلغ ثابت ریالی × تعداد ماه‌های تأخیر هر قسطِ معوق.
+ * مبلغ (ریال) در «تنظیمات» قابل انتخاب است؛ پیش‌فرض ۰ = بدون جریمه.
  */
 export function loanPenalty(
   loan: Loan,
-  latePenaltyRate: number,
+  latePenaltyRialPerMonth: number,
   today: ISODate = todayISO(),
   receipts: InstallmentReceipt[] = [],
 ): number {
-  if (latePenaltyRate <= 0) return 0;
-  const installment = loanInstallment(loan);
+  if (!latePenaltyRialPerMonth || latePenaltyRialPerMonth <= 0) return 0;
   const paidCount = effectivePaidInstallments(loan, receipts);
   const t = isoToJalali(today);
   let penalty = 0;
@@ -413,7 +412,7 @@ export function loanPenalty(
     const due = installmentDueJalali(loan, n);
     if (!due) continue;
     const monthsLate = (t.jy - due.jy) * 12 + (t.jm - due.jm);
-    if (monthsLate > 0) penalty += installment * (latePenaltyRate / 100) * monthsLate;
+    if (monthsLate > 0) penalty += latePenaltyRialPerMonth * monthsLate;
   }
   return Math.round(penalty);
 }
@@ -526,7 +525,7 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
       schedule: loanSchedule(loan, year, month, today),
       collectedWithReceipt: collected.total > 0 ? collected.total : null,
       collectedDate: collected.dates[0] ?? null,
-      penalty: loanPenalty(loan, data.settings.latePenaltyRate, today, data.installmentReceipts),
+      penalty: loanPenalty(loan, data.settings.latePenaltyRialPerMonth, today, data.installmentReceipts),
     };
   });
 

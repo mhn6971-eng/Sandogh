@@ -101,7 +101,7 @@ export default function LoansScreen() {
     () =>
       role === 'member'
         ? visibleLoans.reduce(
-            (s, { loan }) => s + loanPenalty(loan, data.settings.latePenaltyRate, todayISO(), data.installmentReceipts),
+            (s, { loan }) => s + loanPenalty(loan, data.settings.latePenaltyRialPerMonth, todayISO(), data.installmentReceipts),
             0,
           )
         : 0,

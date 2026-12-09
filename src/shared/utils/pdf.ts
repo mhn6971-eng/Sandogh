@@ -98,7 +98,8 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
     // عکس بررسی می‌شود و در صورت سفیدبودن، یک بار دیگر گرفته می‌شود.
     let canvas: HTMLCanvasElement | null = null;
     let blank = true;
-    for (let attempt = 0; attempt < 2 && blank; attempt += 1) {
+    for (let attempt = 0; attempt < 3 && blank; attempt += 1) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 80));
       canvas = await toCanvas(el, {
         width: CAPTURE_WIDTH_PX,
         height: sliceHeight,

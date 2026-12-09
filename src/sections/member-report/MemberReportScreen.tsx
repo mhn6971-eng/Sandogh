@@ -117,7 +117,7 @@ export default function MemberReportScreen() {
   const memberPenalty = useMemo(() => {
     if (!report) return 0;
     return memberLoans(data, report.member.username).reduce(
-      (s, l) => s + loanPenalty(l, data.settings.latePenaltyRate, todayISO(), data.installmentReceipts),
+      (s, l) => s + loanPenalty(l, data.settings.latePenaltyRialPerMonth, todayISO(), data.installmentReceipts),
       0,
     );
   }, [data, report]);
@@ -186,32 +186,28 @@ export default function MemberReportScreen() {
         ) : (
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 واریزی‌ها و سود تعلق‌گرفته</SectionTitle>
+              <SectionTitle>📈 موجودی کلی و سود کلی</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
                 رشد حساب عضو از {toFaDigits(ERA_START.year)}/{JALALI_MONTHS[ERA_START.month - 1]} تا{' '}
                 {growth.length > 0
                   ? `${toFaDigits(growth[growth.length - 1].year)}/${JALALI_MONTHS[growth[growth.length - 1].month - 1]}`
                   : `${toFaDigits(year)}/${JALALI_MONTHS[month - 1]}`}{' '}
-                — واریزی ماهانه، موجودی واریزی تا الان و سود تعلق‌گرفته تا الان؛ مبالغ به میلیون ریال و مبلغ تا هر ماه روی خطوط نوشته شده است.
+                — «موجودی کلی» و «سود کلی» از آغاز صندوق تا الان؛ مبالغ به میلیون ریال و مبلغ تا هر ماه روی خطوط نوشته شده است.
               </ThemedText>
               {growth.length > 0 ? (
                 <>
                   <MemberGrowthChart points={growth} />
                   <InfoRow
-                    label="موجودی واریزی تا الان (کل واریزی‌ها)"
-                    value=<Money value={growth.reduce((s, p) => s + p.deposit, 0)} />
+                    label="موجودی کلی (از آغاز صندوق تا الان)"
+                    value=<Money value={growth[growth.length - 1].balance} />
                   />
                   <InfoRow
-                    label="سود تعلق‌گرفته تا الان — خالص (منهای ماه‌های صفرشده)"
+                    label="سود کلی — خالص (منهای ماه‌های صفرشده)"
                     value=<Money value={growth.reduce((s, p) => s + p.profit, 0)} />
                   />
                   <InfoRow
-                    label="سود تعلق‌گرفته تا الان — ناخالص (کل سود قراردادی)"
+                    label="سود کلی — ناخالص (کل سود قراردادی)"
                     value=<Money value={growth.reduce((s, p) => s + p.profitGross, 0)} />
-                  />
-                  <InfoRow
-                    label="موجودی صندوقی"
-                    value=<Money value={growth[growth.length - 1].balance} />
                   />
                 </>
               ) : (

@@ -1,8 +1,8 @@
 /**
- * نمودار خطی «واریزی‌ها و سود تعلق‌گرفته» — فقط خطی (بدون ستون/کندل/سری ماهانهٔ سود).
- * - خط تیرهٔ کلفت = موجودی واریزی تا الان (انباشت کل واریزی‌ها) + برچسب مبلغ روی نقاط.
- * - خط سبز = سود تعلق‌گرفته تا الان (انباشتی) + برچسب مبلغ روی نقاط.
- * - خط نازک خاکستری = واریزی ماهانه (بدون برچسب — فقط روند).
+ * نمودار خطی «موجودی کلی و سود کلی» — فقط خطی، فقط دو سری.
+ * - خط تیره = موجودی کلی (از آغاز صندوق تا هر ماه: پایه + واریزی‌ها + سود تعلق‌گرفته).
+ * - خط سبز = سود کلی (انباشت سود تعلق‌گرفته تا هر ماه).
+ * - هیچ سری/عدد ماهانه‌ای در نمودار نیست؛ مبالغ روی نقاط = مبلغ «تا همان ماه».
  * - چیپ‌های بازهٔ زمانی (همه / ۱ سال / ۶ ماه / ۳ ماه) · شبکهٔ خط‌چین · منحنی نرم (Catmull-Rom).
  * - مبالغ به ریال (برچسب‌ها: میلیون ریال — واحد کنار نمودار).
  * - ماه‌ها راست‌به‌چپ: ماه اول (آذر ۱۴۰۵) در راست‌ترین نقطه.
@@ -66,23 +66,17 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
   const shown = range.months > 0 ? points.slice(-range.months) : points;
   const n = shown.length;
 
-  // انباشت: موجودی واریزی تا الان + سود تعلق‌گرفته تا الان
-  const cumDeposits: number[] = [];
+  // موجودی کلی = balance (پایه + واریزی + سود تا هر ماه) · سود کلی = انباشت سود
+  const balances = shown.map((p) => p.balance);
   const cumProfit: number[] = [];
-  shown.reduce((acc, p) => {
-    const next = acc + p.deposit;
-    cumDeposits.push(next);
-    return next;
-  }, 0);
   shown.reduce((acc, p) => {
     const next = acc + p.profit;
     cumProfit.push(next);
     return next;
   }, 0);
-  const monthly = shown.map((p) => p.deposit);
 
   // مقیاس مشترک ریال — تیک‌های مرتب
-  const maxV = Math.max(1, ...cumDeposits, ...cumProfit, ...monthly);
+  const maxV = Math.max(1, ...balances, ...cumProfit);
   const ticks = niceTicks(0, maxV, 5);
   const axisMax = Math.max(ticks.start + ticks.step * (ticks.ticks.length - 1), maxV);
   const plotW = Math.max(80, width - PAD_R - PAD_L);
@@ -150,18 +144,14 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
           <View style={styles.legend}>
             <View style={styles.legendItem}>
               <View style={[styles.lineSample, { backgroundColor: theme.text }]} />
-              <ThemedText type="small">موجودی واریزی تا الان</ThemedText>
+              <ThemedText type="small">موجودی کلی</ThemedText>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.lineSample, { backgroundColor: theme.primary }]} />
-              <ThemedText type="small">سود تعلق‌گرفته تا الان</ThemedText>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.lineSample, { backgroundColor: theme.textSecondary, opacity: 0.7 }]} />
-              <ThemedText type="small">واریزی ماهانه</ThemedText>
+              <ThemedText type="small">سود کلی</ThemedText>
             </View>
             <ThemedText type="small" themeColor="textSecondary">
-              مبالغ به میلیون ریال
+              از آغاز صندوق تا الان · مبالغ به میلیون ریال
             </ThemedText>
           </View>
 
@@ -184,19 +174,16 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
             {/* خط پایه */}
             <View style={{ position: 'absolute', left: PAD_L, width: plotW, top: LINE_H, height: 1, backgroundColor: theme.border }} />
 
-            {/* خط واریزی ماهانه (نازک خاکستری — بدون برچسب) */}
-            {renderSmooth(theme.textSecondary, 1.5, monthly)}
-
-            {/* خط سود تعلق‌گرفته تا الان (سبز) */}
+            {/* خط سود کلی (سبز) */}
             {renderSmooth(theme.primary, 3, cumProfit)}
 
-            {/* خط موجودی واریزی تا الان (تیره و کلفت) */}
-            {renderSmooth(theme.text, 3.5, cumDeposits)}
+            {/* خط موجودی کلی (تیره و کلفت) */}
+            {renderSmooth(theme.text, 3.5, balances)}
 
-            {/* نقاط + برچسب مبلغ (فقط روی خطوط انباشتی «تا الان») */}
+            {/* نقاط + برچسب مبلغ تا هر ماه */}
             {shown.map((p, i) => {
               const x = xAt(i);
-              const yd = Math.max(2, yOf(cumDeposits[i]));
+              const yd = Math.max(2, yOf(balances[i]));
               const yp = Math.max(2, yOf(cumProfit[i]));
               return (
                 <View key={`pt-${i}`}>
@@ -211,7 +198,7 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
                     }}
                   >
                     <ThemedText type="smallBold" style={[styles.tiny, { color: theme.text }]}>
-                      {rialM(cumDeposits[i])}
+                      {rialM(balances[i])}
                     </ThemedText>
                   </View>
 

@@ -262,7 +262,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       defaultLoanProfitRate: num(saved.defaultLoanProfitRate, SETTINGS.defaultLoanProfitRate),
       defaultLoanProfitRateOther: num(saved.defaultLoanProfitRateOther, SETTINGS.defaultLoanProfitRateOther),
       profitMonths: num(saved.profitMonths, SETTINGS.profitMonths),
-      latePenaltyRate: num(saved.latePenaltyRate, SETTINGS.latePenaltyRate),
+      latePenaltyRialPerMonth: num(saved.latePenaltyRialPerMonth, SETTINGS.latePenaltyRialPerMonth),
       fundLoanMonthlyInstallment: num(saved.fundLoanMonthlyInstallment, SETTINGS.fundLoanMonthlyInstallment),
       fundLoanMonths: num(saved.fundLoanMonths, SETTINGS.fundLoanMonths),
       fundLoanStartYear: num(saved.fundLoanStartYear, SETTINGS.fundLoanStartYear),
