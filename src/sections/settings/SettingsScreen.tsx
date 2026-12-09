@@ -20,7 +20,7 @@ import { UpdateCard } from '@/shared/components/update-card';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
 import { resolveReviewTargets } from '@/shared/domain/reviewers';
-import { fundLoanRemainingCount, fundLoanRemainingTotal, memberSettlement } from '@/shared/domain/calc';
+import { fundLoanDueInMonth, fundLoanRemainingCount, fundLoanRemainingTotal, memberSettlement, onLoanMonthlyInstallment, onLoanNetMonthly } from '@/shared/domain/calc';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import type { Loan, Member, SettlementMethod } from '@/shared/domain/types';
@@ -602,12 +602,16 @@ function FinancialValuesCard() {
 
 function FundLoanCard() {
   const { data, updateSettings } = useApp();
+  const theme = useTheme();
   const s = data.settings;
   const [monthlyText, setMonthlyText] = useState(String(s.fundLoanMonthlyInstallment));
   const [monthsText, setMonthsText] = useState(String(s.fundLoanMonths));
   const [paidText, setPaidText] = useState(String(s.fundLoanPaidMonths));
   const [startY, setStartY] = useState<number>(s.fundLoanStartYear);
   const [startM, setStartM] = useState<number>(s.fundLoanStartMonth);
+  const [onPrincipal, setOnPrincipal] = useState(String(s.onLoanPrincipal));
+  const [onMonths, setOnMonths] = useState(String(s.onLoanMonths));
+  const [onRate, setOnRate] = useState(String(s.onLoanRatePercent));
   const [saved, setSaved] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
@@ -618,8 +622,8 @@ function FundLoanCard() {
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>💳 وام صندوق (بدهی خود صندوق)</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        وامی که خود صندوق گرفته و مبلغش به موجودی اضافه شده است. قسط ماهانه‌اش به‌صورت خودکار در «هزینه‌های ماهانه» و پیش‌بینی
-        ماه بعد کم می‌شود.
+        وامی که خود صندوق گرفته و دوباره وام می‌دهد (پاس‌ترو) — مبلغش «جز موجودی صندوق» حساب نمی‌شود.
+        قسط ماهانه‌اش به‌صورت خودکار در «هزینه‌های ماهانه» و پیش‌بینی ماه بعد کم می‌شود.
       </ThemedText>
       <AmountField
         label="قسط ماهانه (ریال)"
@@ -664,6 +668,43 @@ function FundLoanCard() {
           setSaved(false);
         }}
       />
+      <View style={{ gap: Spacing.two, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: Spacing.two }}>
+        <ThemedText type="smallBold">🔄 وامِ داده‌شده از محل وام صندوق (پاس‌ترو)</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          این مبلغ جز موجودی صندوق نیست؛ هر ماه قسط وام‌گیرنده وارد می‌شود و خالصِ آن بین اعضا تقسیم می‌شود.
+        </ThemedText>
+        <AmountField
+          label="مبلغ وام داده‌شده به شخص (ریال)"
+          value={onPrincipal}
+          onChangeText={(t) => { setOnPrincipal(t); setSaved(false); }}
+          keyboardType="numeric"
+        />
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <TextField
+              label="تعداد ماه‌ها"
+              value={onMonths}
+              onChangeText={(t) => { setOnMonths(t); setSaved(false); }}
+              keyboardType="numeric"
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <AmountField
+              unit="percent"
+              label="درصد سود"
+              value={onRate}
+              onChangeText={(t) => { setOnRate(t); setSaved(false); }}
+              keyboardType="numeric"
+            />
+          </View>
+        </View>
+        <ThemedText type="smallBold">
+          قسط ماهانهٔ وام‌گیرنده: <Money value={onLoanMonthlyInstallment(s)} />
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {`هر ماه: قسط وام‌گیرنده ${formatRial(onLoanMonthlyInstallment(s))} − قسط وام صندوق ${formatRial(fundLoanDueInMonth(s, s.fundLoanStartYear, s.fundLoanStartMonth))} = سود قابل تقسیم ${formatRial(onLoanNetMonthly(s, s.fundLoanStartYear, s.fundLoanStartMonth))} بین اعضا`}
+        </ThemedText>
+      </View>
       <ThemedText type="smallBold">
         باقیماندهٔ بدهی وام صندوق: <Money value={remaining} /> ({toFaDigits(remainingCount)} قسط)
       </ThemedText>
@@ -690,12 +731,18 @@ function FundLoanCard() {
             alertDialog('تعداد نامعتبر', 'اقساط پرداخت‌شده نمی‌تواند بیشتر از تعداد اقساط باشد.');
             return;
           }
+          const onP = parseAmount(onPrincipal) ?? 0;
+          const onN = parsePositiveInt(onMonths) ?? 1;
+          const onR = parseAmount(onRate) ?? 0;
           updateSettings({
             fundLoanMonthlyInstallment: monthly,
             fundLoanMonths: months,
             fundLoanPaidMonths: paid,
             fundLoanStartYear: startY,
             fundLoanStartMonth: startM,
+            onLoanPrincipal: onP,
+            onLoanMonths: onN,
+            onLoanRatePercent: onR,
           });
           setSaved(true);
         }}

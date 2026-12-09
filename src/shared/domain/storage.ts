@@ -268,6 +268,9 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       fundLoanStartYear: num(saved.fundLoanStartYear, SETTINGS.fundLoanStartYear),
       fundLoanStartMonth: num(saved.fundLoanStartMonth, SETTINGS.fundLoanStartMonth),
       fundLoanPaidMonths: num(saved.fundLoanPaidMonths, SETTINGS.fundLoanPaidMonths),
+      onLoanPrincipal: num(saved.onLoanPrincipal, SETTINGS.onLoanPrincipal),
+      onLoanMonths: num(saved.onLoanMonths, SETTINGS.onLoanMonths),
+      onLoanRatePercent: num(saved.onLoanRatePercent, SETTINGS.onLoanRatePercent),
       fundLoanInstallments: Array.isArray(saved.fundLoanInstallments)
         ? (saved.fundLoanInstallments as { amount?: unknown; paid?: unknown }[])
             .filter((x) => Number.isFinite(Number(x?.amount)))

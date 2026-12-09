@@ -683,6 +683,20 @@ export function fundLoanRemainingTotal(settings: AppData['settings']): number {
   return sum;
 }
 
+/** قسط ماهانهٔ وامِ داده‌شده (۶۰ میلیون در مثال) = ماهانه × (۱۰۰+درصد) ÷ تعداد ماه‌ها */
+export function onLoanMonthlyInstallment(settings: AppData['settings']): number {
+  const p = settings.onLoanPrincipal;
+  const n = settings.onLoanMonths;
+  const rate = settings.onLoanRatePercent;
+  if (p <= 0 || n <= 0) return 0;
+  return Math.round((p * (100 + rate)) / 100 / n);
+}
+
+/** سود ماهانهٔ قابل تقسیم چرخه = قسط وام‌گیرنده − قسط وام صندوق (۴۵ میلیون در مثال؛ صفر یا بیشتر) */
+export function onLoanNetMonthly(settings: AppData['settings'], year: number, month: number): number {
+  return Math.max(0, onLoanMonthlyInstallment(settings) - fundLoanDueInMonth(settings, year, month));
+}
+
 /** شمار اقساط باقیماندهٔ وام صندوق */
 export function fundLoanRemainingCount(settings: AppData['settings']): number {
   const n = settings.fundLoanMonths;

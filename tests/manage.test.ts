@@ -9,6 +9,8 @@ import {
   fundBalanceReport,
   fundLoanDueInMonth,
   fundLoanRemainingTotal,
+  onLoanMonthlyInstallment,
+  onLoanNetMonthly,
   isPaymentLate,
   memberActiveInMonth,
   monthlyReport,
@@ -147,6 +149,13 @@ const data = seedData();
     { amount: 149_000_000, paid: false },
   ];
   assert.equal(fundLoanRemainingTotal(dl.settings), 149_000_000 + 33 * 150_000_000, 'با دو پرداخت‌شده در فهرست');
+
+  // چرخهٔ وام ۵۰۰ میلیونی → شخص ۱۰ ماهه ۲۰٪: قسط ۶۰ میلیون تومان؛ خالص = ۴۵ میلیون تومان
+  const dc = seedData();
+  assert.equal(onLoanMonthlyInstallment(dc.settings), 600_000_000, 'قسط وام‌گیرنده = ۶۰۰M ریال (۶۰M تومان)');
+  assert.equal(onLoanNetMonthly(dc.settings, 1405, 10), 450_000_000, 'سود قابل تقسیم = ۴۵۰M ریال (۴۵M تومان)');
+  dc.settings.onLoanMonths = 0;
+  assert.equal(onLoanMonthlyInstallment(dc.settings), 0, 'بدون ماه = صفر');
 
   // اثر روی پیش‌بینی ماه بعد (F10): قسط ماه بعد کم می‌شود
   const withLoan = fundBalanceReport(seedData(), 1405, 9);

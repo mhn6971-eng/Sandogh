@@ -153,6 +153,12 @@ export interface FundSettings {
   fundLoanPaidMonths: number;
   /** فهرست اقساط واقعی بانک (ماه‌به‌ماه از ماه شروع — مبالغ کمی کم‌وزیاد)؛ خالی = مدل مبلغ ثابت */
   fundLoanInstallments: { amount: number; paid: boolean }[];
+  /** مبلغ وامِ داده‌شده از محل وام صندوق به یک نفر (ریال) — پاس‌ترو: جز موجودی صندوق نیست */
+  onLoanPrincipal: number;
+  /** تعداد ماه‌های وامِ داده‌شده */
+  onLoanMonths: number;
+  /** درصد سود وامِ داده‌شده (مثلاً ۲۰) */
+  onLoanRatePercent: number;
   /** توکن ربات بله (فقط حسابدار) — برای ارسال خروجی‌ها به کانال صندوق */
   baleBotToken: string;
   /** شناسهٔ کانال بله (مثلاً @channel یا عدد) */
