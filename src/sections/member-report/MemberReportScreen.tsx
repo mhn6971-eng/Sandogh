@@ -135,12 +135,31 @@ export default function MemberReportScreen() {
         >
           <View style={styles.headerButtons}>
             <SyncButton />
-            <PdfButton captureRef={exportRef} label="PDF گزارش عضو" filename={`sandogh-member-${selectedId ?? 'none'}.pdf`} />
-            <SendPdfButton captureRef={exportRef} filename={`sandogh-member-${selectedId ?? 'none'}.pdf`} />
-            <PdfButton captureRef={closureRef} label="📄 صورت‌حساب پایان عضویت" filename={`sandogh-settlement-${selectedId ?? 'none'}.pdf`} />
+            <PdfButton
+              captureRef={exportRef}
+              label="PDF گزارش عضو"
+              filename={`sandogh-member-${selectedId ?? 'none'}.pdf`}
+              guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.\n\nاول از فهرست پایین، روی اسم عضو بزنید؛ بعد دوباره PDF بگیرید.'}
+            />
+            <SendPdfButton
+              captureRef={exportRef}
+              filename={`sandogh-member-${selectedId ?? 'none'}.pdf`}
+              guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.\n\nاول از فهرست پایین، روی اسم عضو بزنید؛ بعد دوباره PDF بگیرید.'}
+            />
+            <PdfButton
+              captureRef={closureRef}
+              label="📄 صورت‌حساب پایان عضویت"
+              filename={`sandogh-settlement-${selectedId ?? 'none'}.pdf`}
+              guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.\n\nاول از فهرست پایین، روی اسم عضو بزنید؛ بعد دوباره PDF بگیرید.'}
+            />
           </View>
         </ScreenHeader>
 
+        {!report ? (
+          <ThemedText type="smallBold" themeColor="warning">
+            ☝ برای دیدن گزارش و گرفتن PDF، اول از فهرست پایین، روی اسم عضو بزنید.
+          </ThemedText>
+        ) : null}
         <MonthYearPicker
           year={year}
           month={month}

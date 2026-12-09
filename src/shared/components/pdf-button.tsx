@@ -57,6 +57,9 @@ function PdfPreviewModal({ result, onClose }: { result: PdfResult | null; onClos
           />
           <AppButton label="بستن ✕" onPress={onClose} />
         </View>
+        <ThemedText type="small" themeColor="textSecondary" style={{ paddingHorizontal: Spacing.three }}>
+          💡 اگر پیش‌نمایش سفید بود، نگران نباشید — «⬇ دانلود» را بزنید؛ فایل PDF سالم است.
+        </ThemedText>
         {result && Platform.OS === 'web' ? (
           <iframe
             src={result.url}
@@ -73,15 +76,22 @@ export function PdfButton({
   captureRef,
   filename,
   label = 'خروجی PDF',
+  guardMessage,
 }: {
   captureRef: RefObject<ViewElement | null>;
   filename: string;
   label?: string;
+  /** اگر پر شود، به‌جای خروجی خالی، همین پیام نشان داده می‌شود (مثلاً «اول عضو را انتخاب کنید») */
+  guardMessage?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PdfResult | null>(null);
 
   const handle = async () => {
+    if (guardMessage) {
+      alertDialog('خروجی PDF', guardMessage);
+      return;
+    }
     if (Platform.OS !== 'web') {
       alertDialog('خروجی PDF', 'خروجی PDF در نسخهٔ وب/PWA در دسترس است.');
       return;
@@ -162,11 +172,14 @@ export function SendPdfButton({
   filename,
   caption,
   label = 'ارسال',
+  guardMessage,
 }: {
   captureRef: RefObject<ViewElement | null>;
   filename: string;
   caption?: string;
   label?: string;
+  /** اگر پر شود، به‌جای ارسال خروجی خالی، همین پیام نشان داده می‌شود */
+  guardMessage?: string;
 }) {
   const { data } = useApp();
   const { user } = useAuth();
@@ -176,6 +189,10 @@ export function SendPdfButton({
   if (user?.role !== 'accountant') return null;
 
   const handleSend = async () => {
+    if (guardMessage) {
+      alertDialog('ارسال به بله', guardMessage);
+      return;
+    }
     const target = { token: data.settings.baleBotToken, channelId: data.settings.baleChannelId };
     if (!baleConfigured(target)) {
       alertDialog('ارسال به بله', 'ابتدا در «تنظیمات» توکن ربات و شناسهٔ کانال بله را وارد کنید.');
