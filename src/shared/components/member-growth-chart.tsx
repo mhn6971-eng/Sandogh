@@ -1,8 +1,9 @@
 /**
- * نمودار خطی «سود و موجودی» عضو — به سبک نمودارهای حرفه‌ای «روند دارایی».
- * - خط تیره = موجودی (محور چپ، برچسب‌های تیره) · خط سبز = سود ماهانه و ستون‌ها = واریزی ماه (مقیاس ماهانه).
+ * نمودار «سود کلی و اصل پرداخت» — به سبک نمودارهای حرفه‌ای «روند دارایی».
+ * - خط تیره = اصل پرداخت (مجموع انباشتی پرداخت‌ها) · خط سبز = سود کلی (انباشتی).
+ * - ستون‌های سبز روشن = پرداخت هر ماه (اصلِ ماهانه).
  * - چیپ‌های بازهٔ زمانی (همه / ۱ سال / ۶ ماه / ۳ ماه) · شبکهٔ خط‌چین · منحنی نرم (Catmull-Rom).
- * - مبلغ هر ماه روی نقاط نوشته شده (برچسب‌ها به «میلیون تومان» — واحد کنار نمودار).
+ * - مبلغ روی نقاط خطوط («میلیون تومان» — واحد کنار نمودار). جمع دو خط = موجودی.
  * - ماه‌ها راست‌به‌چپ: ماه اول (آذر ۱۴۰۵) در راست‌ترین نقطه.
  */
 
@@ -33,7 +34,7 @@ function axisM(v: number): string {
   return `${toFaDigits(Math.round(v / 10_000_000))} M`;
 }
 
-/** برچسب مبلغ هر ماه: «۵۱» یا «۵۱٫۵» میلیون تومان */
+/** برچسب مبلغ: «۵۱» یا «۵۱٫۵» میلیون تومان */
 function tomanM(v: number): string {
   const rounded = Math.round(v / 10_000_000 * 10) / 10;
   const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
@@ -64,23 +65,32 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
   const shown = range.months > 0 ? points.slice(-range.months) : points;
   const n = shown.length;
 
-  // مقیاس چپ (موجودی) — تیک‌های مرتب برای برچسب‌های تمیز
-  const balances = shown.map((p) => p.balance);
-  const minB = Math.min(...balances);
-  const maxB = Math.max(1, ...balances);
-  const ticks = niceTicks(minB, maxB, 5);
-  const axisStart = Math.min(ticks.start, minB);
+  // انباشت: اصل پرداخت (مجموع پرداخت‌ها) و سود کلی — هر دو از ابتدای سریِ نمایش‌داده‌شده
+  const cumPrincipal: number[] = [];
+  const cumProfit: number[] = [];
+  shown.reduce((acc, p) => {
+    const next = acc + p.deposit;
+    cumPrincipal.push(next);
+    return next;
+  }, 0);
+  shown.reduce((acc, p) => {
+    const next = acc + p.profit;
+    cumProfit.push(next);
+    return next;
+  }, 0);
+
+  // مقیاس مشترک تومان (خطوط + ستون‌ها) — تیک‌های مرتب
+  const maxV = Math.max(1, ...cumPrincipal, ...cumProfit);
+  const ticks = niceTicks(0, maxV, 5);
+  const axisMax = Math.max(ticks.start + ticks.step * (ticks.ticks.length - 1), maxV);
   const plotW = Math.max(80, width - PAD_R - PAD_L);
   const colW = plotW / Math.max(1, n);
   const xAt = (i: number) => width - PAD_R - (i + 0.5) * colW;
-  const yBal = (v: number) => PAD_T + (LINE_H - PAD_T) * (1 - (v - axisStart) / Math.max(1, maxB - axisStart));
-  // مقیاس ماهانه (سود + واریزی) — از صفر تا بیشینهٔ جریان ماهانه
-  const maxFlow = Math.max(1, ...shown.map((p) => p.profit), ...shown.map((p) => p.deposit));
-  const yFlow = (v: number) => LINE_H - (LINE_H - PAD_T - 8) * (v / maxFlow) * 0.92;
+  const yOf = (v: number) => PAD_T + (LINE_H - PAD_T) * (1 - v / axisMax);
 
-  const renderSmooth = (color: string, thick: number, pick: (p: MemberGrowthPoint) => number, yOf: (v: number) => number) => {
+  const renderSmooth = (color: string, thick: number, values: number[]) => {
     const path = catmullRomPath(
-      shown.map((p, i) => ({ x: xAt(i), y: Math.max(2, Math.min(LINE_H, yOf(pick(p)))) })),
+      values.map((v, i) => ({ x: xAt(i), y: Math.max(2, Math.min(LINE_H, yOf(v))) })),
       6,
     );
     return path.map((pt, i) => {
@@ -138,31 +148,31 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
           <View style={styles.legend}>
             <View style={styles.legendItem}>
               <View style={[styles.lineSample, { backgroundColor: theme.text }]} />
-              <ThemedText type="small">موجودی</ThemedText>
+              <ThemedText type="small">اصل پرداخت</ThemedText>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.lineSample, { backgroundColor: theme.primary }]} />
-              <ThemedText type="small">سود ماهانه</ThemedText>
+              <ThemedText type="small">سود کلی</ThemedText>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.barSample, { backgroundColor: theme.success, opacity: 0.35 }]} />
-              <ThemedText type="small">واریزی ماه</ThemedText>
+              <ThemedText type="small">پرداخت ماهانه</ThemedText>
             </View>
             <ThemedText type="small" themeColor="textSecondary">
-              مبالغ به میلیون تومان
+              مبالغ به میلیون تومان · جمع دو خط = موجودی
             </ThemedText>
           </View>
 
           <View style={{ height: LINE_H + AXIS_H, overflow: 'visible' }}>
-            {/* شبکهٔ خط‌چین + برچسب‌های محور چپ (موجودی) */}
+            {/* شبکهٔ خط‌چین + برچسب‌های محور چپ */}
             {ticks.ticks
-              .filter((t) => t >= axisStart && t <= maxB)
+              .filter((t) => t <= axisMax)
               .map((t) => (
                 <View key={t}>
-                  <View style={{ position: 'absolute', left: PAD_L, top: yBal(t) }}>
+                  <View style={{ position: 'absolute', left: PAD_L, top: yOf(t) }}>
                     <DashedLine width={plotW} color={theme.border} />
                   </View>
-                  <View style={{ position: 'absolute', left: 0, width: PAD_L - 6, top: yBal(t) - 7, alignItems: 'flex-start' }}>
+                  <View style={{ position: 'absolute', left: 0, width: PAD_L - 6, top: yOf(t) - 7, alignItems: 'flex-start' }}>
                     <ThemedText type="small" themeColor="textSecondary" style={styles.tiny}>
                       {axisM(t)}
                     </ThemedText>
@@ -172,10 +182,10 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
             {/* خط پایه */}
             <View style={{ position: 'absolute', left: PAD_L, width: plotW, top: LINE_H, height: 1, backgroundColor: theme.border }} />
 
-            {/* ستون‌های واریزی ماه (سبز روشن) */}
+            {/* ستون‌های پرداخت ماهانه (سبز روشن) */}
             {shown.map((p, i) => {
               if (p.deposit <= 0) return null;
-              const top = yFlow(p.deposit);
+              const top = yOf(p.deposit);
               const barW = Math.min(9, Math.max(4, colW * 0.26));
               return (
                 <View
@@ -194,25 +204,24 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
               );
             })}
 
-            {/* خط سود ماهانه (سبز) */}
-            {renderSmooth(theme.primary, 3, (p) => p.profit, yFlow)}
+            {/* خط سود کلی (سبز) */}
+            {renderSmooth(theme.primary, 3, cumProfit)}
 
-            {/* خط موجودی (تیره) */}
-            {renderSmooth(theme.text, 3.5, (p) => p.balance, yBal)}
+            {/* خط اصل پرداخت (تیره) */}
+            {renderSmooth(theme.text, 3.5, cumPrincipal)}
 
-            {/* نقاط + برچسب مبلغ هر ماه */}
+            {/* نقاط + برچسب مبلغ هر ماه روی خطوط */}
             {shown.map((p, i) => {
               const x = xAt(i);
-              const yb = Math.max(2, yBal(p.balance));
-              const yp = Math.max(2, yFlow(p.profit));
-              const zero = p.profit <= 0;
+              const yd = Math.max(2, yOf(cumPrincipal[i]));
+              const yp = Math.max(2, yOf(cumProfit[i]));
               return (
                 <View key={`pt-${i}`}>
                   <View
                     style={{
                       position: 'absolute',
                       left: x - 5,
-                      top: yb - 5,
+                      top: yd - 5,
                       width: 10,
                       height: 10,
                       borderRadius: 5,
@@ -224,14 +233,14 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
                   <View
                     style={{
                       position: 'absolute',
-                      left: Math.min(Math.max(x - 24, 0), width - 48),
-                      width: 48,
-                      top: yb - 18,
+                      left: Math.min(Math.max(x - 26, 0), width - 52),
+                      width: 52,
+                      top: yd - 18,
                       alignItems: 'center',
                     }}
                   >
                     <ThemedText type="smallBold" style={[styles.tiny, { color: theme.text }]}>
-                      {tomanM(p.balance)}
+                      {tomanM(cumPrincipal[i])}
                     </ThemedText>
                   </View>
 
@@ -243,7 +252,7 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
                       width: 8,
                       height: 8,
                       borderRadius: 4,
-                      backgroundColor: zero ? theme.danger : theme.primary,
+                      backgroundColor: theme.primary,
                       borderWidth: 2,
                       borderColor: theme.background,
                     }}
@@ -251,21 +260,21 @@ export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
                   <View
                     style={{
                       position: 'absolute',
-                      left: Math.min(Math.max(x - 24, 0), width - 48),
-                      width: 48,
+                      left: Math.min(Math.max(x - 26, 0), width - 52),
+                      width: 52,
                       top: yp + 7,
                       alignItems: 'center',
                     }}
                   >
-                    <ThemedText type="smallBold" style={[styles.tiny, { color: zero ? theme.danger : theme.primary }]}>
-                      {tomanM(p.profit)}
+                    <ThemedText type="smallBold" style={[styles.tiny, { color: theme.primary }]}>
+                      {tomanM(cumProfit[i])}
                     </ThemedText>
                   </View>
                 </View>
               );
             })}
 
-            {/* برچسب ماه‌ها (عددی، پراکنده — مثل نمونه) */}
+            {/* برچسب ماه‌ها (عددی، پراکنده) */}
             {shown.map((p, i) => {
               const every = Math.max(1, Math.ceil(n / 4));
               if (i % every !== 0 && i !== n - 1) return null;

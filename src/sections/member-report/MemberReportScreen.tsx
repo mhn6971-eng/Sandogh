@@ -186,13 +186,13 @@ export default function MemberReportScreen() {
         ) : (
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 نمودار سود و موجودی</SectionTitle>
+              <SectionTitle>📈 سود کلی و اصل پرداخت</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
                 رشد حساب عضو از {toFaDigits(ERA_START.year)}/{JALALI_MONTHS[ERA_START.month - 1]} تا{' '}
                 {growth.length > 0
                   ? `${toFaDigits(growth[growth.length - 1].year)}/${JALALI_MONTHS[growth[growth.length - 1].month - 1]}`
                   : `${toFaDigits(year)}/${JALALI_MONTHS[month - 1]}`}{' '}
-                — شیب خط، رشد موجودی را نشان می‌دهد و مبلغ هر ماه روی نمودار نوشته شده است.
+                — خطوط، انباشت «سود کلی» و «اصل پرداخت» را نشان می‌دهند و مبلغ هر ماه روی نمودار نوشته شده است.
               </ThemedText>
               {growth.length > 0 ? (
                 <>
