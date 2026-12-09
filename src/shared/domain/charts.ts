@@ -7,7 +7,7 @@
  */
 
 import type { AppData, ISODate } from './types';
-import { ERA_START, loanSchedule, memberReport, paidOfMember } from './calc';
+import { ERA_START, isProfitForfeited, loanSchedule, memberReport, paidOfMember, sumPaymentsUpTo } from './calc';
 import { isoToJalali } from '@/shared/utils/jalali';
 
 export interface BarDatum {
@@ -172,6 +172,68 @@ export function memberGrowthSeries(
     const profit = row.profitForfeited ? 0 : monthly;
     accrued += profit;
     out.push({ year: row.year, month: row.month, profit, profitGross: monthly, balance: row.cumulative + accrued, deposit: row.paid });
+  }
+  return out;
+}
+
+/* ------------------------- سری «کل واریزی‌ها و سود کلی» از ابتدا تا الان ------------------------- */
+
+export interface MemberTrendPoint {
+  year: number;
+  month: number;
+  /** «کل واریزی‌ها تا این ماه» = ماندهٔ پایه + جمع واریزی‌های تأییدشده تا این ماه (ریال) */
+  cumContrib: number;
+  /** «سود کلی از ابتدا تا این ماه» = ماهانه × ماه‌های دورهٔ تقسیم تا این ماه، منهای ماه‌های صفرشده (ریال) */
+  profitTotal: number;
+  /** واریزی تأییدشدهٔ همان ماه (ریال) */
+  deposit: number;
+}
+
+/**
+ * سری نمودار «کل واریزی‌ها و سود کلی» از ابتدا (شروع دورهٔ تقسیم سود = profitMonths ماه پیش از ماه انتخابی)
+ * تا ماه انتخابی. در ماه انتخابی: کل واریزی = totalContributions و سود کلی = memberProfit دقیقاً.
+ */
+export function memberTrendSeries(
+  data: AppData,
+  memberId: string,
+  year: number,
+  month: number,
+  today: ISODate = todayISOSafe(),
+): MemberTrendPoint[] {
+  const report = memberReport(data, memberId, year, month, today);
+  if (!report) return [];
+  const member = report.member;
+  const baseUntilAban = report.baseUntilAban;
+  const monthlyAccrual = report.shareCount * report.monthlyProfitPerShare;
+  const months = Math.max(1, data.settings.profitMonths);
+  // ابتدای دورهٔ تقسیم: months ماه پیش از ماه انتخابی («از ابتدا تا الان»)
+  let y = year;
+  let m = month;
+  for (let i = 0; i < months - 1; i += 1) {
+    m -= 1;
+    if (m < 1) {
+      m = 12;
+      y -= 1;
+    }
+  }
+  const out: MemberTrendPoint[] = [];
+  let accrued = 0;
+  const t = isoToJalali(today);
+  const endKey = Math.min(year * 12 + month, t.jy * 12 + t.jm);
+  while (y * 12 + m <= endKey) {
+    const inEra = y > ERA_START.year || (y === ERA_START.year && m >= ERA_START.month);
+    // سود «تعلق‌گرفته»: ماهانه به‌ازای هر ماه دورهٔ تقسیم؛ ماه‌های صفرشدهٔ عصر صفر می‌شوند
+    const forfeited = inEra && isProfitForfeited(data, member, y, m, today);
+    if (!forfeited) accrued += monthlyAccrual;
+    const profitTotal = accrued;
+    const paid = paidOfMember(data.payments, member.id, y, m);
+    const cumContrib = baseUntilAban + sumPaymentsUpTo(data.payments, member.id, y, m, 'confirmed');
+    out.push({ year: y, month: m, cumContrib, profitTotal, deposit: paid });
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
   }
   return out;
 }

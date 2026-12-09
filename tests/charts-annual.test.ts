@@ -1,7 +1,7 @@
 /** آزمون دادهٔ نمودارها + گزارش سالانه */
 import assert from 'node:assert';
 
-import { annualReport, catmullRomPath, loansStatusChart, memberGrowthSeries, membersDepositsChart, monthlyDepositsChart, niceTicks } from '../src/shared/domain/charts';
+import { annualReport, catmullRomPath, loansStatusChart, memberGrowthSeries, memberTrendSeries, membersDepositsChart, monthlyDepositsChart, niceTicks } from '../src/shared/domain/charts';
 import { monthlyReport, paidOfMember } from '../src/shared/domain/calc';
 import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
 import type { AppData } from '../src/shared/domain/types';
@@ -182,5 +182,53 @@ console.log('سری سود و موجودی (دادهٔ بذری): ✓');
 }
 console.log('هندسهٔ نمودار (تیک‌ها + هموارسازی): ✓');
 
+
+
+// ================= memberTrendSeries — «کل واریزی‌ها و سود کلی» از ابتدا تا الان =================
+{
+  const member = {
+    id: 'M1', code: 'M1', username: 'm1', fullName: 'عضو آزمون', fatherName: '—', shares: 2,
+    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 0,
+    status: 'active' as const, closedAt: null, profileCompletedAt: null,
+  };
+  const d: AppData = {
+    version: 1,
+    settings: {
+      ...SETTINGS,
+      monthlyRatePerShare: 10_000_000,
+      basePerShareUntilAban1405: 100_000_000,
+      profitMonths: 10,
+      totalContractualProfit: 1_000_000_000,
+    },
+    members: [member],
+    payments: [
+      { id: 'p1', memberId: 'M1', year: 1405, month: 9, amount: 50_000_000, depositDate: '2026-11-20', method: 'card' as const, trackingNumber: 'T1', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-11-20' },
+      { id: 'p2', memberId: 'M1', year: 1405, month: 10, amount: 60_000_000, depositDate: '2026-12-05', method: 'card' as const, trackingNumber: 'T2', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-12-05' },
+    ],
+    loans: [], expenses: [], installmentReceipts: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
+  };
+  // سود ماهانه = 2×50M = 100M؛ دورهٔ تقسیم = ۱۰ ماه ← «از ابتدا» = ۱۴۰۵/۰۱؛ پایه = 200M
+  const pts = memberTrendSeries(d, 'M1', 1405, 10, '2026-12-22');
+  assert.strictEqual(pts.length, 10, 'دورهٔ تقسیم ۱۰ ماه: از ابتدا (۱۴۰۵/۰۱) تا ماه انتخابی (۱۴۰۵/۱۰)');
+  assert.strictEqual(pts[0].year, 1405, 'سال شروع دوره');
+  assert.strictEqual(pts[0].month, 1, 'ماه شروع دوره = انتخابی منهای profitMonths-1');
+  // «سود کلی از ابتدا تا الان» = سود قراردادی هر نفر (memberProfit) = 2×500M دقیقاً
+  assert.strictEqual(pts[pts.length - 1].profitTotal, 1_000_000_000, 'سود کلی در ماه آخر = memberProfit (کل دورهٔ تقسیم)');
+  assert.strictEqual(pts[0].profitTotal, 100_000_000, 'سود کلی ماه اول = یک ماهانه');
+  // «کل واریزی‌ها تا الان» = ماندهٔ پایه + جمع واریزی‌ها = totalContributions = 200M+50M+60M
+  assert.strictEqual(pts[pts.length - 1].cumContrib, 310_000_000, 'کل واریزی‌ها در ماه آخر = پایه + واریزی‌ها');
+  assert.strictEqual(pts[pts.length - 1].deposit, 60_000_000, 'واریزی دی');
+  assert.strictEqual(pts[8].deposit, 50_000_000, 'واریزی آذر');
+  assert.strictEqual(pts[8].cumContrib, 250_000_000, 'کل واریزی‌ها تا آذر = پایه + ۵۰M');
+  assert.strictEqual(pts[0].cumContrib, 200_000_000, 'کل واریزی‌ها تا ماه اول = پایه');
+  // ماه صفرشده: کسری آذر (۵M از ۲۰M مقرر و عقب‌افتاده) → آذر صفر می‌شود و سود کلی یک ماهانه عقب می‌ماند
+  const d2 = JSON.parse(JSON.stringify(d));
+  (d2.payments as any[]).forEach((x: any) => {
+    if (x.memberId === 'M1' && x.year === 1405 && x.month === 9) x.amount = 5_000_000;
+  });
+  const pts2 = memberTrendSeries(d2, 'M1', 1405, 10, '2026-12-22');
+  assert.strictEqual(pts2[pts2.length - 1].profitTotal, 900_000_000, 'ماه صفرشده: سود کلی = ۹ ماهانه (منهای آذر)');
+}
+console.log('سری «کل واریزی‌ها و سود کلی» از ابتدا: ✓');
 
 console.log('🎉 آزمون نمودارها و گزارش سالانه سبز است.');

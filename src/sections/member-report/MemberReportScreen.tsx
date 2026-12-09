@@ -22,7 +22,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
-import { memberGrowthSeries } from '@/shared/domain/charts';
+import { memberTrendSeries } from '@/shared/domain/charts';
 import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -122,7 +122,7 @@ export default function MemberReportScreen() {
     );
   }, [data, report]);
   const growth = useMemo(
-    () => (report ? memberGrowthSeries(data, report.member.id, year, month) : []),
+    () => (report ? memberTrendSeries(data, report.member.id, year, month) : []),
     [data, report, year, month],
   );
 
@@ -186,28 +186,29 @@ export default function MemberReportScreen() {
         ) : (
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 موجودی کلی و سود کلی</SectionTitle>
+              <SectionTitle>📈 کل واریزی‌ها و سود کلی — از ابتدا تا الان</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
-                رشد حساب عضو از {toFaDigits(ERA_START.year)}/{JALALI_MONTHS[ERA_START.month - 1]} تا{' '}
-                {growth.length > 0
-                  ? `${toFaDigits(growth[growth.length - 1].year)}/${JALALI_MONTHS[growth[growth.length - 1].month - 1]}`
-                  : `${toFaDigits(year)}/${JALALI_MONTHS[month - 1]}`}{' '}
-                — «موجودی کلی» و «سود کلی» از آغاز صندوق تا الان؛ مبالغ به میلیون ریال و مبلغ تا هر ماه روی خطوط نوشته شده است.
+                «کل واریزی‌ها» = ماندهٔ پایه + واریزی‌های تأییدشده تا ماه انتخابی؛ «سود کلی» = سود قراردادی هر نفر از ابتدا
+                (نه سود یک ماه). مبالغ روی نمودار به میلیون ریال و مبالغ کامل زیر هر خط آمده است.
               </ThemedText>
               {growth.length > 0 ? (
                 <>
                   <MemberGrowthChart points={growth} />
                   <InfoRow
-                    label="موجودی کلی (از آغاز صندوق تا الان)"
-                    value=<Money value={growth[growth.length - 1].balance} />
+                    label="کل واریزی‌ها تا الان"
+                    value=<Money value={report.totalContributions} />
                   />
                   <InfoRow
-                    label="سود کلی — خالص (منهای ماه‌های صفرشده)"
-                    value=<Money value={growth.reduce((s, p) => s + p.profit, 0)} />
+                    label="سود خالص هر نفر کلی (از ابتدا تا الان)"
+                    value=<Money value={report.memberProfit} />
                   />
                   <InfoRow
                     label="سود کلی — ناخالص (کل سود قراردادی)"
-                    value=<Money value={growth.reduce((s, p) => s + p.profitGross, 0)} />
+                    value=<Money value={report.memberProfit + report.forfeitedProfit} />
+                  />
+                  <InfoRow
+                    label="موجودی کلی (= کل واریزی + سود خالص)"
+                    value=<Money value={report.combinedCalc} />
                   />
                 </>
               ) : (

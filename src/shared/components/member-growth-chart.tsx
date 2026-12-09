@@ -1,278 +1,160 @@
 /**
- * نمودار خطی «موجودی کلی و سود کلی» — فقط خطی، فقط دو سری.
- * - خط تیره = موجودی کلی (از آغاز صندوق تا هر ماه: پایه + واریزی‌ها + سود تعلق‌گرفته).
- * - خط سبز = سود کلی (انباشت سود تعلق‌گرفته تا هر ماه).
- * - هیچ سری/عدد ماهانه‌ای در نمودار نیست؛ مبالغ روی نقاط = مبلغ «تا همان ماه».
- * - چیپ‌های بازهٔ زمانی (همه / ۱ سال / ۶ ماه / ۳ ماه) · شبکهٔ خط‌چین · منحنی نرم (Catmull-Rom).
- * - مبالغ به ریال (برچسب‌ها: میلیون ریال — واحد کنار نمودار).
- * - ماه‌ها راست‌به‌چپ: ماه اول (آذر ۱۴۰۵) در راست‌ترین نقطه.
+ * نمودار «کل واریزی‌ها و سود کلی — از ابتدا تا الان»
+ * دو خط: «کل واریزی‌ها» (ماندهٔ پایه + واریزی‌ها) و «سود کلی» (سود قراردادی هر نفر از ابتدا).
+ * مبالغ روی نمودار «میلیون ریال» است (زیرنویس + راهنما)؛ مقدار میانی خطوط هیچ عددی را جعل نمی‌کند.
  */
-
-import { useState } from 'react';
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/shared/components/themed-text';
-import { catmullRomPath, niceTicks, type MemberGrowthPoint } from '@/shared/domain/charts';
+import { catmullRomPath, niceTicks, type MemberTrendPoint } from '@/shared/domain/charts';
 import { toFaDigits } from '@/shared/utils/format';
-import { Spacing } from '@/theme/theme';
+import { JALALI_MONTHS } from '@/shared/utils/jalali';
 import { useTheme } from '@/theme/use-theme';
 
-const LINE_H = 190;
-const AXIS_H = 26;
-const PAD_L = 52;
-const PAD_R = 10;
-const PAD_T = 30;
-
-const RANGES: { key: string; label: string; months: number }[] = [
-  { key: 'all', label: 'همه', months: 0 },
-  { key: 'y1', label: '۱ سال', months: 12 },
-  { key: 'm6', label: '۶ ماه', months: 6 },
-  { key: 'm3', label: '۳ ماه', months: 3 },
-];
-
-/** برچسب محور — میلیون ریال («۹۵۵۰۰») */
-function axisM(v: number): string {
-  return toFaDigits(Math.round(v / 1_000_000));
+interface Props {
+  points: MemberTrendPoint[];
+  /** پهنای نمودار */
+  width?: number;
 }
 
-/** برچسب مبلغ هر نقطه — میلیون ریال («۹۵۵۰۰» یا «۱۲٫۵») */
-function rialM(v: number): string {
-  const rounded = Math.round(v / 1_000_000 * 10) / 10;
-  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
-  return toFaDigits(text).replace('.', '٫');
+const PAD_LEFT = 10;
+const PAD_RIGHT = 10;
+const PAD_TOP = 22;
+const PAD_BOTTOM = 34;
+const SERIES_HEIGHT = 170;
+
+/** برچسب ماه فارسی */
+function monthLabel(year: number, month: number): string {
+  return `${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`;
 }
 
-/** خط‌چین افقی (بدون borderStyle — سازگار با همهٔ مرورگرها) */
-function DashedLine({ width, color }: { width: number; color: string }) {
-  const dash = 5;
-  const gap = 4;
-  const count = Math.max(1, Math.floor(width / (dash + gap)));
-  return (
-    <View style={{ flexDirection: 'row', width, height: 1, opacity: 0.85 }}>
-      {Array.from({ length: count }, (_, i) => (
-        <View key={i} style={{ width: dash, height: 1, backgroundColor: color, marginRight: gap }} />
-      ))}
-    </View>
-  );
-}
+export function MemberGrowthChart({ points, width = 320 }: Props) {
+  const t = useTheme();
+  const H = SERIES_HEIGHT;
+  const innerW = Math.max(1, width - PAD_LEFT - PAD_RIGHT);
 
-export function MemberGrowthChart({ points }: { points: MemberGrowthPoint[] }) {
-  const theme = useTheme();
-  const [width, setWidth] = useState(0);
-  const [rangeKey, setRangeKey] = useState('all');
-  const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
-
-  const range = RANGES.find((r) => r.key === rangeKey) ?? RANGES[0];
-  const shown = range.months > 0 ? points.slice(-range.months) : points;
-  const n = shown.length;
-
-  // موجودی کلی = balance (پایه + واریزی + سود تا هر ماه) · سود کلی = انباشت سود
-  const balances = shown.map((p) => p.balance);
-  const cumProfit: number[] = [];
-  shown.reduce((acc, p) => {
-    const next = acc + p.profit;
-    cumProfit.push(next);
-    return next;
-  }, 0);
-
-  // مقیاس مشترک ریال — تیک‌های مرتب
-  const maxV = Math.max(1, ...balances, ...cumProfit);
-  const ticks = niceTicks(0, maxV, 5);
-  const axisMax = Math.max(ticks.start + ticks.step * (ticks.ticks.length - 1), maxV);
-  const plotW = Math.max(80, width - PAD_R - PAD_L);
-  const colW = plotW / Math.max(1, n);
-  const xAt = (i: number) => width - PAD_R - (i + 0.5) * colW;
-  const yOf = (v: number) => PAD_T + (LINE_H - PAD_T) * (1 - v / axisMax);
-
-  const renderSmooth = (color: string, thick: number, values: number[]) => {
-    const path = catmullRomPath(
-      values.map((v, i) => ({ x: xAt(i), y: Math.max(2, Math.min(LINE_H, yOf(v))) })),
-      6,
+  if (points.length === 0) {
+    return (
+      <View style={[styles.wrap, { width }]}>
+        <ThemedText type="small">داده‌ای برای نمایش نیست.</ThemedText>
+      </View>
     );
-    return path.map((pt, i) => {
-      if (i === 0) return null;
-      const a = path[i - 1];
-      const dx = pt.x - a.x;
-      const dy = pt.y - a.y;
-      const len = Math.sqrt(dx * dx + dy * dy);
-      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-      return (
-        <View
-          key={`s-${color}-${i}`}
-          style={{
-            position: 'absolute',
-            left: (a.x + pt.x) / 2 - len / 2,
-            top: (a.y + pt.y) / 2 - thick / 2,
-            width: len,
-            height: thick,
-            borderRadius: thick,
-            backgroundColor: color,
-            transform: [{ rotate: `${angle}deg` }],
-          }}
-        />
-      );
-    });
+  }
+
+  const deposits = points.map((p) => p.cumContrib);
+  const profits = points.map((p) => p.profitTotal);
+  const yMaxRaw = Math.max(...deposits, ...profits, 1);
+  const yMinRaw = Math.min(...deposits, ...profits, 0);
+  const { ticks } = niceTicks(yMinRaw, yMaxRaw, 4);
+  const yMax = Math.max(yMaxRaw, ticks[ticks.length - 1] ?? yMaxRaw);
+  const yMin = Math.min(0, ticks[0] ?? 0);
+  const yAt = (v: number) => PAD_TOP + H - ((v - yMin) / (yMax - yMin || 1)) * H;
+  // RTL: اولین ماه («از ابتدا») سمت راست
+  const xAt = (i: number) => PAD_LEFT + innerW - (points.length === 1 ? 0 : (i / (points.length - 1)) * innerW);
+
+  const line = (values: number[]) => {
+    const pts = catmullRomPath(values.map((v, i) => ({ x: xAt(i), y: yAt(v) })), 6);
+    return pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
   };
 
+  // برچسب ماه: حداکثر ۵ تا، پلکانی — نقطهٔ آخر («الان») همیشه
+  const step = Math.max(1, Math.ceil(points.length / 5));
+  const labelIdx: number[] = [];
+  for (let i = points.length - 1; i >= 0; i -= step) labelIdx.push(i);
+  const last = points.length - 1;
+
   return (
-    <View style={styles.wrap} onLayout={onLayout}>
-      {width > 0 && n > 0 ? (
-        <>
-          {/* چیپ‌های بازهٔ زمانی */}
-          <View style={styles.chips}>
-            {RANGES.map((r) => {
-              const active = r.key === rangeKey;
-              return (
-                <Pressable
-                  key={r.key}
-                  accessibilityRole="button"
-                  onPress={() => setRangeKey(r.key)}
-                  style={[styles.chip, { borderColor: active ? theme.primary : theme.border }]}
-                >
-                  <ThemedText
-                    type="small"
-                    style={{ fontSize: 10, color: active ? theme.primary : theme.textSecondary, fontWeight: active ? '700' : '500' }}
-                  >
-                    {r.label}
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
-          </View>
+    <View style={[styles.wrap, { width }]}>
+      {/* راهنما */}
+      <View style={styles.legendRow}>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendDot, { backgroundColor: t.primary }]} />
+          <ThemedText type="small" style={styles.legendLabel}>کل واریزی‌ها</ThemedText>
+        </View>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendLine, { backgroundColor: t.success }]} />
+          <ThemedText type="small" style={styles.legendLabel}>سود کلی</ThemedText>
+        </View>
+      </View>
 
-          {/* راهنما */}
-          <View style={styles.legend}>
-            <View style={styles.legendItem}>
-              <View style={[styles.lineSample, { backgroundColor: theme.text }]} />
-              <ThemedText type="small">موجودی کلی</ThemedText>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.lineSample, { backgroundColor: theme.primary }]} />
-              <ThemedText type="small">سود کلی</ThemedText>
-            </View>
-            <ThemedText type="small" themeColor="textSecondary">
-              از آغاز صندوق تا الان · مبالغ به میلیون ریال
+      <View style={[styles.svg, { width, height: H + PAD_TOP + PAD_BOTTOM }]}>
+        {ticks.map((tv) => (
+          <React.Fragment key={tv}>
+            <View
+              style={[
+                styles.tickLine,
+                { top: yAt(tv), left: PAD_LEFT, width: innerW, backgroundColor: t.border },
+              ]}
+            />
+            <ThemedText type="code" style={[styles.tickLabel, { top: yAt(tv) - 6 }]}>
+              {toFaDigits(Math.round(tv / 1_000_000))}
             </ThemedText>
-          </View>
+          </React.Fragment>
+        ))}
 
-          <View style={{ height: LINE_H + AXIS_H, overflow: 'visible' }}>
-            {/* شبکهٔ خط‌چین + برچسب‌های محور چپ */}
-            {ticks.ticks
-              .filter((t) => t <= axisMax)
-              .map((t) => (
-                <View key={t}>
-                  <View style={{ position: 'absolute', left: PAD_L, top: yOf(t) }}>
-                    <DashedLine width={plotW} color={theme.border} />
-                  </View>
-                  <View style={{ position: 'absolute', left: 0, width: PAD_L - 6, top: yOf(t) - 7, alignItems: 'flex-start' }}>
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.tiny}>
-                      {axisM(t)}
-                    </ThemedText>
-                  </View>
-                </View>
-              ))}
-            {/* خط پایه */}
-            <View style={{ position: 'absolute', left: PAD_L, width: plotW, top: LINE_H, height: 1, backgroundColor: theme.border }} />
+        {/* دو خط */}
+        <View style={[styles.lineSvg, { left: 0, top: 0, width, height: H + PAD_TOP + PAD_BOTTOM }]}>
+          <svg width={width} height={H + PAD_TOP + PAD_BOTTOM} style={{ position: 'absolute' } as never}>
+            <path d={line(deposits)} fill="none" stroke={t.primary} strokeWidth={2.6} />
+            <path d={line(profits)} fill="none" stroke={t.success} strokeWidth={2.6} />
+            {deposits.map((v, i) => (
+              <circle key={`d${i}`} cx={xAt(i)} cy={yAt(v)} r={i === last ? 4.5 : 3} fill={t.primary} />
+            ))}
+            {profits.map((v, i) => (
+              <circle key={`p${i}`} cx={xAt(i)} cy={yAt(v)} r={i === last ? 4.5 : 3} fill={t.success} />
+            ))}
+          </svg>
+        </View>
 
-            {/* خط سود کلی (سبز) */}
-            {renderSmooth(theme.primary, 3, cumProfit)}
+        {/* برچسب «میلیون ریال» روی محور */}
+        <ThemedText type="code" style={[styles.unitNote, { top: 2 }]}>مبالغ: میلیون ریال</ThemedText>
 
-            {/* خط موجودی کلی (تیره و کلفت) */}
-            {renderSmooth(theme.text, 3.5, balances)}
+        {/* برچسب مقادیر تجمعی: «کل واریزی‌ها» بالای نقطه، «سود کلی» زیر نقطه — فاصلهٔ امن */}
+        <View style={[styles.valueTag, { right: xAt(last) - 34, top: Math.max(0, yAt(deposits[last]) - 26) }]}>
+          <ThemedText type="code" style={[styles.valueTagText, { color: t.primary }]}>
+            {toFaDigits(Math.round(deposits[last] / 1_000_000))}
+          </ThemedText>
+        </View>
+        <View style={[styles.valueTag, { right: xAt(last) - 34, top: yAt(profits[last]) + 8 }]}>
+          <ThemedText type="code" style={[styles.valueTagText, { color: t.success }]}>
+            {toFaDigits(Math.round(profits[last] / 1_000_000))}
+          </ThemedText>
+        </View>
 
-            {/* نقاط + برچسب مبلغ تا هر ماه */}
-            {shown.map((p, i) => {
-              const x = xAt(i);
-              const yd = Math.max(2, yOf(balances[i]));
-              const yp = Math.max(2, yOf(cumProfit[i]));
-              return (
-                <View key={`pt-${i}`}>
-                  <View style={[styles.dot, { left: x - 3.5, top: yd - 3.5, backgroundColor: theme.text }]} />
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left: Math.min(Math.max(x - 26, 0), width - 52),
-                      width: 52,
-                      top: yd - 17,
-                      alignItems: 'center',
-                    }}
-                  >
-                    <ThemedText type="smallBold" style={[styles.tiny, { color: theme.text }]}>
-                      {rialM(balances[i])}
-                    </ThemedText>
-                  </View>
+        {/* برچسب ماه‌ها */}
+        {labelIdx.map((i) => (
+          <ThemedText
+            key={`x${i}`}
+            type="code"
+            style={[styles.xLabel, { right: Math.min(Math.max(xAt(i) - 16, 0), width - 44), top: H + PAD_TOP + 8 }]}
+          >
+            {monthLabel(points[i].year, points[i].month)}
+          </ThemedText>
+        ))}
+      </View>
 
-                  <View style={[styles.dot, { left: x - 3, top: yp - 3, backgroundColor: theme.primary }]} />
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left: Math.min(Math.max(x - 26, 0), width - 52),
-                      width: 52,
-                      top: yp + 6,
-                      alignItems: 'center',
-                    }}
-                  >
-                    <ThemedText type="smallBold" style={[styles.tiny, { color: theme.primary }]}>
-                      {rialM(cumProfit[i])}
-                    </ThemedText>
-                  </View>
-                </View>
-              );
-            })}
-
-            {/* برچسب ماه‌ها (عددی، پراکنده) */}
-            {shown.map((p, i) => {
-              const every = Math.max(1, Math.ceil(n / 4));
-              if (i % every !== 0 && i !== n - 1) return null;
-              return (
-                <View
-                  key={`ax-${i}`}
-                  style={{
-                    position: 'absolute',
-                    left: Math.min(Math.max(xAt(i) - 24, 0), width - 48),
-                    width: 48,
-                    top: LINE_H + 7,
-                    alignItems: 'center',
-                  }}
-                >
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.tiny}>
-                    {`${toFaDigits(String(p.month).padStart(2, '0'))}/${toFaDigits(String(p.year).slice(-2))}`}
-                  </ThemedText>
-                </View>
-              );
-            })}
-          </View>
-        </>
-      ) : null}
+      <ThemedText type="small" style={[styles.footer, { color: t.textSecondary }]}>
+        «کل واریزی‌ها» = ماندهٔ پایه + واریزی‌های تأییدشده · «سود کلی» = سود قراردادی هر نفر از ابتدا تا هر ماه
+      </ThemedText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: '100%', minHeight: 40 },
-  chips: {
-    width: '100%',
-    flexDirection: 'row-reverse',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: Spacing.one,
-  },
-  chip: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  legend: {
-    width: '100%',
-    flexDirection: 'row-reverse',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: Spacing.two,
-    marginBottom: Spacing.one,
-  },
+  wrap: { alignSelf: 'stretch' },
+  legendRow: { flexDirection: 'row-reverse', gap: 14, marginBottom: 6 },
   legendItem: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
-  lineSample: { width: 18, height: 3, borderRadius: 2 },
-  dot: { position: 'absolute', width: 7, height: 7, borderRadius: 4 },
-  tiny: { fontSize: 9, lineHeight: 12 },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
+  legendLine: { width: 14, height: 3, borderRadius: 2 },
+  legendLabel: { fontSize: 11 },
+  svg: { position: 'relative', alignSelf: 'center' },
+  lineSvg: { position: 'absolute' },
+  tickLine: { position: 'absolute', height: 1 },
+  tickLabel: { position: 'absolute', left: 2, fontSize: 9.5, opacity: 0.65 },
+  unitNote: { position: 'absolute', left: 2, fontSize: 9.5, opacity: 0.6 },
+  xLabel: { position: 'absolute', fontSize: 9.5, opacity: 0.8 },
+  valueTag: { position: 'absolute', minWidth: 40, alignItems: 'center' },
+  valueTagText: { fontSize: 11, fontWeight: '700' },
+  footer: { marginTop: 2, textAlign: 'center', fontSize: 10, lineHeight: 17 },
 });

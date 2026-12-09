@@ -80,7 +80,7 @@ export function pendingOfMember(payments: Payment[], memberId: string, year: num
  * SUMIFS اکسل (شیت ۰۶، خانهٔ B4): مجموع واریزی‌های عضو با ماهِ ≤ ماهِ هدف — از هر ماهی.
  * `review` نوع شمردن را مشخص می‌کند: تأییدشده یا در حال بررسی.
  */
-function sumPaymentsUpTo(payments: Payment[], memberId: string, year: number, month: number, review: Payment['review']): number {
+export function sumPaymentsUpTo(payments: Payment[], memberId: string, year: number, month: number, review: Payment['review']): number {
   const target = year * 12 + month;
   let sum = 0;
   for (const p of payments) {
