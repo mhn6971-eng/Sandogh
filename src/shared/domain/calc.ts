@@ -624,9 +624,12 @@ export function overdueDeposits(data: AppData, today: ISODate = todayISO()): Ove
 export function fundLoanDueInMonth(settings: AppData['settings'], year: number, month: number): number {
   const m = settings.fundLoanMonthlyInstallment;
   const n = settings.fundLoanMonths;
-  if (m <= 0 || n <= 0) return 0;
+  if (n <= 0) return 0;
   const k = compareYearMonth(year, month, settings.fundLoanStartYear, settings.fundLoanStartMonth);
-  return k >= 0 && k < n ? m : 0;
+  if (k < 0 || k >= n) return 0;
+  // فهرست اقساط واقعی (کمی کم‌وزیاد) مقدم است؛ اگر نبود، مبلغ ثابت
+  const entry = settings.fundLoanInstallments?.[k];
+  return entry ? entry.amount : m;
 }
 
   /** برچسب روش‌های تسویه */
@@ -668,8 +671,78 @@ export function settlementBreakdown(loan: Loan, method: SettlementMethod): Settl
 export function fundLoanRemainingTotal(settings: AppData['settings']): number {
   const m = settings.fundLoanMonthlyInstallment;
   const n = settings.fundLoanMonths;
-  if (m <= 0 || n <= 0) return 0;
-  return m * Math.max(0, n - settings.fundLoanPaidMonths);
+  if (n <= 0) return 0;
+  const list = settings.fundLoanInstallments ?? [];
+  let sum = 0;
+  for (let k = 0; k < n; k += 1) {
+    const entry = list[k];
+    const due = entry ? entry.amount : m;
+    const paid = entry ? entry.paid : k < settings.fundLoanPaidMonths;
+    if (!paid && due > 0) sum += due;
+  }
+  return sum;
+}
+
+/** شمار اقساط باقیماندهٔ وام صندوق */
+export function fundLoanRemainingCount(settings: AppData['settings']): number {
+  const n = settings.fundLoanMonths;
+  if (n <= 0) return 0;
+  const list = settings.fundLoanInstallments ?? [];
+  let count = 0;
+  for (let k = 0; k < n; k += 1) {
+    const entry = list[k];
+    const due = entry ? entry.amount : settings.fundLoanMonthlyInstallment;
+    const paid = entry ? entry.paid : k < settings.fundLoanPaidMonths;
+    if (!paid && due > 0) count += 1;
+  }
+  return count;
+}
+
+/* ============================================================
+ * تسویهٔ عضو (اتمام عضویت) — طبق قاعدهٔ صاحب صندوق
+ * پرداختی = «واریزی‌هایی که انجام داده» + «سودِ وام‌هایی که تا امروز دریافت کردیم»
+ * سودِ تعلق‌گرفته ولی وصول‌نشده پرداخت نمی‌شود (درگیر اقساط باقیماندهٔ بانک).
+ * ============================================================ */
+
+export interface MemberSettlementReport {
+  /** «واریزی‌هایی که انجام داده» = ماندهٔ پایه + واریزی‌های تأییدشده */
+  contributions: number;
+  /** «سودِ وام‌هایی که تا امروز دریافت کردیم» = سهم عضو از سودِ وصول‌شده */
+  collectedProfit: number;
+  /** سود تعلق‌گرفته (کل قراردادی عضو — منهای ماه‌های صفرشده) */
+  declaredProfit: number;
+  /** سود تعلق‌گرفته ولی وصول‌نشده — پرداخت نمی‌شود (درگیر اقساط بانک) */
+  withheldProfit: number;
+  /** مبلغ قابل پرداخت هنگام تسویه */
+  payout: number;
+  /** اقساط باقیماندهٔ وام صندوق (بدهی بانک) */
+  bankRemaining: number;
+  /** شمار اقساط باقیماندهٔ بانک */
+  bankRemainingCount: number;
+}
+
+export function memberSettlement(
+  data: AppData,
+  memberId: string,
+  year: number,
+  month: number,
+  today: ISODate = todayISO(),
+): MemberSettlementReport | null {
+  const report = memberReport(data, memberId, year, month, today);
+  if (!report) return null;
+  const contributions = report.totalContributions;
+  const collectedProfit = Math.round(report.shareCount * report.profitPerShareNet);
+  const declaredProfit = report.memberProfit;
+  const withheldProfit = Math.max(0, declaredProfit - collectedProfit);
+  return {
+    contributions,
+    collectedProfit,
+    declaredProfit,
+    withheldProfit,
+    payout: contributions + collectedProfit,
+    bankRemaining: fundLoanRemainingTotal(data.settings),
+    bankRemainingCount: fundLoanRemainingCount(data.settings),
+  };
 }
 
 /** آیا واریز «با تأخیر» (در ماهی بعد از ماهِ خودش) واریز شده است؟ */

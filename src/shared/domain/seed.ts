@@ -30,6 +30,7 @@ export const SETTINGS: AppData['settings'] = {
   fundLoanStartYear: 1405,
   fundLoanStartMonth: 10,
   fundLoanPaidMonths: 0,
+  fundLoanInstallments: [],
   baleBotToken: '', // توکن ربات بله — در «تنظیمات» توسط حسابدار وارد می‌شود
   baleChannelId: '', // کانال گزارشات بله (فیش‌ها و PDFها)
   baleBackupChannel: '', // کانال مخصوص بک‌آپ برنامه در بله

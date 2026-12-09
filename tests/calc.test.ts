@@ -8,7 +8,7 @@
  * اجرا: npx tsx tests/calc.test.ts
  */
 
-import { DUE_STATUS_LABELS, cashThisMonthReport, fundBalanceReport, loanReport, memberLoans, memberReport, monthlyReport } from '../src/shared/domain/calc';
+import { DUE_STATUS_LABELS, cashThisMonthReport, fundBalanceReport, fundLoanRemainingCount, loanReport, memberLoans, memberReport, memberSettlement, monthlyReport } from '../src/shared/domain/calc';
 import { seedData } from '../src/shared/domain/seed';
 import type { Payment } from '../src/shared/domain/types';
 
@@ -262,3 +262,50 @@ if (failures === 0) {
   console.assert(rep.profitPerShare === Math.round(data.settings.totalContractualProfit / rep.totalShares), 'gross-net: gross basis = contractual ÷ shares');
 }
 console.log('gross/net: ✓');
+
+// ————— تسویهٔ عضو (قاعدهٔ صاحب صندوق): واریزی‌ها + سودِ وصول‌شده —————
+{
+  const d = seedData();
+  d.settings.fundLoanMonthlyInstallment = 150_000_000;
+  d.settings.fundLoanMonths = 36;
+  d.settings.fundLoanPaidMonths = 20; // ۱۶ قسط باقی‌مانده
+  d.settings.profitMonths = 10;
+  d.settings.totalContractualProfit = 1_000_000_000;
+  d.members = [
+    {
+      id: 'M1', code: 'M1', username: 'm1', fullName: 'عضو تسویه', fatherName: '—', shares: 2,
+      phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 200_000_000,
+      status: 'active' as const, closedAt: null, profileCompletedAt: null,
+    },
+  ];
+  d.payments = [
+    {
+      id: 'p1', memberId: 'M1', year: 1405, month: 9, amount: 20_000_000, depositDate: '2026-11-20',
+      method: 'card' as const, trackingNumber: 'T1', receiptImage: null, notes: '',
+      review: 'confirmed' as const, reviewedAt: '2026-11-20',
+    },
+  ] as Payment[];
+  d.loans = [
+    {
+      id: 'وام-99', borrowerName: 'عضو تسویه', memberUsername: 'm1', borrowerType: 'member' as const,
+      principal: 1_000_000_000, profit: 200_000_000, installments: 10, paidInstallments: 4,
+      disbursedAt: '2026-09-21', notes: '', status: 'active' as const, closedAt: null,
+    },
+  ];
+  const st = memberSettlement(d, 'M1', 1405, 10, '2026-12-22');
+  console.assert(st !== null, 'settlement: report exists');
+  // واریزی‌ها = پایه ۲۰۰M + واریزی ۲۰M = ۲۲۰M
+  check('تسویه: واریزی‌های انجام‌شده', st!.contributions, 220_000_000);
+  // سود وصول‌شده = ۴ قسط × (۲۰۰M ÷ ۱۰) = ۸۰M ← سهم عضو ۲سهمی = ۸۰M
+  check('تسویه: سودِ وصول‌شده تا امروز', st!.collectedProfit, 80_000_000);
+  // سود تعلق‌گرفته = ۲ × ۵۰۰M = ۱۰۰۰M
+  check('تسویه: سود تعلق‌گرفته', st!.declaredProfit, 1_000_000_000);
+  // وصول‌نشده = ۹۲۰M (پرداخت نمی‌شود)
+  check('تسویه: سود وصول‌نشده (کسری)', st!.withheldProfit, 920_000_000);
+  // مبلغ قابل پرداخت = ۲۲۰M + ۸۰M = ۳۰۰M
+  check('تسویه: مبلغ قابل پرداخت', st!.payout, 300_000_000);
+  // اقساط باقیماندهٔ بانک = ۱۶ ماه
+  check('تسویه: شمار اقساط باقیماندهٔ بانک', fundLoanRemainingCount(d.settings), 16);
+  check('تسویه: باقیماندهٔ بانک', st!.bankRemaining, 16 * 150_000_000);
+}
+console.log('تسویهٔ عضو (واریزی‌ها + سود وصول‌شده): ✓');

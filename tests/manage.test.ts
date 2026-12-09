@@ -127,6 +127,27 @@ const data = seedData();
   d.settings = { ...d.settings, fundLoanPaidMonths: 5 };
   assert.equal(fundLoanRemainingTotal(d.settings), 31 * 150_000_000, 'after 5 paid: 31 left');
 
+  // فهرست اقساط واقعی (کمی کم‌وزیاد): ماه اول پرداخت‌شده، ماه دوم ۱۵۱٫۵M، ماه‌های بعدی از مبلغ ثابت
+  const dl = seedData();
+  dl.settings.fundLoanInstallments = [
+    { amount: 148_000_000, paid: true },
+    { amount: 151_500_000, paid: false },
+  ];
+  assert.equal(fundLoanDueInMonth(dl.settings, 1405, 10), 148_000_000, 'قسط اول از فهرست واقعی');
+  assert.equal(fundLoanDueInMonth(dl.settings, 1405, 11), 151_500_000, 'قسط دوم از فهرست واقعی');
+  assert.equal(fundLoanDueInMonth(dl.settings, 1405, 12), 150_000_000, 'ماه بدون ردیف = مبلغ ثابت');
+  assert.equal(
+    fundLoanRemainingTotal(dl.settings),
+    151_500_000 + 34 * 150_000_000,
+    'باقیمانده = قسط دوم + ۳۴ ماه ثابت (اولی پرداخت‌شده)',
+  );
+  dl.settings.fundLoanInstallments = [
+    { amount: 148_000_000, paid: true },
+    { amount: 151_500_000, paid: true },
+    { amount: 149_000_000, paid: false },
+  ];
+  assert.equal(fundLoanRemainingTotal(dl.settings), 149_000_000 + 33 * 150_000_000, 'با دو پرداخت‌شده در فهرست');
+
   // اثر روی پیش‌بینی ماه بعد (F10): قسط ماه بعد کم می‌شود
   const withLoan = fundBalanceReport(seedData(), 1405, 9);
   const d0 = seedData();

@@ -268,6 +268,11 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       fundLoanStartYear: num(saved.fundLoanStartYear, SETTINGS.fundLoanStartYear),
       fundLoanStartMonth: num(saved.fundLoanStartMonth, SETTINGS.fundLoanStartMonth),
       fundLoanPaidMonths: num(saved.fundLoanPaidMonths, SETTINGS.fundLoanPaidMonths),
+      fundLoanInstallments: Array.isArray(saved.fundLoanInstallments)
+        ? (saved.fundLoanInstallments as { amount?: unknown; paid?: unknown }[])
+            .filter((x) => Number.isFinite(Number(x?.amount)))
+            .map((x) => ({ amount: Math.max(0, Math.round(Number(x.amount))), paid: x.paid === true }))
+        : [],
       baleBotToken: str(saved.baleBotToken),
       baleChannelId: str(saved.baleChannelId),
       baleBackupChannel: str(saved.baleBackupChannel ?? ''),

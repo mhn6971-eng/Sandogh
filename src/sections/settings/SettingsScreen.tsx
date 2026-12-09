@@ -4,8 +4,8 @@
  * ۴) مدیریت وام‌ها (چک و ویرایش مبلغ‌ها، درصد سود، اقساط) · ۵) بله (ارسال خروجی‌ها)
  */
 
-import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -20,6 +20,7 @@ import { UpdateCard } from '@/shared/components/update-card';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
 import { resolveReviewTargets } from '@/shared/domain/reviewers';
+import { fundLoanRemainingCount, fundLoanRemainingTotal, memberSettlement } from '@/shared/domain/calc';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import type { Loan, Member, SettlementMethod } from '@/shared/domain/types';
@@ -27,7 +28,8 @@ import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
 import { runBaleBackup } from '@/shared/utils/drive-backup';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { JALALI_MONTHS, isoToJalali, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -607,9 +609,10 @@ function FundLoanCard() {
   const [startY, setStartY] = useState<number>(s.fundLoanStartYear);
   const [startM, setStartM] = useState<number>(s.fundLoanStartMonth);
   const [saved, setSaved] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
 
-  const remaining =
-    s.fundLoanMonthlyInstallment > 0 ? s.fundLoanMonthlyInstallment * Math.max(0, s.fundLoanMonths - s.fundLoanPaidMonths) : 0;
+  const remaining = fundLoanRemainingTotal(s);
+  const remainingCount = fundLoanRemainingCount(s);
 
   return (
     <Card style={{ gap: Spacing.two }}>
@@ -662,8 +665,12 @@ function FundLoanCard() {
         }}
       />
       <ThemedText type="smallBold">
-        باقیماندهٔ بدهی وام صندوق: <Money value={remaining} /> ({formatNumberFa(Math.max(0, s.fundLoanMonths - s.fundLoanPaidMonths))} قسط)
+        باقیماندهٔ بدهی وام صندوق: <Money value={remaining} /> ({toFaDigits(remainingCount)} قسط)
       </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        اقساط بانک کمی کم‌وزیاد است؟ مبالغ واقعی را ماه‌به‌ماه در «فهرست اقساط» ثبت کنید (مقدم بر مبلغ ثابت).
+      </ThemedText>
+      <AppButton label="📋 فهرست اقساط واقعی بانک" variant="ghost" onPress={() => setScheduleOpen(true)} />
       <AppButton
         label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ وام صندوق'}
         variant="primary"
@@ -693,7 +700,94 @@ function FundLoanCard() {
           setSaved(true);
         }}
       />
+      <FundLoanScheduleEditor visible={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     </Card>
+  );
+}
+
+/** ویرایشگر فهرست اقساط واقعی بانک — ماه‌به‌ماه از ماه شروع (مبالغ کمی کم‌وزیاد) */
+function FundLoanScheduleEditor({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { data, updateSettings } = useApp();
+  const theme = useTheme();
+  const s = data.settings;
+  const [rows, setRows] = useState<{ amount: string; paid: boolean }[]>([]);
+
+  useEffect(() => {
+    if (visible) {
+      setRows((s.fundLoanInstallments ?? []).map((x) => ({ amount: String(x.amount), paid: x.paid })));
+    }
+  }, [visible, s.fundLoanInstallments]);
+
+  const monthLabel = (k: number) => {
+    const total = s.fundLoanStartMonth - 1 + k;
+    const y = s.fundLoanStartYear + Math.floor(total / 12);
+    const m = (total % 12) + 1;
+    return `${JALALI_MONTHS[m - 1]} ${toFaDigits(y)}`;
+  };
+
+  const save = () => {
+    const parsed = rows.map((r) => parseAmount(r.amount));
+    if (parsed.some((x) => x === null)) {
+      alertDialog('مبلغ نامعتبر', 'مبلغ همهٔ اقساط باید عدد معتبر باشد.');
+      return;
+    }
+    updateSettings({
+      fundLoanInstallments: rows.map((r, i) => ({ amount: parsed[i] as number, paid: r.paid })),
+    });
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+        <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six }}>
+          <SectionTitle>📋 فهرست اقساط واقعی بانک</SectionTitle>
+          <ThemedText type="small" themeColor="textSecondary">
+            مبلغ هر قسط را دقیق وارد کنید (کمی کم‌وزیاد اشکالی ندارد) و وضعیت پرداخت را علامت بزنید.
+            ماه‌های بدون ردیف، از «قسط ماهانه» استفاده می‌کنند.
+          </ThemedText>
+          {rows.map((r, k) => (
+            <View key={k} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two }}>
+              <ThemedText type="smallBold" style={{ width: 104 }}>
+                قسط {toFaDigits(k + 1)} · {monthLabel(k)}
+              </ThemedText>
+              <View style={{ flex: 1 }}>
+                <AmountField
+                  label=""
+                  unit="count"
+                  value={r.amount}
+                  onChangeText={(t) => setRows((prev) => prev.map((x, i) => (i === k ? { ...x, amount: t } : x)))}
+                  keyboardType="numeric"
+                />
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setRows((prev) => prev.map((x, i) => (i === k ? { ...x, paid: !x.paid } : x)))}
+              >
+                <Pill label={r.paid ? '✓ پرداخت شد' : 'پرداخت نشده'} tone={r.paid ? 'success' : 'neutral'} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="حذف قسط"
+                hitSlop={8}
+                onPress={() => setRows((prev) => prev.filter((_, i) => i !== k))}
+              >
+                <ThemedText type="smallBold" style={{ color: '#C0392B' }}>✕</ThemedText>
+              </Pressable>
+            </View>
+          ))}
+          <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, marginTop: Spacing.two }}>
+            <AppButton
+              label="＋ افزودن قسط بعدی"
+              variant="ghost"
+              onPress={() => setRows((prev) => [...prev, { amount: '', paid: false }])}
+            />
+            <AppButton label="ذخیرهٔ فهرست" variant="primary" onPress={save} />
+            <AppButton label="بستن" variant="ghost" onPress={onClose} />
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
   );
 }
 
@@ -768,9 +862,11 @@ function MembersManager() {
 
   const closeMembership = (m: Member) => {
     const openLoans = data.loans.filter((l) => l.memberUsername === m.username && l.paidInstallments < l.installments);
+    const t = isoToJalali(todayISO());
+    const st = memberSettlement(data, m.id, t.jy, t.jm);
     confirmDialog(
       'اتمام عضویت و تسویه',
-      `${m.fullName} تسویه می‌شود و از ماه بعد مقرر ماهانه ندارد.${openLoans.length ? `\n⚠️ ${toFaDigits(openLoans.length)} وام باز دارد (${openLoans.map((l) => l.id).join('، ')}).` : ''}`,
+      `${m.fullName} تسویه می‌شود و از ماه بعد مقرر ماهانه ندارد.\n\n💰 مبلغ قابل پرداخت:\n• واریزی‌های انجام‌شده: ${formatRial(st?.contributions ?? 0)}\n• سود وصول‌شده تا امروز (سهم او): ${formatRial(st?.collectedProfit ?? 0)}\n• جمع قابل پرداخت: ${formatRial(st?.payout ?? 0)}\n\nسود تعلق‌گرفتهٔ وصول‌نشده ${formatRial(st?.withheldProfit ?? 0)} پرداخت نمی‌شود — درگیر اقساط باقیماندهٔ بانک (${toFaDigits(st?.bankRemainingCount ?? 0)} قسط).${openLoans.length ? `\n⚠️ ${toFaDigits(openLoans.length)} وام باز دارد (${openLoans.map((l) => l.id).join('، ')}).` : ''}`,
       () => setMemberStatus(m.id, 'closed'),
       { confirmLabel: 'تسویه شد', destructive: true },
     );
