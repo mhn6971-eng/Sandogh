@@ -242,6 +242,8 @@ export interface MemberReport {
   monthlyDistributedPerShare: number;
   /** «سود تقسیم‌شده تا ماه انتخابی» — سهم عضو از استخر ماه‌های سپری‌شده (خالص — منهای صفرشده‌ها) */
   distributedProfit: number;
+  /** «سود این ماه» (ماه انتخابی) — دقیقاً هم‌ارز مدل توزیع؛ صفر برای ماه‌های بعد از تسویهٔ عضو */
+  monthProfit: number;
   /** «سود کلی» = سود قراردادی (ناخالص) + سهم عضو از سودِ کاملِ وامِ داده‌شده (حتی اقساط بعدی) */
   totalProfitAll: number;
   /** «موجودی کلی» = کل واریزی‌ها + سود کلی */
@@ -271,13 +273,15 @@ export function memberReport(
   const baseUntilAban =
     member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
 
-  const totalSharesAll = data.members.reduce((sum, mm) => sum + mm.shares, 0);
   let distributedProfit = 0;
+  let monthProfit = 0;
 
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
   while (compareYearMonth(y, m, year, month) <= 0) {
-    const due = dueOfMember(data.settings, member, y, m);
+    // بعد از ماه «اتمام عضویت و تسویه» نه مقرری هست نه سود (هماهنگ با monthlyReport)
+    const active = memberActiveInMonth(member, y, m);
+    const due = active ? dueOfMember(data.settings, member, y, m) : 0;
     const paid = paidOfMember(data.payments, member.id, y, m);
     const pending = pendingOfMember(data.payments, member.id, y, m);
     const status = dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year: y, month: m, today });
@@ -294,9 +298,15 @@ export function memberReport(
       status,
       profitForfeited,
     });
-    if (!profitForfeited) {
+    if (active && !profitForfeited) {
+      // موتور سود: سهم عضو از استخر ماه = استخر × سهم‌های او ÷ کل سهم‌های فعالِ همان ماه
       const pool = monthlyProfitPool(data.settings, y, m);
-      distributedProfit += totalSharesAll > 0 ? Math.round((pool * member.shares) / totalSharesAll) : 0;
+      const activeShares = data.members.filter((mm) => memberActiveInMonth(mm, y, m)).reduce((s2, mm) => s2 + mm.shares, 0);
+      const share = activeShares > 0 ? Math.round((pool * member.shares) / activeShares) : 0;
+      distributedProfit += share;
+      if (compareYearMonth(y, m, year, month) === 0) monthProfit = share;
+    } else if (compareYearMonth(y, m, year, month) === 0) {
+      monthProfit = 0;
     }
     m += 1;
     if (m > 12) {
@@ -318,7 +328,8 @@ export function memberReport(
   const profitPerShareNet = totalShares > 0 ? Math.round(collectedProfitTotal / totalShares) : 0;
   const monthlyProfitPerShare = data.settings.profitMonths > 0 ? Math.round(profitPerShare / data.settings.profitMonths) : 0;
   // موتور سود: سود تقسیمی ماهانهٔ هر سهم = استخر ماه ÷ کل سهم‌ها («سود قراردادی» فقط نمایشی است)
-  const monthlyDistributedPerShare = totalShares > 0 ? Math.round(monthlyProfitPool(data.settings, year, month) / totalShares) : 0;
+  const selectedActiveShares = data.members.filter((mm) => memberActiveInMonth(mm, year, month)).reduce((s2, mm) => s2 + mm.shares, 0);
+  const monthlyDistributedPerShare = selectedActiveShares > 0 ? Math.round(monthlyProfitPool(data.settings, year, month) / selectedActiveShares) : 0;
   const forfeitedMonths = rows.filter((r) => r.profitForfeited).length;
   const forfeitedProfit = forfeitedMonths * member.shares * monthlyProfitPerShare;
   const memberProfit = Math.max(0, member.shares * profitPerShare - forfeitedProfit);
@@ -362,6 +373,7 @@ export function memberReport(
     profitPerShareNet,
     monthlyDistributedPerShare,
     distributedProfit,
+    monthProfit,
     totalProfitAll,
     combinedWithOnLoan: totalContributions + totalProfitAll,
     monthlyProfitPerShare,
@@ -1004,13 +1016,15 @@ export interface CashReconciliation {
   openingFromMembers: number;
   /** واریزی‌های تأییدشده از ابتدا */
   depositsConfirmed: number;
-  /** وصول اقساط با فیش تاریخ‌دار از ابتدا */
+  /** وصول اقساط با فیش تاریخ‌دار از ابتدا (اطلاعاتی — نقد واقعی) */
   collectedWithReceipt: number;
+  /** سودِ اقساط پرداخت‌شده تا امروز (اقلام اعلامی) — طبق مدل «دارایی صندوق» تنها رشد مانده */
+  profitPortionPaid: number;
   /** هزینه‌های ثبت‌شده */
   expenses: number;
   /** اقساط بانکِ پرداخت‌شده (طبق فهرست/ماه‌های پرداختی) */
   bankPaid: number;
-  /** ماندهٔ محاسبه‌شده از گردش ثبت‌شده */
+  /** ماندهٔ محاسبه‌شده (مدل دارایی صندوق) = پایه + واریزی‌ها + سود اقساط − هزینه‌ها − اقساط بانک */
   computed: number;
   /** ماندهٔ اعلامی شما */
   announced: number;
@@ -1019,8 +1033,11 @@ export interface CashReconciliation {
 }
 
 /**
- * «تطبیق حساب»: ماندهٔ اعلامی شما در برابر مانده‌ای که از گردش ثبت‌شده حساب می‌شود.
- * تفاوت غیر صفر می‌تواند از موارد خارج از برنامه (مثل تسویه‌های نقدی ثبت‌نشده یا ماندهٔ اولیهٔ بانک) باشد.
+ * «تطبیق حساب»: ماندهٔ اعلامی شما در برابر ماندهٔ محاسبه‌شده — طبق انتخاب صاحب صندوق، **مدل «دارایی صندوق»**:
+ * وام‌های داده‌شده جز دارایی‌اند و از مانده کم نمی‌شوند؛ اصل قسط‌های برگشتی فقط تبدیل دارایی
+ * (طلب ← نقد) است و تنها **سودِ اقساط پرداخت‌شده** به مانده اضافه می‌شود.
+ * = پایه + واریزی‌های تأییدشده + سودِ اقساط − هزینه‌ها − اقساط بانکِ پرداخت‌شده.
+ * تفاوت غیر صفر می‌تواند از موارد خارج از برنامه (ماندهٔ اولیهٔ بانک، تسویه‌های نقدی ثبت‌نشده و…) باشد.
  */
 export function cashReconciliation(data: AppData, today: ISODate = todayISO()): CashReconciliation {
   const openingFromMembers = data.members.reduce((sum, m) => {
@@ -1029,6 +1046,12 @@ export function cashReconciliation(data: AppData, today: ISODate = todayISO()): 
   }, 0);
   const depositsConfirmed = data.payments.filter((p) => (p.review ?? 'confirmed') === 'confirmed').reduce((sum, p) => sum + p.amount, 0);
   const collectedWithReceipt = data.installmentReceipts.reduce((sum, r) => sum + r.amount, 0);
+  // طبق مدل «دارایی صندوق»: تنها سودِ اقساط پرداخت‌شده (اقلام اعلامی) رشد مانده است؛
+  // اصل قسط‌های برگشتی تبدیل دارایی (طلب ← نقد) است و دوباره حساب نمی‌شود.
+  const profitPortionPaid = data.loans.reduce((sum, l) => {
+    const perProfit = l.installments > 0 ? l.profit / l.installments : 0;
+    return sum + l.paidInstallments * perProfit;
+  }, 0);
   const expenses = data.expenses.reduce((sum, e) => sum + e.amount, 0);
   // اقساط بانکِ پرداخت‌شده = جمعِ قسط‌های علامت‌خورده (فهرست) + ماه‌های پرداختیِ بدون ردیف
   let bankPaid = 0;
@@ -1042,12 +1065,13 @@ export function cashReconciliation(data: AppData, today: ISODate = todayISO()): 
       if (paid && due > 0) bankPaid += due;
     }
   }
-  const computed = openingFromMembers + depositsConfirmed + collectedWithReceipt - expenses - bankPaid;
+  const computed = openingFromMembers + depositsConfirmed + profitPortionPaid - expenses - bankPaid;
   const announced = data.settings.announcedAccountBalance;
   return {
     openingFromMembers,
     depositsConfirmed,
     collectedWithReceipt,
+    profitPortionPaid,
     expenses,
     bankPaid,
     computed,

@@ -78,17 +78,18 @@ export default function BalanceScreen() {
     alertDialog(
       '🔄 تطبیق حساب',
       `ماندهٔ اعلامی شما: ${formatRial(rec.announced)} ریال\n\n` +
-        `ماندهٔ محاسبه‌شده از گردش ثبت‌شده:\n` +
+        `ماندهٔ محاسبه‌شده (مدل «دارایی صندوق»):\n` +
         `• ماندهٔ پایهٔ اعضا (سرمایهٔ اولیه): ${formatRial(rec.openingFromMembers)}\n` +
         `• + واریزی‌های تأییدشده: ${formatRial(rec.depositsConfirmed)}\n` +
-        `• + وصول اقساط با فیش: ${formatRial(rec.collectedWithReceipt)}\n` +
+        `• + سودِ اقساط پرداخت‌شده تا امروز: ${formatRial(rec.profitPortionPaid)}\n` +
         `• − هزینه‌ها: ${formatRial(rec.expenses)}\n` +
         `• − اقساط بانکِ پرداخت‌شده: ${formatRial(rec.bankPaid)}\n` +
         `• = ماندهٔ محاسبه‌شده: ${formatRial(rec.computed)} ریال\n\n` +
-        `مغایرت (اعلامی − محاسبه‌شده): ${formatRial(rec.diff)} ریال\n\n` +
+        `مغایرت (اعلامی − محاسبه‌شده): ${formatRial(rec.diff)} ریال\n` +
+        `ℹ️ وصول نقدی اقساط با فیش (اطلاعاتی): ${formatRial(rec.collectedWithReceipt)} ریال\n\n` +
         (rec.diff === 0
           ? '✅ حساب‌ها می‌خواند.'
-          : 'اگر تفاوت صفر نیست، مواردی خارج از ثبتِ برنامه دخیل‌اند (مثل تسویه‌های نقدی، ماندهٔ اولیهٔ بانک یا مبالغی که ثبت نشده‌اند).'),
+          : 'طبق انتخاب شما، وام‌های داده‌شده جز دارایی صندوق‌اند و از مانده کم نمی‌شوند؛ اصل قسط‌های برگشتی تبدیل دارایی است و فقط سودشان اضافه می‌شود. اگر باز هم تفاوت ماند، مواردی خارج از ثبتِ برنامه دخیل‌اند (مثل ماندهٔ اولیهٔ بانک یا تسویه‌های نقدی ثبت‌نشده).'),
     );
   };
   const nextMonthName = JALALI_MONTHS[ERA_START.month]; // ماه بعد آذر = دی

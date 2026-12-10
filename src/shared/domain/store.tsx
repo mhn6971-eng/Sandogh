@@ -679,10 +679,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
           // push یا force-push
           if (plan.action === 'force-push') {
-            // پیش از بازنویسی، نسخهٔ سرور پشتیبان گرفته می‌شود
+            // پیش از بازنویسی، نسخهٔ سرور پشتیبان گرفته می‌شود؛
+            // اگر پشتیبان ذخیره نشود، چیزی بازنویسی نمی‌شود (داده‌ای از دست نمی‌رود).
+            let backupOk = true;
             await saveConflictBackup(plan.server.data).catch(() => {
-              throw new Error('backup');
+              backupOk = false;
             });
+            if (!backupOk) {
+              return 'پشتیبانِ نسخهٔ سرور ذخیره نشد — برای اینکه چیزی از دست نرود، بازنویسی انجام نشد. فضای ذخیرهٔ دستگاه را خالی کنید و دوباره «بروزرسانی اطلاعات» را بزنید.';
+            }
           }
           const posted = await cloudPost(cfg, data, plan.baseRevision);
           if (!posted.ok) {

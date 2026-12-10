@@ -8,6 +8,7 @@
 
 import type { AppData, ISODate, Member } from './types';
 import {
+  memberActiveInMonth,
   compareYearMonth,
   dueOfMember,
   effectivePaidInstallments,
@@ -124,12 +125,13 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
   // کسری و سود ماهانه (از آذر ۱۴۰۵ تا ماه جاری شمسی — فقط ماه‌های واقعی)
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
-  const totalShares = data.members.reduce((sum, mm) => sum + mm.shares, 0);
-  // موتور سود: سود تقسیمی ماهانه = استخر ماه (خالصِ قسط‌های چرخه) ÷ کل سهم‌ها
+  // موتور سود: سود تقسیمی ماهانه = استخر ماه (خالصِ قسط‌های چرخه) ÷ کل سهم‌های فعالِ همان ماه
   let guard = 0;
   while (y * 12 + m <= todayKey && guard < 1200) {
     guard += 1;
-    const due = dueOfMember(data.settings, member, y, m);
+    // بعد از ماه «اتمام عضویت و تسویه» نه مقرری هست نه سود
+    const active = memberActiveInMonth(member, y, m);
+    const due = active ? dueOfMember(data.settings, member, y, m) : 0;
     const paid = paidOfMember(data.payments, member.id, y, m);
     const shortage = shortageOf(due, paid);
     if (shortage > 0) {
@@ -146,9 +148,11 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
       });
     }
     // فرمول دقیقاً مطابق calc.ts: سود ماهانهٔ هر سهم = (سود قراردادی ÷ کل سهم‌ها) ÷ profitMonths
-    const profit = isProfitForfeited(data, member, y, m, today)
-      ? 0
-      : Math.round((monthlyProfitPool(data.settings, y, m) * member.shares) / (totalShares || 1));
+    const activeShares = data.members.filter((mm) => memberActiveInMonth(mm, y, m)).reduce((s2, mm) => s2 + mm.shares, 0);
+    const profit =
+      !active || isProfitForfeited(data, member, y, m, today)
+        ? 0
+        : Math.round((monthlyProfitPool(data.settings, y, m) * member.shares) / (activeShares || 1));
     if (profit > 0) {
       raws.push({
         dateLabel: jalaliMonthLabel(y, m),

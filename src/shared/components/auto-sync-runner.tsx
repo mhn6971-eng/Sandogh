@@ -66,6 +66,11 @@ export function AutoSyncRunner() {
   const lastBackupRef = useRef(0);
   const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
+  /** تازه‌ترین داده/تابع — تا چرخهٔ ۳۰ ثانیه‌ای هرگز نسخهٔ کهنه را push/پشتیبانی نکند */
+  const latestRef = useRef({ data, syncData });
+  useEffect(() => {
+    latestRef.current = { data, syncData };
+  });
 
   useEffect(() => {
     if (!user || Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -92,17 +97,18 @@ export function AutoSyncRunner() {
         /* وضعیت نسخه فرعی است */
       }
       try {
-        const message = await syncData();
+        const message = await latestRef.current.syncData();
         parts.push(message);
       } catch {
         parts.push('همگام‌سازی ناموفق');
       }
-      // پشتیبان درایو/بله هر ۵ دقیقه (نه در هر چرخهٔ ۳۰ ثانیه‌ای)
-      if (data.settings.autoDriveBackup && Date.now() - lastBackupRef.current > AUTO_BACKUP_INTERVAL_MS) {
+      // پشتیبان درایو/بله هر ۵ دقیقه (نه در هر چرخهٔ ۳۰ ثانیه‌ای) — با تازه‌ترین داده
+      const fresh = latestRef.current.data;
+      if (fresh.settings.autoDriveBackup && Date.now() - lastBackupRef.current > AUTO_BACKUP_INTERVAL_MS) {
         lastBackupRef.current = Date.now();
         try {
-          parts.push(await runDriveBackup(data.settings, data));
-          const baleRes = await runBaleBackup(data.settings, data);
+          parts.push(await runDriveBackup(fresh.settings, fresh));
+          const baleRes = await runBaleBackup(fresh.settings, fresh);
           if (baleRes) parts.push(baleRes.message);
         } catch {
           parts.push('درایو: خطا');
@@ -118,7 +124,6 @@ export function AutoSyncRunner() {
       clearTimeout(first);
       clearInterval(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   if (!updateReady) return null;

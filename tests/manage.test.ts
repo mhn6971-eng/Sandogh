@@ -13,6 +13,7 @@ import {
   onLoanNetMonthly,
   isPaymentLate,
   memberActiveInMonth,
+  memberReport,
   monthlyReport,
   overdueDeposits,
   dueOfMember,
@@ -189,6 +190,29 @@ const data = seedData();
   assert.equal(isPaymentLate({ ...base, depositDate: '2026-12-25' }), true, 'paid in Dey for Azar = late');
   assert.equal(isPaymentLate({ ...base, depositDate: '2026-12-06' }), false, 'paid within Azar = on time');
   assert.equal(isPaymentLate({ ...base, depositDate: null }), false, 'no date = not judged');
+}
+
+
+// ————— کارنامه بعد از تسویه: نه مقرری افسانه‌ای، نه سود ادامه‌دار —————
+{
+  const d = seedData();
+  d.members = d.members.map((m) => (m.username === 'N008' ? { ...m, status: 'closed' as const, closedAt: '2027-01-22' } : m)); // تسویه 1405/11
+  const n008 = d.members.find((m) => m.username === 'N008')!;
+  const rep = memberReport(d, n008.id, 1405, 12, '2027-03-22')!;
+  const row12 = rep.rows.find((r) => r.year === 1405 && r.month === 12)!;
+  assert.equal(row12.due, 0, 'after closure: no due in memberReport');
+  assert.equal(row12.shortage ?? 0, 0, 'after closure: no shortage');
+  assert.equal(row12.status, 'future', 'after closure: row is neutral');
+  assert.equal(rep.monthProfit, 0, 'after closure: no month profit');
+  const row11 = rep.rows.find((r) => r.year === 1405 && r.month === 11)!;
+  assert.equal(row11.due, n008.shares * 40_000_000, 'closure month still due');
+  // ماه بعد از تسویه: استخر فقط بین سهم‌های فعال تقسیم می‌شود (بدون نشت)
+  // («دی» با این تاریخ هنوز تمام نشده → سود صفر نمی‌شود)
+  const other = d.members.find((m) => m.status !== 'closed')!;
+  const repOther = memberReport(d, other.id, 1405, 12, '2027-03-01')!;
+  const activeShares = d.members.filter((mm) => memberActiveInMonth(mm, 1405, 12)).reduce((s2, mm) => s2 + mm.shares, 0);
+  assert.equal(repOther.monthProfit, Math.round((450_000_000 * other.shares) / activeShares), 'pool splits among active shares only');
+  assert.equal(repOther.distributedProfit > 0, true, 'active member keeps earning');
 }
 
 console.log('manage tests passed ✓');

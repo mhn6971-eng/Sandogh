@@ -3,7 +3,7 @@ import assert from 'node:assert';
 
 import { memberLedger } from '../src/shared/domain/ledger';
 import { memberReport } from '../src/shared/domain/calc';
-import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
+import { SETTINGS, seedAccounts, seedData, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
 import type { AppData, Payment } from '../src/shared/domain/types';
 
 function makeData(): AppData {
@@ -97,5 +97,16 @@ console.log('جدا بودن دسته‌ها + ترتیب زمانی: ✓');
   assert.strictEqual(sepRows.length, 2, 'هر واریز باید ردیف جدا داشته باشد (دو واریز = دو ردیف)');
 }
 console.log('واریز چندنوبتی = چند ردیف: ✓');
+
+
+// ————— دفتر عضو بعد از تسویه: بدون ردیف کسری/سود افسانه‌ای —————
+{
+  const d = seedData();
+  d.members = d.members.map((mm) => (mm.username === 'N008' ? { ...mm, status: 'closed' as const, closedAt: '2027-01-22' } : mm)); // تسویه 1405/11
+  const n008 = d.members.find((mm) => mm.username === 'N008')!;
+  const led = memberLedger(d, n008, '2027-03-22');
+  const lateRows = led.rows.filter((r) => r.year * 12 + r.month > 1405 * 12 + 11 && (r.kind === 'shortage' || r.kind === 'profit'));
+  assert.equal(lateRows.length, 0, 'ledger: no shortage/profit rows after closure month');
+}
 
 console.log('🎉 آزمون کیف پول سبز است.');

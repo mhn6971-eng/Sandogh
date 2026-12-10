@@ -180,7 +180,7 @@ export default function MemberReportScreen() {
                   </View>
                   <InfoRow
                     label="سود این ماه (سهم از استخر)"
-                    value=<Money value={report.shareCount * report.monthlyDistributedPerShare} />
+                    value=<Money value={report.monthProfit} />
                     tone={theme.primary}
                   />
                   <InfoRow label="کل واریزی‌ها تا امروز" value=<Money value={report.totalContributions} /> />
@@ -206,7 +206,7 @@ export default function MemberReportScreen() {
                       `مقرر ماه: ${formatRial(report.selectedDue)} ریال\n` +
                       `واریزی تأییدشده: ${formatRial(report.selectedPaid)} ریال\n` +
                       `وضعیت: ${DUE_STATUS_LABELS[report.selectedStatus]}\n` +
-                      `سود این ماه: ${formatRial(report.shareCount * report.monthlyDistributedPerShare)} ریال\n` +
+                      `سود این ماه: ${formatRial(report.monthProfit)} ریال\n` +
                       `کل واریزی‌ها تا امروز: ${formatRial(report.totalContributions)} ریال\n` +
                       `سودِ تا امروز: ${formatRial(report.distributedProfit)} ریال\n` +
                       `موجودی کلی: ${formatRial(report.combinedWithOnLoan)} ریال`;
