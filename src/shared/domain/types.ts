@@ -157,6 +157,8 @@ export interface FundSettings {
   onLoanMonths: number;
   /** درصد سود وامِ داده‌شده (مثلاً ۲۰) */
   onLoanRatePercent: number;
+  /** فهرست اقساط واقعی «وامِ داده‌شده» (اقساط باقی‌مانده) — ماه‌به‌ماه از ماه شروع؛ مقدم بر مبلغ ثابت */
+  onLoanInstallments: { amount: number; paid: boolean }[];
   /** توکن ربات بله (فقط حسابدار) — برای ارسال خروجی‌ها به کانال صندوق */
   baleBotToken: string;
   /** شناسهٔ کانال بله (مثلاً @channel یا عدد) */

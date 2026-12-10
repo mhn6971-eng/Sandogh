@@ -147,7 +147,7 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 const bal = fundBalanceReport(data, 1405, 9, '2026-12-21');
 check('B5: پول در حساب‌ها (اعلامی)', bal.announcedBalance, 6_770_439_000);
 check('D5: اقساط باقی‌مانده نزد مردم (شامل وامِ داده‌شده)', bal.remainingInstallmentsTotal, 42_082_400_000);
-check('D6: سود کل قراردادهای وام', bal.totalProfitContracts, 9_438_000_000);
+check('D6: سود کل قراردادهای وام (شامل وامِ داده‌شده)', bal.totalProfitContracts, 10_438_000_000);
 check('F6: سود متناظر اقساط پرداخت‌شده', bal.paidProfitPortionTotal, 3_257_600_000);
 check('F7: جمع هزینه‌ها', bal.expensesTotal, 0);
 check('F5: حساب + اصل طلب بازپرداخت‌نشده − هزینه', bal.balancePlusReceivables, 36_672_439_000);

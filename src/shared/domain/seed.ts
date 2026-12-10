@@ -33,7 +33,8 @@ export const SETTINGS: AppData['settings'] = {
   fundLoanInstallments: [],
   onLoanPrincipal: 5_000_000_000, // ۵۰۰ میلیون تومان — پاس‌ترو (جز موجودی صندوق نیست)
   onLoanMonths: 10,
-  onLoanRatePercent: 20, // پیش‌فرض ۲۰ درصد
+  onLoanRatePercent: 20,
+  onLoanInstallments: [], // اقساط باقی‌ماندهٔ وامِ داده‌شده — خالی = مبلغ ثابت ماهانه // پیش‌فرض ۲۰ درصد
   baleBotToken: '', // توکن ربات بله — در «تنظیمات» توسط حسابدار وارد می‌شود
   baleChannelId: '', // کانال گزارشات بله (فیش‌ها و PDFها)
   baleBackupChannel: '', // کانال مخصوص بک‌آپ برنامه در بله

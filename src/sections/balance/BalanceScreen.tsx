@@ -93,13 +93,11 @@ export default function BalanceScreen() {
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>موجودی صندوق — خالص و ناخالص</SectionTitle>
-          <InfoRow label="موجودی خالص" value=<Money value={report.netBalance} /> strong />
-          <InfoRow label="موجودی ناخالص" value=<Money value={report.grossBalance} /> strong tone={theme.primary} />
+          <SectionTitle>موجودی صندوق</SectionTitle>
+          <InfoRow label="موجودی صندوق (شامل وام‌ها و وامِ داده‌شده)" value=<Money value={report.grossBalance} /> strong tone={theme.primary} />
           <ThemedText type="small" themeColor="textSecondary">
-            «خالص» یعنی فقط آنچه اکنون واقعاً نزد صندوق است (ماندهٔ اعلامی حساب‌ها منهای هزینه‌های ثبت‌شده) — بدون طلب‌هایی
-            که هنوز وصول نشده. «ناخالص» یعنی همین موجودی خالص «به‌علاوهٔ» طلبکاری وام‌ها: یعنی اقساطی که هنوز از
-            وام‌گیرنده‌ها گرفته نشده و قرار است بعداً وصول و حساب شود. پس ناخالص = خالص + اقساط وصول‌نشده.
+            این یک عدد، همه چیز است: پول نقدِ حساب‌ها + طلبکاری وام‌ها (شامل ۵۰۰ میلیون وامِ داده‌شده و اقساط بعدی‌اش).
+            اقساطی که هر ماه وصول می‌شود، ماه‌به‌ماه از این مبلغ کم می‌شود.
           </ThemedText>
         </Card>
 
@@ -179,8 +177,8 @@ export default function BalanceScreen() {
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>🔍 بازبینی مانده</SectionTitle>
           <ThemedText type="small" themeColor="textSecondary">
-            با «ثبت تأییدیه»، ماندهٔ فعلی (خالص و ناخالص) همراه با تاریخ و نام شما ذخیره می‌شود تا مانده در طول زمان قابل
-            رهگیری و مقایسه باشد. اعداد بالا (اعلامی، خالص، ناخالص) مبنای همین بازبینی است.
+            با «ثبت تأییدیه»، ماندهٔ فعلی همراه با تاریخ و نام شما ذخیره می‌شود تا مانده در طول زمان قابل
+            رهگیری و مقایسه باشد. اعداد بالا (اعلامی، موجودی) مبنای همین بازبینی است.
           </ThemedText>
           <TextField label="یادداشت بازبینی (اختیاری)" value={reviewNote} onChangeText={setReviewNote} placeholder="مثلاً تطبیق با فیش بانکی" />
           <AppButton
@@ -209,7 +207,7 @@ export default function BalanceScreen() {
                     {JALALI_MONTHS[r.month - 1]} {toFaDigits(r.year)}
                   </ThemedText>
                   <ThemedText type="small" style={{ width: '40%' }}>
-                    خالص: <Money value={r.netBalance} /> · ناخالص: <Money value={r.grossBalance} />
+                    موجودی: <Money value={r.grossBalance} />
                   </ThemedText>
                   {r.note ? (
                     <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%' }}>

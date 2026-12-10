@@ -220,7 +220,7 @@ if (!okCollected) failures += 1;
 
 const bal = fundBalanceReport(data, 1405, 9, '2026-12-21');
 check('پول در حساب‌ها (اعلامی)', bal.announcedBalance, 6_770_439_000);
-check('سود کل قراردادهای وام', bal.totalProfitContracts, 9_438_000_000);
+check('سود کل قراردادهای وام (شامل سودِ کامل وامِ داده‌شده)', bal.totalProfitContracts, 10_438_000_000);
 check('سود متناظر اقساط پرداخت‌شدهٔ اعلامی', bal.paidProfitPortionTotal, 3_257_600_000);
 check('اصل طلبِ هنوز بازپرداخت‌نشده', bal.unpaidPrincipalTotal, 29_902_000_000);
 check('حساب + اصل طلب − هزینهٔ جدید', bal.balancePlusReceivables, 36_672_439_000);
@@ -316,5 +316,9 @@ console.log('gross/net: ✓');
   // اقساط باقیماندهٔ بانک = ۱۶ ماه
   check('تسویه: شمار اقساط باقیماندهٔ بانک', fundLoanRemainingCount(d.settings), 16);
   check('تسویه: باقیماندهٔ بانک', st!.bankRemaining, 16 * 150_000_000);
+  // سهم عضو (۲ از ۲ سهم) از ماندهٔ بدهی بانک = کل آن
+  check('تسویه: سهم از ماندهٔ بدهی بانک', st!.bankShare, 16 * 150_000_000);
+  // قابل پرداخت نهایی = ۶۷۰M − ۲۴۰۰M → کف صفر (کل بدهی بانک بر عهدهٔ همین تنها عضو)
+  check('تسویه: قابل پرداخت نهایی (پس از کسر بدهی بانک)', st!.netPayout, 0);
 }
 console.log('تسویهٔ عضو (واریزی‌ها + سود وصول‌شده): ✓');

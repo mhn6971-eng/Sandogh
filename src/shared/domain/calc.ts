@@ -242,6 +242,10 @@ export interface MemberReport {
   monthlyDistributedPerShare: number;
   /** «سود تقسیم‌شده تا ماه انتخابی» — سهم عضو از استخر ماه‌های سپری‌شده (خالص — منهای صفرشده‌ها) */
   distributedProfit: number;
+  /** «سود کلی» = سود قراردادی (ناخالص) + سهم عضو از سودِ کاملِ وامِ داده‌شده (حتی اقساط بعدی) */
+  totalProfitAll: number;
+  /** «موجودی کلی» = کل واریزی‌ها + سود کلی */
+  combinedWithOnLoan: number;
   /** تعداد ماه‌هایی که سودشان صفر شده (عدم واریز تا پایان ماه) */
   forfeitedMonths: number;
   /** جمع سود صفرشدهٔ این عضو */
@@ -319,6 +323,13 @@ export function memberReport(
   const forfeitedProfit = forfeitedMonths * member.shares * monthlyProfitPerShare;
   const memberProfit = Math.max(0, member.shares * profitPerShare - forfeitedProfit);
 
+  // «سود کلی» (نمایشی) = سود قراردادی ناخالص + سهم عضو از سودِ کامل وامِ داده‌شده (اقساط بعدی هم حساب می‌شود)
+  const onLoanProfitShare =
+    totalShares > 0
+      ? Math.round((Math.max(0, onLoanStatus(data.settings, today).contract - data.settings.onLoanPrincipal) * member.shares) / totalShares)
+      : 0;
+  const totalProfitAll = memberProfit + forfeitedProfit + onLoanProfitShare;
+
   const selectedDue = dueOfMember(data.settings, member, year, month);
   const selectedPaid = paidOfMember(data.payments, member.id, year, month);
   const selectedPending = pendingOfMember(data.payments, member.id, year, month);
@@ -351,6 +362,8 @@ export function memberReport(
     profitPerShareNet,
     monthlyDistributedPerShare,
     distributedProfit,
+    totalProfitAll,
+    combinedWithOnLoan: totalContributions + totalProfitAll,
     monthlyProfitPerShare,
     forfeitedMonths,
     forfeitedProfit,
@@ -549,13 +562,9 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
     .filter((rc) => rc.date && inJalaliMonth(rc.date, year, month))
     .reduce((s, rc) => s + rc.amount, 0);
 
-  // «وامِ داده‌شده» (۵۰۰ میلیون): جزءِ «کل وام‌ها» است، نه «موجودی صندوق»
+  // «وامِ داده‌شده» (۵۰۰ میلیون): جزءِ «کل وام‌ها» و (طبق قرار دستهٔ ۵۴) جزءِ «موجودی صندوق» (ناخالص) است
   const onLoan = onLoanStatus(data.settings, today);
-  const onLoanDueThisMonth =
-    compareYearMonth(year, month, data.settings.fundLoanStartYear, data.settings.fundLoanStartMonth) >= 0 &&
-    compareYearMonth(year, month, data.settings.fundLoanStartYear, data.settings.fundLoanStartMonth + data.settings.onLoanMonths - 1) <= 0
-      ? onLoan.monthly
-      : 0;
+  const onLoanDueThisMonth = onLoanDueInMonth(data.settings, year, month);
 
   return {
     rows,
@@ -716,6 +725,14 @@ export function onLoanNetMonthly(settings: AppData['settings'], year: number, mo
   return Math.max(0, onLoanMonthlyInstallment(settings) - fundLoanDueInMonth(settings, year, month));
 }
 
+/** قسط ماهانهٔ «وامِ داده‌شده» در ماه داده‌شده — فهرست واقعی (اقساط باقی‌مانده) مقدم؛ وگرنه مبلغ ثابت (چرخه تکرار می‌شود) */
+export function onLoanDueInMonth(settings: AppData['settings'], year: number, month: number): number {
+  const k = compareYearMonth(year, month, settings.fundLoanStartYear, settings.fundLoanStartMonth);
+  if (k < 0) return 0;
+  const entry = settings.onLoanInstallments?.[k];
+  return entry ? entry.amount : onLoanMonthlyInstallment(settings);
+}
+
 /**
  * استخر سود ماهانهٔ قابل تقسیم بین اعضا (موتور سود) = خالصِ قسط‌های چرخه پس از شروع آن.
  * «سود قراردادی کل» فقط برای نمایش است؛ مبنای سود ماهانه/تقسیمی/تسویه همین استخر است.
@@ -723,7 +740,7 @@ export function onLoanNetMonthly(settings: AppData['settings'], year: number, mo
 export function monthlyProfitPool(settings: AppData['settings'], year: number, month: number): number {
   const k = compareYearMonth(year, month, settings.fundLoanStartYear, settings.fundLoanStartMonth);
   if (k < 0) return 0;
-  return onLoanNetMonthly(settings, year, month);
+  return Math.max(0, onLoanDueInMonth(settings, year, month) - fundLoanDueInMonth(settings, year, month));
 }
 
 /**
@@ -734,12 +751,26 @@ export function monthlyProfitPool(settings: AppData['settings'], year: number, m
 export function onLoanStatus(settings: AppData['settings'], today: ISODate = todayISO()) {
   const monthly = onLoanMonthlyInstallment(settings);
   const n = Math.max(0, settings.onLoanMonths);
-  const contract = monthly * n;
   const t = isoToJalali(today);
   const startIdx = settings.fundLoanStartYear * 12 + settings.fundLoanStartMonth;
   const nowIdx = t.jy * 12 + t.jm;
   const elapsedMonths = Math.min(n, Math.max(0, nowIdx - startIdx + 1));
-  return { monthly, contract, elapsedMonths, remainingMonths: n - elapsedMonths, remaining: monthly * (n - elapsedMonths) };
+  const list = settings.onLoanInstallments ?? [];
+  let contract = monthly * n;
+  let remaining = monthly * (n - elapsedMonths);
+  if (list.length > 0) {
+    // فهرست واقعی (اقساط باقی‌مانده) مقدم است
+    contract = 0;
+    remaining = 0;
+    for (let k = 0; k < n; k += 1) {
+      const entry = list[k];
+      const due = entry ? entry.amount : monthly;
+      const paid = entry ? entry.paid : k < elapsedMonths;
+      contract += due;
+      if (!paid && due > 0) remaining += due;
+    }
+  }
+  return { monthly, contract, elapsedMonths, remainingMonths: n - elapsedMonths, remaining };
 }
 
 /** شمار اقساط باقیماندهٔ وام صندوق */
@@ -766,6 +797,10 @@ export function fundLoanRemainingCount(settings: AppData['settings']): number {
 export interface MemberSettlementReport {
   /** «واریزی‌هایی که انجام داده» = ماندهٔ پایه + واریزی‌های تأییدشده */
   contributions: number;
+  /** سهم عضو (به نسبت سهم‌ها) از ماندهٔ بدهی بانک */
+  bankShare: number;
+  /** «قابل پرداخت نهایی» = واریزی‌ها + سودِ تا امروز − سهم بدهی بانک (کف صفر) */
+  netPayout: number;
   /** «سودِ وام‌هایی که تا امروز دریافت کردیم» = سودِ تقسیم‌شده تا امروز (سهم عضو از استخر ماه‌ها) */
   collectedProfit: number;
   /** سود تعلق‌گرفته (کل قراردادی عضو — منهای ماه‌های صفرشده) */
@@ -794,14 +829,20 @@ export function memberSettlement(
   const collectedProfit = report.distributedProfit;
   const declaredProfit = report.memberProfit; // «سود قراردادی» — نمایشی
   const withheldProfit = Math.max(0, declaredProfit - collectedProfit);
+  const bankRemaining = fundLoanRemainingTotal(data.settings);
+  const totalShares = data.members.reduce((sum, mm) => sum + mm.shares, 0);
+  // سهم عضو از ماندهٔ بدهی بانک (به نسبت سهم‌ها) — طبق قرار: از مبلغ قابل پرداخت کم می‌شود
+  const bankShare = totalShares > 0 ? Math.round((bankRemaining * report.shareCount) / totalShares) : bankRemaining;
   return {
     contributions,
     collectedProfit,
     declaredProfit,
     withheldProfit,
     payout: contributions + collectedProfit,
-    bankRemaining: fundLoanRemainingTotal(data.settings),
+    bankRemaining,
     bankRemainingCount: fundLoanRemainingCount(data.settings),
+    bankShare,
+    netPayout: Math.max(0, contributions + collectedProfit - bankShare),
   };
 }
 
@@ -907,7 +948,10 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
   return {
     announcedBalance,
     remainingInstallmentsTotal: loans.remainingTotal,
-    totalProfitContracts: data.loans.reduce((s, l) => s + l.profit, 0),
+    // «سودهای کلی» شامل سودِ کاملِ وامِ داده‌شده (حتی اقساط بعدی) است — طبق قرار دستهٔ ۵۴
+    totalProfitContracts:
+      data.loans.reduce((s, l) => s + l.profit, 0) +
+      Math.max(0, onLoanStatus(data.settings, today).contract - data.settings.onLoanPrincipal),
     paidProfitPortionTotal,
     unpaidPrincipalTotal,
     expensesTotal,

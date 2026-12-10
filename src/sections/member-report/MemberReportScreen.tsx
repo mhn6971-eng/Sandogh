@@ -20,7 +20,7 @@ import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberSettlement, type MemberMonthRow } from '@/shared/domain/calc';
 import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -105,6 +105,10 @@ export default function MemberReportScreen() {
     () => (selectedId ? memberReport(data, selectedId, year, month) : null),
     [data, selectedId, year, month],
   );
+  const st = useMemo(
+    () => (selectedId ? memberSettlement(data, selectedId, year, month) : null),
+    [data, selectedId, year, month],
+  );
 
   const ledger: LedgerReport | null = useMemo(
     () => (report ? memberLedger(data, report.member, todayISO()) : null),
@@ -182,28 +186,38 @@ export default function MemberReportScreen() {
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>📈 کل واریزی‌ها و سود کلی — از ابتدا تا الان</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
-                «کل واریزی‌ها» = ماندهٔ پایه + واریزی‌های تأییدشده تا ماه انتخابی. «سود قراردادی» فقط برای نمایش است؛
-                مبنای پرداخت و تسویه، «سود واقعی (تقسیم‌شده)» است.
+                «کل واریزی‌ها» = ماندهٔ پایه + واریزی‌های تأییدشده تا ماه انتخابی؛ «سود کلی» = سود قراردادی ناخالص
+                + سهمش از سودِ کامل وامِ داده‌شده (حتی اقساط بعدی).
               </ThemedText>
               <InfoRow label="کل واریزی‌ها تا الان" value=<Money value={report.totalContributions} /> />
               <InfoRow
-                label="سود قراردادی — از ابتدا تا الان (فقط نمایشی)"
-                value=<Money value={report.memberProfit} />
-              />
-              {report.forfeitedProfit > 0 ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  ☝ {formatRial(report.forfeitedProfit)} ریال از کل سود قراردادی، سودِ ماه‌های صفرشده است که کم شده؛ کلِ
-                  بدون کسر = {formatRial(report.memberProfit + report.forfeitedProfit)} ریال.
-                </ThemedText>
-              ) : null}
-              <InfoRow
-                label="سود واقعی — تقسیم‌شده تا امروز (مبنای تسویه)"
-                value=<Money value={report.distributedProfit} />
+                label="سود کلی — از ابتدا (شامل اقساط بعدی وامِ داده‌شده)"
+                value=<Money value={report.totalProfitAll} />
               />
               <InfoRow
-                label="موجودی کلی (= کل واریزی + سود قراردادی)"
-                value=<Money value={report.combinedCalc} />
+                label="موجودی کلی (= کل واریزی + سود کلی)"
+                value=<Money value={report.combinedWithOnLoan} />
               />
+            </Card>
+
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>💰 اگر این ماه تسویه کنید</SectionTitle>
+              <ThemedText type="small" themeColor="textSecondary">
+                مبلغی که این ماه به شما پرداخت می‌شود: واریزی‌ها + سودِ تا امروز (فقط ماه‌های سپری‌شده — ماه‌های آینده
+                نه) − سهمتان از ماندهٔ بدهی بانک.
+              </ThemedText>
+              <InfoRow label="واریزی‌های انجام‌شده" value=<Money value={st?.contributions ?? 0} /> />
+              <InfoRow
+                label="سود کلی قراردادی (نمایشی — شامل ماه‌های آینده)"
+                value=<Money value={report.totalProfitAll} />
+              />
+              <InfoRow label="سودِ تا امروز (قابل پرداخت)" value=<Money value={st?.collectedProfit ?? 0} /> />
+              <InfoRow
+                label={`سهمتان از ماندهٔ بدهی بانک (${toFaDigits(st?.bankRemainingCount ?? 0)} قسط)`}
+                value=<Money value={st?.bankShare ?? 0} />
+                tone={theme.danger}
+              />
+              <InfoRow label="➡ مبلغ قابل پرداخت نهایی" value=<Money value={st?.netPayout ?? 0} /> strong tone={theme.primary} />
             </Card>
 
             <Card style={{ gap: Spacing.two }}>
