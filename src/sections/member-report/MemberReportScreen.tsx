@@ -164,9 +164,25 @@ export default function MemberReportScreen() {
         ) : null}
         <Modal visible={slipOpen} animationType="slide" onRequestClose={() => setSlipOpen(false)}>
           <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+            <View
+              style={{
+                flexDirection: 'row-reverse',
+                alignItems: 'center',
+                gap: Spacing.two,
+                padding: Spacing.three,
+                backgroundColor: theme.backgroundElement,
+                borderBottomWidth: 1,
+                borderBottomColor: theme.border,
+              }}
+            >
+              <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
+                🧾 {report ? `${report.member.fullName} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}` : 'کارنامهٔ ماهانه'}
+              </ThemedText>
+              <AppButton label="بستن ✕" variant="secondary" onPress={() => setSlipOpen(false)} />
+            </View>
             <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six }}>
               {report ? (
-                <View ref={slipRef} collapsable={false} style={{ gap: Spacing.two, backgroundColor: theme.backgroundElement, borderRadius: 12, padding: Spacing.three }}>
+                <View style={{ gap: Spacing.two, backgroundColor: theme.backgroundElement, borderRadius: 12, padding: Spacing.three }}>
                   <SectionTitle>🧾 کارنامهٔ ماهانه — {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</SectionTitle>
                   <ThemedText type="smallBold">
                     {report.member.fullName} — کد عضو: {toFaDigits(report.member.code)} · {toFaDigits(report.member.shares)} سهم
@@ -187,6 +203,12 @@ export default function MemberReportScreen() {
                   <InfoRow label="سودِ تا امروز" value=<Money value={report.distributedProfit} /> />
                   <InfoRow label="سود کلی (نمایشی)" value=<Money value={report.totalProfitAll} /> />
                   <InfoRow label="موجودی کلی" value=<Money value={report.combinedWithOnLoan} /> strong />
+                  {year * 12 + month < data.settings.fundLoanStartYear * 12 + data.settings.fundLoanStartMonth ? (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      یادداشت: سود تقسیمی ماهانه از {JALALI_MONTHS[data.settings.fundLoanStartMonth - 1]}{' '}
+                      {toFaDigits(data.settings.fundLoanStartYear)} (شروع چرخه) آغاز می‌شود.
+                    </ThemedText>
+                  ) : null}
                   <ThemedText type="small" themeColor="textSecondary">
                     تاریخ صدور: {formatJalaliShort(todayISO())} · صندوق قرض‌الحسنه شب‌زنده‌داران
                   </ThemedText>
@@ -196,7 +218,7 @@ export default function MemberReportScreen() {
                   ☝ اول از فهرست پایین، روی اسم عضو بزنید.
                 </ThemedText>
               )}
-              <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, marginTop: Spacing.two }}>
+              <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, marginTop: Spacing.two, width: '100%', flexWrap: 'wrap' }}>
                 <AppButton
                   label="📋 کپی متن کارنامه"
                   onPress={() => {
@@ -491,6 +513,37 @@ export default function MemberReportScreen() {
               <InfoRow label="کل واریزی + سود قراردادی" value=<Money value={report.combinedCalc} /> />
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
               <RowsTable rows={report.rows} />
+            </View>
+          ) : null}
+        </View>
+
+        {/* ناحیهٔ خروجی «کارنامهٔ ماهانه» — بیرون از صفحه (الگوی ثابت خروجی‌ها؛ عکس از داخل مودال سفید می‌شد) */}
+        <View ref={slipRef} style={styles.exportArea} collapsable={false}>
+          <ExportHeader
+            title={`کارنامهٔ ماهانه — ${report?.member.fullName ?? ''}`}
+            subtitle={`ماه ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} · کد عضو: ${toFaDigits(report?.member.code ?? '')} · ${toFaDigits(report?.member.shares ?? 0)} سهم · تاریخ صدور: ${formatJalaliShort(todayISO())}`}
+          />
+          {report ? (
+            <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
+              <InfoRow label="مبلغ مقرر این ماه" value=<Money value={report.selectedDue} /> />
+              <InfoRow label="واریزی تأییدشدهٔ این ماه" value=<Money value={report.selectedPaid} /> />
+              <InfoRow label="در انتظار تأیید" value=<Money value={report.selectedPending} /> />
+              <InfoRow label="کسری ماهِ سررسیدشده" value=<Money value={report.selectedShortage} /> />
+              <InfoRow label="وضعیت" value={DUE_STATUS_LABELS[report.selectedStatus]} />
+              <InfoRow label="سود این ماه (سهم از استخر)" value=<Money value={report.monthProfit} /> />
+              <InfoRow label="کل واریزی‌ها تا امروز" value=<Money value={report.totalContributions} /> />
+              <InfoRow label="سودِ تا امروز" value=<Money value={report.distributedProfit} /> />
+              <InfoRow label="سود کلی (نمایشی)" value=<Money value={report.totalProfitAll} /> />
+              <InfoRow label="موجودی کلی" value=<Money value={report.combinedWithOnLoan} /> strong />
+              {year * 12 + month < data.settings.fundLoanStartYear * 12 + data.settings.fundLoanStartMonth ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  یادداشت: سود تقسیمی ماهانه از {JALALI_MONTHS[data.settings.fundLoanStartMonth - 1]}{' '}
+                  {toFaDigits(data.settings.fundLoanStartYear)} (شروع چرخه) آغاز می‌شود.
+                </ThemedText>
+              ) : null}
+              <ThemedText type="small" themeColor="textSecondary">
+                صندوق قرض‌الحسنه شب‌زنده‌داران
+              </ThemedText>
             </View>
           ) : null}
         </View>
