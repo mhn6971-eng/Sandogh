@@ -250,17 +250,20 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     settings: {
       ...SETTINGS,
       textSize: saved.textSize === 'large' ? ('large' as const) : ('normal' as const),
-      settlementMethod:
-        saved.settlementMethod === 'contractual' || saved.settlementMethod === 'middle'
-          ? saved.settlementMethod
-          : ('fair' as const),
       monthlyRatePerShare: num(saved.monthlyRatePerShare, SETTINGS.monthlyRatePerShare),
       basePerShareUntilAban1405: num(saved.basePerShareUntilAban1405, SETTINGS.basePerShareUntilAban1405),
       totalContractualProfit: num(saved.totalContractualProfit, SETTINGS.totalContractualProfit),
       announcedAccountBalance: num(saved.announcedAccountBalance, SETTINGS.announcedAccountBalance),
       plannedExpenseNextMonth: num(saved.plannedExpenseNextMonth, SETTINGS.plannedExpenseNextMonth),
-      defaultLoanProfitRate: num(saved.defaultLoanProfitRate, SETTINGS.defaultLoanProfitRate),
-      defaultLoanProfitRateOther: num(saved.defaultLoanProfitRateOther, SETTINGS.defaultLoanProfitRateOther),
+      // طبق قرار (دستهٔ ۵۳): پیش‌فرض درصد سود همهٔ وام‌ها ۲۰٪ — مقدار قدیمیِ ۳۰ به ۲۰ مهاجرت می‌کند
+      defaultLoanProfitRate:
+        num(saved.defaultLoanProfitRate, SETTINGS.defaultLoanProfitRate) === 30
+          ? 20
+          : num(saved.defaultLoanProfitRate, SETTINGS.defaultLoanProfitRate),
+      defaultLoanProfitRateOther:
+        num(saved.defaultLoanProfitRateOther, SETTINGS.defaultLoanProfitRateOther) === 30
+          ? 20
+          : num(saved.defaultLoanProfitRateOther, SETTINGS.defaultLoanProfitRateOther),
       profitMonths: num(saved.profitMonths, SETTINGS.profitMonths),
       latePenaltyRialPerMonth: num(saved.latePenaltyRialPerMonth, SETTINGS.latePenaltyRialPerMonth),
       fundLoanMonthlyInstallment: num(saved.fundLoanMonthlyInstallment, SETTINGS.fundLoanMonthlyInstallment),

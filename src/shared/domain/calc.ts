@@ -9,7 +9,7 @@
  * - سود قراردادی جدا از واریزی است و مبنای آن «سهم از مجموع سهم‌های صندوق» است
  */
 
-import type { AppData, InstallmentReceipt, Loan, Member, Payment, SettlementMethod } from './types';
+import type { AppData, InstallmentReceipt, Loan, Member, Payment } from './types';
 import { addJalaliMonths, isoToJalali, jalaliMonthDays, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 /** شروع دورهٔ واریز ماهانه: آذر ۱۴۰۵ */
@@ -656,14 +656,7 @@ export function fundLoanDueInMonth(settings: AppData['settings'], year: number, 
 }
 
   /** برچسب روش‌های تسویه */
-export const SETTLEMENT_METHOD_LABELS: Record<SettlementMethod, string> = {
-  fair: 'منصفانه — سود فقط تا امروز',
-  middle: 'میانه — نصف سود آینده تخفیف',
-  contractual: 'قراردادی — همهٔ اقساط مانده',
-};
-
 export interface SettlementBreakdown {
-  method: SettlementMethod;
   /** اصل باقی‌مانده */
   unpaidPrincipal: number;
   /** سود باقی‌مانده (پیش از تخفیف) */
@@ -680,14 +673,17 @@ export interface SettlementBreakdown {
  * - middle (میانه): اصل + نصف سود باقی‌مانده
  * - contractual (قراردادی): اصل + همهٔ سود باقی‌مانده (جمع اقساط مانده)
  */
-export function settlementBreakdown(loan: Loan, method: SettlementMethod): SettlementBreakdown {
+/**
+ * مبلغ تسویهٔ زودهنگام وام — قاعدهٔ واحد (طبق قرار دستهٔ ۵۳، روش‌های منصفانه/میانه/قراردادی لغو شد):
+ * **سود فقط تا امروز** — فقط اصل باقی‌مانده دریافت می‌شود؛ سود ماه‌های آینده بخشیده می‌شود.
+ */
+export function settlementBreakdown(loan: Loan): SettlementBreakdown {
   const remainingCount = Math.max(0, loan.installments - loan.paidInstallments);
   const perPrincipal = loan.installments > 0 ? loan.principal / loan.installments : 0;
   const perProfit = loan.installments > 0 ? loan.profit / loan.installments : 0;
   const unpaidPrincipal = Math.round(remainingCount * perPrincipal);
   const remainingProfit = Math.round(remainingCount * perProfit);
-  const discount = method === 'fair' ? remainingProfit : method === 'middle' ? Math.round(remainingProfit / 2) : 0;
-  return { method, unpaidPrincipal, remainingProfit, discount, total: unpaidPrincipal + remainingProfit - discount };
+  return { unpaidPrincipal, remainingProfit, discount: remainingProfit, total: unpaidPrincipal };
 }
 
 /** باقیماندهٔ کل اقساط وام صندوق تا پایان ۳۶ ماه (بدهی صندوق) */

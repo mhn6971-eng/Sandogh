@@ -23,7 +23,7 @@ import { resolveReviewTargets } from '@/shared/domain/reviewers';
 import { fundLoanDueInMonth, fundLoanRemainingCount, fundLoanRemainingTotal, memberSettlement, onLoanMonthlyInstallment, onLoanNetMonthly } from '@/shared/domain/calc';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
-import type { Loan, Member, SettlementMethod } from '@/shared/domain/types';
+import type { Loan, Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
 import { runBaleBackup } from '@/shared/utils/drive-backup';
@@ -96,7 +96,6 @@ export default function SettingsScreen() {
         <BalanceCard />
         <FinancialValuesCard />
         <FundLoanCard />
-        <SettlementCard />
         <MembersManager />
         <AccountsManager />
         <ReviewersCard />
@@ -121,31 +120,6 @@ export default function SettingsScreen() {
         </Card>
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-/* ------------------------------------------ روش تسویهٔ وام‌ها */
-
-function SettlementCard() {
-  const { data, updateSettings } = useApp();
-  return (
-    <Card style={{ gap: Spacing.two }}>
-      <SectionTitle>📐 روش تسویهٔ وام‌ها</SectionTitle>
-      <ThemedText type="small" themeColor="textSecondary">
-        وقتی عضوی وسط کار بخواهد وامش را تسویه کند، مبلغ طبق این روش حساب می‌شود. «منصفانه» = فقط اصل باقی‌مانده (سود فقط
-        بابت ماه‌هایی که پول دستش بوده). «میانه» = نصف سود آینده تخفیف. «قراردادی» = جمع همهٔ اقساط مانده، بدون تخفیف.
-      </ThemedText>
-      <SelectField
-        label="روش تسویه"
-        value={data.settings.settlementMethod ?? 'fair'}
-        onSelect={(k) => updateSettings({ settlementMethod: k as SettlementMethod })}
-        options={[
-          { key: 'fair', label: 'منصفانه — سود فقط تا امروز (پیشنهادی)' },
-          { key: 'middle', label: 'میانه — نصف سود آینده تخفیف' },
-          { key: 'contractual', label: 'قراردادی — همهٔ اقساط مانده' },
-        ]}
-      />
-    </Card>
   );
 }
 

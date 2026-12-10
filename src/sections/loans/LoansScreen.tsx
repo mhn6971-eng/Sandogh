@@ -19,7 +19,7 @@ import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/c
 import { SyncButton } from '@/shared/components/sync-button';
 import { downloadExcel } from '@/shared/utils/excel';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, SETTLEMENT_METHOD_LABELS, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
+import { ERA_START, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useAuth } from '@/shared/domain/auth';
 import { LoanScheduleModal } from './LoanScheduleModal';
@@ -69,7 +69,7 @@ export default function LoansScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<LoanInput>(EMPTY_LOAN);
   /** درصد سود — برای همهٔ وام‌ها دستی قابل انتخاب (سود = اصل × درصد ÷ ۱۰۰) */
-  const [pctText, setPctText] = useState('30');
+  const [pctText, setPctText] = useState(String(data.settings.defaultLoanProfitRate)); // طبق قرار: پیش‌فرض ۲۰٪
   const [formError, setFormError] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptLoanId, setReceiptLoanId] = useState<string | null>(null);
@@ -426,10 +426,10 @@ export default function LoansScreen() {
                           label="تسویه و بایگانی"
                           variant="secondary"
                           onPress={() => {
-                            const sb = settlementBreakdown(loan, data.settings.settlementMethod ?? 'fair');
+                            const sb = settlementBreakdown(loan);
                             confirmDialog(
                               'تسویه و بایگانی',
-                              `${loan.id} — مبلغ تسویه (روش: ${SETTLEMENT_METHOD_LABELS[sb.method]}):\nاصل باقی‌مانده: ${formatRial(sb.unpaidPrincipal)}\nسود باقی‌مانده: ${formatRial(sb.remainingProfit)}${sb.discount > 0 ? ` — تخفیف: ${formatRial(sb.discount)}` : ''}\nجمع قابل دریافت: ${formatRial(sb.total)}\n\nروش تسویه در «تنظیمات ← روش تسویهٔ وام‌ها» قابل تغییر است.\nپس از دریافت مبلغ، «تسویه شد» را بزنید تا به «سابقهٔ وام‌ها» منتقل شود.`,
+                              `${loan.id} — مبلغ تسویه (قاعده: سود فقط تا امروز):\nاصل باقی‌مانده: ${formatRial(sb.unpaidPrincipal)}\nسود ماه‌های آینده بخشیده می‌شود: ${formatRial(sb.remainingProfit)}\nجمع قابل دریافت: ${formatRial(sb.total)}\n\nپس از دریافت مبلغ، «تسویه شد» را بزنید تا به «سابقهٔ وام‌ها» منتقل شود.`,
                               () => closeLoan(loan.id, 'settled'),
                               { confirmLabel: 'تسویه شد' },
                             );

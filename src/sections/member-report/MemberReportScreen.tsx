@@ -182,24 +182,26 @@ export default function MemberReportScreen() {
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>📈 کل واریزی‌ها و سود کلی — از ابتدا تا الان</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
-                «کل واریزی‌ها» = ماندهٔ پایه + واریزی‌های تأییدشده تا ماه انتخابی؛ «سود کلی» = سود قراردادی هر نفر از ابتدا
-                (نه سود یک ماه).
+                «کل واریزی‌ها» = ماندهٔ پایه + واریزی‌های تأییدشده تا ماه انتخابی. «سود قراردادی» فقط برای نمایش است؛
+                مبنای پرداخت و تسویه، «سود واقعی (تقسیم‌شده)» است.
               </ThemedText>
               <InfoRow label="کل واریزی‌ها تا الان" value=<Money value={report.totalContributions} /> />
               <InfoRow
-                label="سود خالص هر نفر کلی (از ابتدا تا الان)"
+                label="سود قراردادی — از ابتدا تا الان (فقط نمایشی)"
                 value=<Money value={report.memberProfit} />
               />
+              {report.forfeitedProfit > 0 ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  ☝ {formatRial(report.forfeitedProfit)} ریال از کل سود قراردادی، سودِ ماه‌های صفرشده است که کم شده؛ کلِ
+                  بدون کسر = {formatRial(report.memberProfit + report.forfeitedProfit)} ریال.
+                </ThemedText>
+              ) : null}
               <InfoRow
-                label="سود تقسیم‌شده تا امروز (خالصِ قسط‌های چرخه — مبنای تسویه)"
+                label="سود واقعی — تقسیم‌شده تا امروز (مبنای تسویه)"
                 value=<Money value={report.distributedProfit} />
               />
               <InfoRow
-                label="سود کلی — ناخالص (کل سود قراردادی)"
-                value=<Money value={report.memberProfit + report.forfeitedProfit} />
-              />
-              <InfoRow
-                label="موجودی کلی (= کل واریزی + سود خالص)"
+                label="موجودی کلی (= کل واریزی + سود قراردادی)"
                 value=<Money value={report.combinedCalc} />
               />
             </Card>

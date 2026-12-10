@@ -118,14 +118,12 @@ export interface InstallmentReceipt {
 }
 
 /** روش محاسبهٔ مبلغ تسویهٔ زودهنگام وام */
-export type SettlementMethod = 'fair' | 'contractual' | 'middle';
 
 export interface FundSettings {
   fundName: string;
   /** اندازهٔ متن برنامه: نرمال | درشت (برای چشم‌های ضعیف) */
   textSize: 'normal' | 'large';
   /** روش تسویهٔ زودهنگام وام‌ها — در «تنظیمات» قابل تغییر */
-  settlementMethod: SettlementMethod;
   monthlyRatePerShare: number; // نرخ ماهانهٔ هر سهم از آذر ۱۴۰۵
   basePerShareUntilAban1405: number; // پایهٔ هر سهم تا پایان آبان ۱۴۰۵ (پیش‌فرض محاسبهٔ ماندهٔ پایه)
   totalContractualProfit: number; // سود کل قراردادهای وام (سرانهٔ سهم‌ها)
