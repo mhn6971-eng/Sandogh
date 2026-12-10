@@ -271,6 +271,15 @@ console.log('gross/net: ✓');
   d.settings.fundLoanPaidMonths = 20; // ۱۶ قسط باقی‌مانده
   d.settings.profitMonths = 10;
   d.settings.totalContractualProfit = 1_000_000_000;
+  // موتور سود (دسته ۵۱): استخر ماه = خالصِ قسط‌های چرخه
+  d.settings.onLoanPrincipal = 5_000_000_000;
+  d.settings.onLoanMonths = 10;
+  d.settings.onLoanRatePercent = 20;
+  d.settings.fundLoanMonthlyInstallment = 150_000_000;
+  d.settings.fundLoanMonths = 36;
+  d.settings.fundLoanPaidMonths = 20;
+  d.settings.fundLoanStartYear = 1405;
+  d.settings.fundLoanStartMonth = 10;
   d.members = [
     {
       id: 'M1', code: 'M1', username: 'm1', fullName: 'عضو تسویه', fatherName: '—', shares: 2,
@@ -296,14 +305,14 @@ console.log('gross/net: ✓');
   console.assert(st !== null, 'settlement: report exists');
   // واریزی‌ها = پایه ۲۰۰M + واریزی ۲۰M = ۲۲۰M
   check('تسویه: واریزی‌های انجام‌شده', st!.contributions, 220_000_000);
-  // سود وصول‌شده = ۴ قسط × (۲۰۰M ÷ ۱۰) = ۸۰M ← سهم عضو ۲سهمی = ۸۰M
-  check('تسویه: سودِ وصول‌شده تا امروز', st!.collectedProfit, 80_000_000);
-  // سود تعلق‌گرفته = ۲ × ۵۰۰M = ۱۰۰۰M
-  check('تسویه: سود تعلق‌گرفته', st!.declaredProfit, 1_000_000_000);
-  // وصول‌نشده = ۹۲۰M (پرداخت نمی‌شود)
-  check('تسویه: سود وصول‌نشده (کسری)', st!.withheldProfit, 920_000_000);
-  // مبلغ قابل پرداخت = ۲۲۰M + ۸۰M = ۳۰۰M
-  check('تسویه: مبلغ قابل پرداخت', st!.payout, 300_000_000);
+  // سودِ تقسیم‌شده (موتور دسته ۵۱): استخر آذر = 0 (پیش از شروع) + استخر دی = 600M − 150M = 450M
+  check('تسویه: سودِ تقسیم‌شده تا امروز', st!.collectedProfit, 450_000_000);
+  // سود قراردادی (نمایشی) = ۲ × ۵۰۰M = ۱۰۰۰M
+  check('تسویه: سود تعلق‌گرفته (قراردادی)', st!.declaredProfit, 1_000_000_000);
+  // تقسیم‌نشده = ۵۵۰M (پرداخت نمی‌شود)
+  check('تسویه: سود تقسیم‌نشده (کسری)', st!.withheldProfit, 550_000_000);
+  // مبلغ قابل پرداخت = ۲۲۰M + 450M = ۶۷۰M
+  check('تسویه: مبلغ قابل پرداخت', st!.payout, 670_000_000);
   // اقساط باقیماندهٔ بانک = ۱۶ ماه
   check('تسویه: شمار اقساط باقیماندهٔ بانک', fundLoanRemainingCount(d.settings), 16);
   check('تسویه: باقیماندهٔ بانک', st!.bankRemaining, 16 * 150_000_000);

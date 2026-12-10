@@ -94,6 +94,14 @@ console.log('گزارش سالانه: ✓');
       basePerShareUntilAban1405: 100_000_000,
       profitMonths: 10,
       totalContractualProfit: 1_000_000_000,
+      // استخر ماهانه = 100M (خالصِ قسط‌ها: 1B ÷ 10 با نرخ 0؛ بدون قسط بانک) — موتور سود دسته ۵۱
+      onLoanPrincipal: 1_000_000_000,
+      onLoanMonths: 10,
+      onLoanRatePercent: 0,
+      fundLoanMonthlyInstallment: 0,
+      fundLoanMonths: 0,
+      fundLoanStartYear: 1405,
+      fundLoanStartMonth: 1,
     },
     members: [member],
     payments: [
@@ -131,6 +139,14 @@ console.log('گزارش سالانه: ✓');
       basePerShareUntilAban1405: 100_000_000,
       profitMonths: 10,
       totalContractualProfit: 1_000_000_000,
+      // استخر ماهانه = 100M (خالصِ قسط‌ها: 1B ÷ 10 با نرخ 0؛ بدون قسط بانک) — موتور سود دسته ۵۱
+      onLoanPrincipal: 1_000_000_000,
+      onLoanMonths: 10,
+      onLoanRatePercent: 0,
+      fundLoanMonthlyInstallment: 0,
+      fundLoanMonths: 0,
+      fundLoanStartYear: 1405,
+      fundLoanStartMonth: 1,
     },
     members: [member],
     payments: [
@@ -199,6 +215,14 @@ console.log('هندسهٔ نمودار (تیک‌ها + هموارسازی): ✓
       basePerShareUntilAban1405: 100_000_000,
       profitMonths: 10,
       totalContractualProfit: 1_000_000_000,
+      // استخر ماهانه = 100M (خالصِ قسط‌ها: 1B ÷ 10 با نرخ 0؛ بدون قسط بانک) — موتور سود دسته ۵۱
+      onLoanPrincipal: 1_000_000_000,
+      onLoanMonths: 10,
+      onLoanRatePercent: 0,
+      fundLoanMonthlyInstallment: 0,
+      fundLoanMonths: 0,
+      fundLoanStartYear: 1405,
+      fundLoanStartMonth: 1,
     },
     members: [member],
     payments: [

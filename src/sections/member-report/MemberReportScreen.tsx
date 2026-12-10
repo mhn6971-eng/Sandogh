@@ -203,6 +203,10 @@ export default function MemberReportScreen() {
                     value=<Money value={report.memberProfit} />
                   />
                   <InfoRow
+                    label="سود تقسیم‌شده تا امروز (خالصِ قسط‌های چرخه — مبنای تسویه)"
+                    value=<Money value={report.distributedProfit} />
+                  />
+                  <InfoRow
                     label="سود کلی — ناخالص (کل سود قراردادی)"
                     value=<Money value={report.memberProfit + report.forfeitedProfit} />
                   />

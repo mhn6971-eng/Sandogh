@@ -238,6 +238,10 @@ export interface MemberReport {
   profitPerShareNet: number;
   /** سود ماهانهٔ هر سهم = سود قراردادی ÷ profitMonths */
   monthlyProfitPerShare: number;
+  /** سود تقسیمی ماهانهٔ هر سهم (خالصِ قسط‌های چرخه ÷ کل سهم‌ها) — موتور سود */
+  monthlyDistributedPerShare: number;
+  /** «سود تقسیم‌شده تا ماه انتخابی» — سهم عضو از استخر ماه‌های سپری‌شده (خالص — منهای صفرشده‌ها) */
+  distributedProfit: number;
   /** تعداد ماه‌هایی که سودشان صفر شده (عدم واریز تا پایان ماه) */
   forfeitedMonths: number;
   /** جمع سود صفرشدهٔ این عضو */
@@ -263,6 +267,9 @@ export function memberReport(
   const baseUntilAban =
     member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
 
+  const totalSharesAll = data.members.reduce((sum, mm) => sum + mm.shares, 0);
+  let distributedProfit = 0;
+
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
   while (compareYearMonth(y, m, year, month) <= 0) {
@@ -283,6 +290,10 @@ export function memberReport(
       status,
       profitForfeited,
     });
+    if (!profitForfeited) {
+      const pool = monthlyProfitPool(data.settings, y, m);
+      distributedProfit += totalSharesAll > 0 ? Math.round((pool * member.shares) / totalSharesAll) : 0;
+    }
     m += 1;
     if (m > 12) {
       m = 1;
@@ -302,6 +313,8 @@ export function memberReport(
   const collectedProfitTotal = data.loans.reduce((s, l) => s + loanSchedule(l, year, month, today).paidProfitPortion, 0);
   const profitPerShareNet = totalShares > 0 ? Math.round(collectedProfitTotal / totalShares) : 0;
   const monthlyProfitPerShare = data.settings.profitMonths > 0 ? Math.round(profitPerShare / data.settings.profitMonths) : 0;
+  // موتور سود: سود تقسیمی ماهانهٔ هر سهم = استخر ماه ÷ کل سهم‌ها («سود قراردادی» فقط نمایشی است)
+  const monthlyDistributedPerShare = totalShares > 0 ? Math.round(monthlyProfitPool(data.settings, year, month) / totalShares) : 0;
   const forfeitedMonths = rows.filter((r) => r.profitForfeited).length;
   const forfeitedProfit = forfeitedMonths * member.shares * monthlyProfitPerShare;
   const memberProfit = Math.max(0, member.shares * profitPerShare - forfeitedProfit);
@@ -336,6 +349,8 @@ export function memberReport(
     totalShares,
     profitPerShare,
     profitPerShareNet,
+    monthlyDistributedPerShare,
+    distributedProfit,
     monthlyProfitPerShare,
     forfeitedMonths,
     forfeitedProfit,
@@ -697,6 +712,16 @@ export function onLoanNetMonthly(settings: AppData['settings'], year: number, mo
   return Math.max(0, onLoanMonthlyInstallment(settings) - fundLoanDueInMonth(settings, year, month));
 }
 
+/**
+ * استخر سود ماهانهٔ قابل تقسیم بین اعضا (موتور سود) = خالصِ قسط‌های چرخه پس از شروع آن.
+ * «سود قراردادی کل» فقط برای نمایش است؛ مبنای سود ماهانه/تقسیمی/تسویه همین استخر است.
+ */
+export function monthlyProfitPool(settings: AppData['settings'], year: number, month: number): number {
+  const k = compareYearMonth(year, month, settings.fundLoanStartYear, settings.fundLoanStartMonth);
+  if (k < 0) return 0;
+  return onLoanNetMonthly(settings, year, month);
+}
+
 /** شمار اقساط باقیماندهٔ وام صندوق */
 export function fundLoanRemainingCount(settings: AppData['settings']): number {
   const n = settings.fundLoanMonths;
@@ -721,7 +746,7 @@ export function fundLoanRemainingCount(settings: AppData['settings']): number {
 export interface MemberSettlementReport {
   /** «واریزی‌هایی که انجام داده» = ماندهٔ پایه + واریزی‌های تأییدشده */
   contributions: number;
-  /** «سودِ وام‌هایی که تا امروز دریافت کردیم» = سهم عضو از سودِ وصول‌شده */
+  /** «سودِ وام‌هایی که تا امروز دریافت کردیم» = سودِ تقسیم‌شده تا امروز (سهم عضو از استخر ماه‌ها) */
   collectedProfit: number;
   /** سود تعلق‌گرفته (کل قراردادی عضو — منهای ماه‌های صفرشده) */
   declaredProfit: number;
@@ -745,8 +770,9 @@ export function memberSettlement(
   const report = memberReport(data, memberId, year, month, today);
   if (!report) return null;
   const contributions = report.totalContributions;
-  const collectedProfit = Math.round(report.shareCount * report.profitPerShareNet);
-  const declaredProfit = report.memberProfit;
+  // طبق قاعدهٔ صاحب صندوق: فقط سودِ «دریافت‌شده» (تقسیم‌شده از خالصِ قسط‌ها) پرداخت می‌شود
+  const collectedProfit = report.distributedProfit;
+  const declaredProfit = report.memberProfit; // «سود قراردادی» — نمایشی
   const withheldProfit = Math.max(0, declaredProfit - collectedProfit);
   return {
     contributions,

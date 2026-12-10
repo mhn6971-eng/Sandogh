@@ -760,9 +760,11 @@ function FundLoanScheduleEditor({ visible, onClose }: { visible: boolean; onClos
   const [rows, setRows] = useState<{ amount: string; paid: boolean }[]>([]);
 
   useEffect(() => {
-    if (visible) {
+    if (!visible) return undefined;
+    const t = setTimeout(() => {
       setRows((s.fundLoanInstallments ?? []).map((x) => ({ amount: String(x.amount), paid: x.paid })));
-    }
+    }, 0);
+    return () => clearTimeout(t);
   }, [visible, s.fundLoanInstallments]);
 
   const monthLabel = (k: number) => {

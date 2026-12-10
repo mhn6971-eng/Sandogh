@@ -7,7 +7,7 @@
  */
 
 import type { AppData, ISODate } from './types';
-import { ERA_START, isProfitForfeited, loanSchedule, memberReport, paidOfMember, sumPaymentsUpTo } from './calc';
+import { ERA_START, isProfitForfeited, loanSchedule, memberReport, monthlyProfitPool, paidOfMember, sumPaymentsUpTo } from './calc';
 import { isoToJalali } from '@/shared/utils/jalali';
 
 export interface BarDatum {
@@ -164,11 +164,16 @@ export function memberGrowthSeries(
   if (!report) return [];
   const t = isoToJalali(today);
   const currentIdx = t.jy * 12 + t.jm;
-  const monthly = report.shareCount * report.monthlyProfitPerShare;
+  const totalSharesAll = data.members.reduce((sum, mm) => sum + mm.shares, 0);
   let accrued = 0;
   const out: MemberGrowthPoint[] = [];
   for (const row of report.rows) {
     if (row.year * 12 + row.month > currentIdx) break; // ماه آینده — پیش‌بینی نکن
+    // موتور سود: سود تقسیمی ماه = سهم عضو از استخر ماه (خالصِ قسط‌های چرخه)
+    const monthly =
+      totalSharesAll > 0
+        ? Math.round((monthlyProfitPool(data.settings, row.year, row.month) * report.shareCount) / totalSharesAll)
+        : 0;
     const profit = row.profitForfeited ? 0 : monthly;
     accrued += profit;
     out.push({ year: row.year, month: row.month, profit, profitGross: monthly, balance: row.cumulative + accrued, deposit: row.paid });

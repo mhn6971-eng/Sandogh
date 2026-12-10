@@ -16,6 +16,7 @@ import {
   isProfitForfeited,
   loanInstallment,
   memberLoans,
+  monthlyProfitPool,
   paidOfMember,
   shortageOf,
 } from './calc';
@@ -59,7 +60,7 @@ const KIND_LABELS: Record<LedgerKind, string> = {
   deposit: 'واریز ماهانه (تأییدشده)',
   pending: 'واریز ماهانه (در انتظار بررسی)',
   shortage: 'کسری ماه (پرداخت‌نشده)',
-  profit: 'سود قراردادی ماهانهٔ سهم‌ها',
+  profit: 'سود تقسیمی ماهانهٔ سهم‌ها',
   loan_received: 'دریافت وام (بدهی — بدون اثر در مانده)',
   loan_installment: 'پرداخت قسط وام',
 };
@@ -124,8 +125,7 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
   const totalShares = data.members.reduce((sum, mm) => sum + mm.shares, 0);
-  const profitPerShare = totalShares > 0 ? Math.round(data.settings.totalContractualProfit / totalShares) : 0;
-  const mps = data.settings.profitMonths > 0 ? Math.round(profitPerShare / data.settings.profitMonths) : 0;
+  // موتور سود: سود تقسیمی ماهانه = استخر ماه (خالصِ قسط‌های چرخه) ÷ کل سهم‌ها
   let guard = 0;
   while (y * 12 + m <= todayKey && guard < 1200) {
     guard += 1;
@@ -146,7 +146,9 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
       });
     }
     // فرمول دقیقاً مطابق calc.ts: سود ماهانهٔ هر سهم = (سود قراردادی ÷ کل سهم‌ها) ÷ profitMonths
-    const profit = isProfitForfeited(data, member, y, m, today) ? 0 : mps * member.shares;
+    const profit = isProfitForfeited(data, member, y, m, today)
+      ? 0
+      : Math.round((monthlyProfitPool(data.settings, y, m) * member.shares) / (totalShares || 1));
     if (profit > 0) {
       raws.push({
         dateLabel: jalaliMonthLabel(y, m),
