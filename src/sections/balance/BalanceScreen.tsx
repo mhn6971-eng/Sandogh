@@ -14,8 +14,7 @@ import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/c
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, fundBalanceReport } from '@/shared/domain/calc';
-import { annualReport, loansStatusChart, membersDepositsChart, monthlyDepositsChart } from '@/shared/domain/charts';
-import { BarChart } from '@/shared/components/bar-chart';
+import { annualReport } from '@/shared/domain/charts';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -221,17 +220,6 @@ export default function BalanceScreen() {
               ))}
             </>
           ) : null}
-        </Card>
-
-        {/* نمودارهای صندوق */}
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>📊 نمودارهای صندوق</SectionTitle>
-          <ThemedText type="smallBold" themeColor="textSecondary">روند واریز ماهانه (تأییدشده)</ThemedText>
-          <BarChart data={monthlyDepositsChart(data)} />
-          <ThemedText type="smallBold" themeColor="textSecondary">سهم هر عضو از واریزها</ThemedText>
-          <BarChart data={membersDepositsChart(data)} />
-          <ThemedText type="smallBold" themeColor="textSecondary">وضعیت وام‌ها (اصل)</ThemedText>
-          <BarChart data={loansStatusChart(data)} />
         </Card>
 
         {/* گزارش سالانهٔ گردش صندوق */}

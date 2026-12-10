@@ -549,12 +549,20 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
     .filter((rc) => rc.date && inJalaliMonth(rc.date, year, month))
     .reduce((s, rc) => s + rc.amount, 0);
 
+  // «وامِ داده‌شده» (۵۰۰ میلیون): جزءِ «کل وام‌ها» است، نه «موجودی صندوق»
+  const onLoan = onLoanStatus(data.settings, today);
+  const onLoanDueThisMonth =
+    compareYearMonth(year, month, data.settings.fundLoanStartYear, data.settings.fundLoanStartMonth) >= 0 &&
+    compareYearMonth(year, month, data.settings.fundLoanStartYear, data.settings.fundLoanStartMonth + data.settings.onLoanMonths - 1) <= 0
+      ? onLoan.monthly
+      : 0;
+
   return {
     rows,
-    principalTotal: sum((r) => r.loan.principal),
-    contractsTotal: sum((r) => r.loan.principal + r.loan.profit),
-    remainingTotal: sum((r) => r.schedule.remainingTotal),
-    dueInMonthTotal: sum((r) => r.schedule.dueInMonth),
+    principalTotal: sum((r) => r.loan.principal) + data.settings.onLoanPrincipal,
+    contractsTotal: sum((r) => r.loan.principal + r.loan.profit) + onLoan.contract,
+    remainingTotal: sum((r) => r.schedule.remainingTotal) + onLoan.remaining,
+    dueInMonthTotal: sum((r) => r.schedule.dueInMonth) + onLoanDueThisMonth,
     overdueTotal: sum((r) => r.schedule.overdueAmount),
     penaltyTotal: sum((r) => r.penalty),
     collectedThisMonth: collectedThisMonth > 0 ? collectedThisMonth : null,
@@ -720,6 +728,22 @@ export function monthlyProfitPool(settings: AppData['settings'], year: number, m
   const k = compareYearMonth(year, month, settings.fundLoanStartYear, settings.fundLoanStartMonth);
   if (k < 0) return 0;
   return onLoanNetMonthly(settings, year, month);
+}
+
+/**
+ * وضعیت «وامِ داده‌شده» (۵۰۰ میلیونِ دستهٔ ۵۰):
+ * این وام **جزءِ «کل وام‌ها» است اما جزءِ «موجودی صندوق» نیست** (طبق تأکید صاحب صندوق).
+ * اقساط طبق برنامهٔ چرخه (شروع = fundLoanStart) سپری می‌شوند؛ شمارش پرداخت جداگانه ثبت نمی‌شود.
+ */
+export function onLoanStatus(settings: AppData['settings'], today: ISODate = todayISO()) {
+  const monthly = onLoanMonthlyInstallment(settings);
+  const n = Math.max(0, settings.onLoanMonths);
+  const contract = monthly * n;
+  const t = isoToJalali(today);
+  const startIdx = settings.fundLoanStartYear * 12 + settings.fundLoanStartMonth;
+  const nowIdx = t.jy * 12 + t.jm;
+  const elapsedMonths = Math.min(n, Math.max(0, nowIdx - startIdx + 1));
+  return { monthly, contract, elapsedMonths, remainingMonths: n - elapsedMonths, remaining: monthly * (n - elapsedMonths) };
 }
 
 /** شمار اقساط باقیماندهٔ وام صندوق */

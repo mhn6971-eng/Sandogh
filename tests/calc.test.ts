@@ -209,9 +209,9 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 
 // «روز بررسی» اکسل ۳۰ آذر بود → امروز = ۱۴۰۵/۰۹/۳۰ (2026-12-21)
 const loans = loanReport(data, 1405, 9, '2026-12-21');
-check('اصل وام‌های پرداختی', loans.principalTotal, 45_440_000_000);
-check('جمع قراردادها (اصل + سود)', loans.contractsTotal, 54_878_000_000);
-check('مانده تا پایان اقساط', loans.remainingTotal, 36_082_400_000);
+check('اصل وام‌های پرداختی (شامل وامِ داده‌شدهٔ ۵۰۰M)', loans.principalTotal, 50_440_000_000);
+check('جمع قراردادها (اصل + سود — شامل وامِ داده‌شده)', loans.contractsTotal, 60_878_000_000);
+check('مانده تا پایان اقساط (شامل وامِ داده‌شده)', loans.remainingTotal, 42_082_400_000);
 check('قسط مقرر این ماه (آذر)', loans.dueInMonthTotal, 5_523_800_000);
 check('معوق تا روز بررسی (۳۰ آذر)', loans.overdueTotal, 3_759_000_000);
 const okCollected = loans.collectedThisMonth === null;
@@ -224,7 +224,7 @@ check('سود کل قراردادهای وام', bal.totalProfitContracts, 9_438
 check('سود متناظر اقساط پرداخت‌شدهٔ اعلامی', bal.paidProfitPortionTotal, 3_257_600_000);
 check('اصل طلبِ هنوز بازپرداخت‌نشده', bal.unpaidPrincipalTotal, 29_902_000_000);
 check('حساب + اصل طلب − هزینهٔ جدید', bal.balancePlusReceivables, 36_672_439_000);
-check('حساب احتمالی اگر همهٔ اقساط مانده برسند', bal.accountIfAllRemainingArrive, 42_852_839_000);
+check('حساب احتمالی اگر همهٔ اقساط مانده برسند', bal.accountIfAllRemainingArrive, 48_852_839_000);
 check('برنامهٔ ماه بعد: واریز اعضا (انتظار)', bal.nextMonthDepositsExpected, 880_000_000);
 check('برنامهٔ ماه بعد: اقساط سررسید دی', bal.nextMonthInstallmentsDue, 5_019_800_000);
 check('پول احتمالیِ آخر ماه بعد', bal.nextMonthExpectedEnd, 12_670_239_000);

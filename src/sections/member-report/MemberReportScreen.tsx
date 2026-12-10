@@ -10,7 +10,6 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MemberGrowthChart } from '@/shared/components/member-growth-chart';
 import { MemberPicker } from '@/shared/components/member-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
@@ -22,7 +21,6 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, type MemberMonthRow } from '@/shared/domain/calc';
-import { memberTrendSeries } from '@/shared/domain/charts';
 import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -121,10 +119,6 @@ export default function MemberReportScreen() {
       0,
     );
   }, [data, report]);
-  const growth = useMemo(
-    () => (report ? memberTrendSeries(data, report.member.id, year, month) : []),
-    [data, report, year, month],
-  );
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -189,37 +183,25 @@ export default function MemberReportScreen() {
               <SectionTitle>📈 کل واریزی‌ها و سود کلی — از ابتدا تا الان</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
                 «کل واریزی‌ها» = ماندهٔ پایه + واریزی‌های تأییدشده تا ماه انتخابی؛ «سود کلی» = سود قراردادی هر نفر از ابتدا
-                (نه سود یک ماه). مبالغ روی نمودار به میلیون ریال و مبالغ کامل زیر هر خط آمده است.
+                (نه سود یک ماه).
               </ThemedText>
-              {growth.length > 0 ? (
-                <>
-                  <MemberGrowthChart points={growth} />
-                  <InfoRow
-                    label="کل واریزی‌ها تا الان"
-                    value=<Money value={report.totalContributions} />
-                  />
-                  <InfoRow
-                    label="سود خالص هر نفر کلی (از ابتدا تا الان)"
-                    value=<Money value={report.memberProfit} />
-                  />
-                  <InfoRow
-                    label="سود تقسیم‌شده تا امروز (خالصِ قسط‌های چرخه — مبنای تسویه)"
-                    value=<Money value={report.distributedProfit} />
-                  />
-                  <InfoRow
-                    label="سود کلی — ناخالص (کل سود قراردادی)"
-                    value=<Money value={report.memberProfit + report.forfeitedProfit} />
-                  />
-                  <InfoRow
-                    label="موجودی کلی (= کل واریزی + سود خالص)"
-                    value=<Money value={report.combinedCalc} />
-                  />
-                </>
-              ) : (
-                <ThemedText type="small" themeColor="textSecondary">
-                  هنوز ماهی سپری نشده تا نمودار کشیده شود.
-                </ThemedText>
-              )}
+              <InfoRow label="کل واریزی‌ها تا الان" value=<Money value={report.totalContributions} /> />
+              <InfoRow
+                label="سود خالص هر نفر کلی (از ابتدا تا الان)"
+                value=<Money value={report.memberProfit} />
+              />
+              <InfoRow
+                label="سود تقسیم‌شده تا امروز (خالصِ قسط‌های چرخه — مبنای تسویه)"
+                value=<Money value={report.distributedProfit} />
+              />
+              <InfoRow
+                label="سود کلی — ناخالص (کل سود قراردادی)"
+                value=<Money value={report.memberProfit + report.forfeitedProfit} />
+              />
+              <InfoRow
+                label="موجودی کلی (= کل واریزی + سود خالص)"
+                value=<Money value={report.combinedCalc} />
+              />
             </Card>
 
             <Card style={{ gap: Spacing.two }}>
