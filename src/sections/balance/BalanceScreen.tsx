@@ -13,13 +13,23 @@ import { AmountText, AmountField, AppButton, Card, Money, SectionTitle, TextFiel
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, fundBalanceReport } from '@/shared/domain/calc';
+import {
+  ERA_START,
+  cashReconciliation,
+  fundBalanceReport,
+  fundLoanDueInMonth,
+  memberSettlement,
+  monthlyProfitPool,
+  monthlyReport,
+  onLoanDueInMonth,
+} from '@/shared/domain/calc';
 import { annualReport } from '@/shared/domain/charts';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
+import { formatRial, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
+import { alertDialog } from '@/shared/utils/dialog';
 import { formatJalaliShort, isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
@@ -47,6 +57,40 @@ export default function BalanceScreen() {
   const [plannedText, setPlannedText] = useState('');
 
   const report = useMemo(() => fundBalanceReport(data, ERA_START.year, ERA_START.month), [data]);
+  // «داشبورد ماه» — ماه واقعی امروز
+  const todayStr = todayISO();
+  const t = isoToJalali(todayStr);
+  const month = useMemo(() => monthlyReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
+  const monthPool = monthlyProfitPool(data.settings, t.jy, t.jm);
+  const monthBankDue = fundLoanDueInMonth(data.settings, t.jy, t.jm);
+  const monthOnLoanDue = onLoanDueInMonth(data.settings, t.jy, t.jm);
+  const riskTotal = useMemo(() => {
+    let sum = 0;
+    for (const m of data.members) {
+      if ((m.status ?? 'active') !== 'active') continue;
+      const st = memberSettlement(data, m.id, t.jy, t.jm, todayStr);
+      if (st) sum += st.netPayout;
+    }
+    return sum;
+  }, [data, t.jy, t.jm, todayStr]);
+  const showReconciliation = () => {
+    const rec = cashReconciliation(data, todayStr);
+    alertDialog(
+      '🔄 تطبیق حساب',
+      `ماندهٔ اعلامی شما: ${formatRial(rec.announced)} ریال\n\n` +
+        `ماندهٔ محاسبه‌شده از گردش ثبت‌شده:\n` +
+        `• ماندهٔ پایهٔ اعضا (سرمایهٔ اولیه): ${formatRial(rec.openingFromMembers)}\n` +
+        `• + واریزی‌های تأییدشده: ${formatRial(rec.depositsConfirmed)}\n` +
+        `• + وصول اقساط با فیش: ${formatRial(rec.collectedWithReceipt)}\n` +
+        `• − هزینه‌ها: ${formatRial(rec.expenses)}\n` +
+        `• − اقساط بانکِ پرداخت‌شده: ${formatRial(rec.bankPaid)}\n` +
+        `• = ماندهٔ محاسبه‌شده: ${formatRial(rec.computed)} ریال\n\n` +
+        `مغایرت (اعلامی − محاسبه‌شده): ${formatRial(rec.diff)} ریال\n\n` +
+        (rec.diff === 0
+          ? '✅ حساب‌ها می‌خواند.'
+          : 'اگر تفاوت صفر نیست، مواردی خارج از ثبتِ برنامه دخیل‌اند (مثل تسویه‌های نقدی، ماندهٔ اولیهٔ بانک یا مبالغی که ثبت نشده‌اند).'),
+    );
+  };
   const nextMonthName = JALALI_MONTHS[ERA_START.month]; // ماه بعد آذر = دی
 
   return (
@@ -62,6 +106,29 @@ export default function BalanceScreen() {
             <SendPdfButton captureRef={exportRef} filename="sandogh-balance.pdf" />
           </View>
         </ScreenHeader>
+
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>📆 کارنامهٔ این ماه — {JALALI_MONTHS[t.jm - 1]} {toFaDigits(t.jy)}</SectionTitle>
+          <InfoRow label="مقررهٔ این ماه (همهٔ اعضا)" value=<Money value={month.totalDue} /> />
+          <InfoRow label="واریز تأییدشده" value=<Money value={month.totalPaid} /> />
+          <InfoRow label="در انتظار تأیید" value=<Money value={month.totalPending} /> tone={theme.warning} />
+          <InfoRow label="کسری این ماه" value=<Money value={month.totalShortage} /> tone={theme.danger} />
+          <InfoRow label="سود قابل تقسیم این ماه (بین اعضا)" value=<Money value={monthPool} /> strong tone={theme.primary} />
+          <InfoRow label="قسط بانک این ماه" value=<Money value={monthBankDue} /> tone={theme.danger} />
+          <InfoRow label="قسط وامِ داده‌شده (وصولی)" value=<Money value={monthOnLoanDue} />
+          />
+          {riskTotal > report.announcedBalance ? (
+            <ThemedText type="smallBold" themeColor="warning">
+              ⚠️ اگر همهٔ اعضا همین ماه تسویه کنند {formatRial(riskTotal)} ریال لازم است؛ موجودی اعلامی
+              {formatRial(report.announcedBalance)} ریال است — کسری {formatRial(riskTotal - report.announcedBalance)} ریال.
+            </ThemedText>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              اگر همهٔ اعضا همین ماه تسویه کنند {formatRial(riskTotal)} ریال لازم است — موجودی اعلامی کافی است ✓
+            </ThemedText>
+          )}
+          <AppButton label="🔄 تطبیق حساب (مغایرت‌گیری)" variant="ghost" onPress={showReconciliation} />
+        </Card>
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>۱. امروز چه داریم؟</SectionTitle>

@@ -8,7 +8,7 @@
  * اجرا: npx tsx tests/calc.test.ts
  */
 
-import { DUE_STATUS_LABELS, cashThisMonthReport, fundBalanceReport, fundLoanRemainingCount, loanReport, memberLoans, memberReport, memberSettlement, monthlyReport } from '../src/shared/domain/calc';
+import { DUE_STATUS_LABELS, cashReconciliation, cashThisMonthReport, fundBalanceReport, fundLoanRemainingCount, loanReport, memberLoans, memberReport, memberSettlement, monthlyReport } from '../src/shared/domain/calc';
 import { seedData } from '../src/shared/domain/seed';
 import type { Payment } from '../src/shared/domain/types';
 
@@ -228,6 +228,18 @@ check('حساب احتمالی اگر همهٔ اقساط مانده برسند'
 check('برنامهٔ ماه بعد: واریز اعضا (انتظار)', bal.nextMonthDepositsExpected, 880_000_000);
 check('برنامهٔ ماه بعد: اقساط سررسید دی', bal.nextMonthInstallmentsDue, 5_019_800_000);
 check('پول احتمالیِ آخر ماه بعد', bal.nextMonthExpectedEnd, 12_670_239_000);
+
+// «تطبیق حساب» — ماندهٔ اعلامی در برابر گردش ثبت‌شده (بردار مرجع: دادهٔ نمونه، روز ۳۰ آذر)
+{
+  const rec = cashReconciliation(data, '2026-12-21');
+  check('تطبیق: ماندهٔ پایهٔ اعضا', rec.openingFromMembers, 20_130_000_000);
+  check('تطبیق: واریزی‌های تأییدشده', rec.depositsConfirmed, 840_000_000);
+  check('تطبیق: وصول اقساط با فیش', rec.collectedWithReceipt, 0);
+  check('تطبیق: هزینه‌ها', rec.expenses, 0);
+  check('تطبیق: اقساط بانکِ پرداخت‌شده', rec.bankPaid, 0);
+  check('تطبیق: ماندهٔ محاسبه‌شده', rec.computed, 20_970_000_000);
+  check('تطبیق: مغایرت (اعلامی − محاسبه‌شده)', rec.diff, 6_770_439_000 - 20_970_000_000);
+}
 
 const cash = cashThisMonthReport(data, 1405, 9, '2026-12-21');
 check('پول همین ماه: واریزی ثبت‌شدهٔ اعضا', cash.depositsThisMonth, 840_000_000);

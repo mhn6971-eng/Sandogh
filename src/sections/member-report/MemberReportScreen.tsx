@@ -20,12 +20,13 @@ import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberSettlement, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberSettlement, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
 import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
+import { alertDialog } from '@/shared/utils/dialog';
 import { formatJalaliShort, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
@@ -92,6 +93,8 @@ export default function MemberReportScreen() {
   const theme = useTheme();
   const exportRef = useExportRef();
   const closureRef = useExportRef();
+  const slipRef = useExportRef();
+  const [slipOpen, setSlipOpen] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [year, setYear] = useState<number>(ERA_START.year);
@@ -150,6 +153,7 @@ export default function MemberReportScreen() {
               filename={`sandogh-settlement-${selectedId ?? 'none'}.pdf`}
               guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.\n\nاول از فهرست پایین، روی اسم عضو بزنید؛ بعد دوباره PDF بگیرید.'}
             />
+            <AppButton label="🧾 کارنامهٔ ماهانه" variant="ghost" onPress={() => setSlipOpen(true)} />
           </View>
         </ScreenHeader>
 
@@ -158,6 +162,70 @@ export default function MemberReportScreen() {
             ☝ برای دیدن گزارش و گرفتن PDF، اول از فهرست پایین، روی اسم عضو بزنید.
           </ThemedText>
         ) : null}
+        <Modal visible={slipOpen} animationType="slide" onRequestClose={() => setSlipOpen(false)}>
+          <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+            <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six }}>
+              {report ? (
+                <View ref={slipRef} collapsable={false} style={{ gap: Spacing.two, backgroundColor: theme.backgroundElement, borderRadius: 12, padding: Spacing.three }}>
+                  <SectionTitle>🧾 کارنامهٔ ماهانه — {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</SectionTitle>
+                  <ThemedText type="smallBold">
+                    {report.member.fullName} — کد عضو: {toFaDigits(report.member.code)} · {toFaDigits(report.member.shares)} سهم
+                  </ThemedText>
+                  <InfoRow label="مبلغ مقرر این ماه" value=<Money value={report.selectedDue} /> />
+                  <InfoRow label="واریزی تأییدشدهٔ این ماه" value=<Money value={report.selectedPaid} /> />
+                  <InfoRow label="در انتظار تأیید" value=<Money value={report.selectedPending} /> tone={theme.warning} />
+                  <InfoRow label="کسری ماهِ سررسیدشده" value=<Money value={report.selectedShortage} /> tone={theme.danger} />
+                  <View style={{ alignItems: 'flex-start' }}>
+                    <StatusPill status={report.selectedStatus} />
+                  </View>
+                  <InfoRow
+                    label="سود این ماه (سهم از استخر)"
+                    value=<Money value={report.shareCount * report.monthlyDistributedPerShare} />
+                    tone={theme.primary}
+                  />
+                  <InfoRow label="کل واریزی‌ها تا امروز" value=<Money value={report.totalContributions} /> />
+                  <InfoRow label="سودِ تا امروز" value=<Money value={report.distributedProfit} /> />
+                  <InfoRow label="سود کلی (نمایشی)" value=<Money value={report.totalProfitAll} /> />
+                  <InfoRow label="موجودی کلی" value=<Money value={report.combinedWithOnLoan} /> strong />
+                  <ThemedText type="small" themeColor="textSecondary">
+                    تاریخ صدور: {formatJalaliShort(todayISO())} · صندوق قرض‌الحسنه شب‌زنده‌داران
+                  </ThemedText>
+                </View>
+              ) : (
+                <ThemedText type="smallBold" themeColor="warning">
+                  ☝ اول از فهرست پایین، روی اسم عضو بزنید.
+                </ThemedText>
+              )}
+              <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, marginTop: Spacing.two }}>
+                <AppButton
+                  label="📋 کپی متن کارنامه"
+                  onPress={() => {
+                    if (!report) return;
+                    const text =
+                      `کارنامهٔ ${report.member.fullName} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}\n` +
+                      `مقرر ماه: ${formatRial(report.selectedDue)} ریال\n` +
+                      `واریزی تأییدشده: ${formatRial(report.selectedPaid)} ریال\n` +
+                      `وضعیت: ${DUE_STATUS_LABELS[report.selectedStatus]}\n` +
+                      `سود این ماه: ${formatRial(report.shareCount * report.monthlyDistributedPerShare)} ریال\n` +
+                      `کل واریزی‌ها تا امروز: ${formatRial(report.totalContributions)} ریال\n` +
+                      `سودِ تا امروز: ${formatRial(report.distributedProfit)} ریال\n` +
+                      `موجودی کلی: ${formatRial(report.combinedWithOnLoan)} ریال`;
+                    void navigator.clipboard?.writeText(text);
+                    alertDialog('کپی شد ✓', 'متن کارنامه کپی شد؛ می‌توانید در پیام‌رسان بفرستید.');
+                  }}
+                />
+                <PdfButton
+                  captureRef={slipRef}
+                  label="🖨 چاپ / PDF"
+                  filename={`sandogh-slip-${selectedId ?? 'none'}.pdf`}
+                  guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.'}
+                />
+                <AppButton label="بستن" variant="secondary" onPress={() => setSlipOpen(false)} />
+              </View>
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+
         <MonthYearPicker
           year={year}
           month={month}

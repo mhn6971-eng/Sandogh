@@ -997,6 +997,65 @@ export interface CashThisMonthReport {
   accountIfAllRemainingArrive: number;
 }
 
+/* ------------------------- تطبیق حساب (مغایرت‌گیری) ------------------------- */
+
+export interface CashReconciliation {
+  /** ماندهٔ پایهٔ اعضا (سرمایهٔ اولیهٔ ثبت‌شده) */
+  openingFromMembers: number;
+  /** واریزی‌های تأییدشده از ابتدا */
+  depositsConfirmed: number;
+  /** وصول اقساط با فیش تاریخ‌دار از ابتدا */
+  collectedWithReceipt: number;
+  /** هزینه‌های ثبت‌شده */
+  expenses: number;
+  /** اقساط بانکِ پرداخت‌شده (طبق فهرست/ماه‌های پرداختی) */
+  bankPaid: number;
+  /** ماندهٔ محاسبه‌شده از گردش ثبت‌شده */
+  computed: number;
+  /** ماندهٔ اعلامی شما */
+  announced: number;
+  /** مغایرت = اعلامی − محاسبه‌شده */
+  diff: number;
+}
+
+/**
+ * «تطبیق حساب»: ماندهٔ اعلامی شما در برابر مانده‌ای که از گردش ثبت‌شده حساب می‌شود.
+ * تفاوت غیر صفر می‌تواند از موارد خارج از برنامه (مثل تسویه‌های نقدی ثبت‌نشده یا ماندهٔ اولیهٔ بانک) باشد.
+ */
+export function cashReconciliation(data: AppData, today: ISODate = todayISO()): CashReconciliation {
+  const openingFromMembers = data.members.reduce((sum, m) => {
+    const base = m.baseUntilAban > 0 ? m.baseUntilAban : m.shares * data.settings.basePerShareUntilAban1405;
+    return sum + base;
+  }, 0);
+  const depositsConfirmed = data.payments.filter((p) => (p.review ?? 'confirmed') === 'confirmed').reduce((sum, p) => sum + p.amount, 0);
+  const collectedWithReceipt = data.installmentReceipts.reduce((sum, r) => sum + r.amount, 0);
+  const expenses = data.expenses.reduce((sum, e) => sum + e.amount, 0);
+  // اقساط بانکِ پرداخت‌شده = جمعِ قسط‌های علامت‌خورده (فهرست) + ماه‌های پرداختیِ بدون ردیف
+  let bankPaid = 0;
+  {
+    const n = data.settings.fundLoanMonths;
+    const list = data.settings.fundLoanInstallments ?? [];
+    for (let k = 0; k < n; k += 1) {
+      const entry = list[k];
+      const due = entry ? entry.amount : data.settings.fundLoanMonthlyInstallment;
+      const paid = entry ? entry.paid : k < data.settings.fundLoanPaidMonths;
+      if (paid && due > 0) bankPaid += due;
+    }
+  }
+  const computed = openingFromMembers + depositsConfirmed + collectedWithReceipt - expenses - bankPaid;
+  const announced = data.settings.announcedAccountBalance;
+  return {
+    openingFromMembers,
+    depositsConfirmed,
+    collectedWithReceipt,
+    expenses,
+    bankPaid,
+    computed,
+    announced,
+    diff: announced - computed,
+  };
+}
+
 export function cashThisMonthReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): CashThisMonthReport {
   const monthly = monthlyReport(data, year, month, today);
   const loans = loanReport(data, year, month, today);
