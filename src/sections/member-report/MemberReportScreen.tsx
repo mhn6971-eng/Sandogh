@@ -289,8 +289,6 @@ export default function MemberReportScreen() {
               <InfoRow label="کل واریزی‌ها" value=<Money value={report.totalContributions} /> />
               <InfoRow label="سود کل" value=<Money value={report.totalProfitAll} /> />
               <InfoRow label="موجودی کلی (واریزی + سود)" value=<Money value={report.combinedWithOnLoan} /> strong tone={theme.primary} />
-              <InfoRow label="کل واریزیِ هر سهم" value=<Money value={Math.round(report.totalContributions / Math.max(1, report.member.shares))} /> />
-              <InfoRow label="سود هر سهم" value=<Money value={Math.round(report.totalProfitAll / Math.max(1, report.member.shares))} /> />
             </Card>
 
             <AppButton
@@ -365,8 +363,11 @@ export default function MemberReportScreen() {
             ) : null}
 
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>جمع محاسباتی (جدا نگه‌داشته)</SectionTitle>
+              <SectionTitle>🧾 جمع محاسباتی (کل واریزی + سود قراردادی)</SectionTitle>
               <InfoRow label="کل واریزی + سود قراردادی" value=<Money value={report.combinedCalc} /> strong />
+              <ThemedText type="small" themeColor="textSecondary">
+                این مبلغ «جدا نگه‌داشته» است: سود قراردادی است که به کیف پول اضافه نمی‌شود و فقط در صورت تسویه/انصراف محاسبه می‌شود.
+              </ThemedText>
             </Card>
 
             <Card style={{ gap: Spacing.two }}>
