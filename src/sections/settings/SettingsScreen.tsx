@@ -20,7 +20,7 @@ import { UpdateCard } from '@/shared/components/update-card';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
 import { resolveReviewTargets } from '@/shared/domain/reviewers';
-import { fundLoanDueInMonth, fundLoanRemainingCount, fundLoanRemainingTotal, memberSettlement, onLoanMonthlyInstallment, onLoanNetMonthly } from '@/shared/domain/calc';
+import { fundLoanRemainingCount, fundLoanRemainingTotal, memberSettlement } from '@/shared/domain/calc';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import type { Loan, Member } from '@/shared/domain/types';
@@ -576,19 +576,14 @@ function FinancialValuesCard() {
 
 function FundLoanCard() {
   const { data, updateSettings } = useApp();
-  const theme = useTheme();
-  const s = data.settings;
+    const s = data.settings;
   const [monthlyText, setMonthlyText] = useState(String(s.fundLoanMonthlyInstallment));
   const [monthsText, setMonthsText] = useState(String(s.fundLoanMonths));
   const [paidText, setPaidText] = useState(String(s.fundLoanPaidMonths));
   const [startY, setStartY] = useState<number>(s.fundLoanStartYear);
   const [startM, setStartM] = useState<number>(s.fundLoanStartMonth);
-  const [onPrincipal, setOnPrincipal] = useState(String(s.onLoanPrincipal));
-  const [onMonths, setOnMonths] = useState(String(s.onLoanMonths));
-  const [onRate, setOnRate] = useState(String(s.onLoanRatePercent));
   const [saved, setSaved] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [onLoanScheduleOpen, setOnLoanScheduleOpen] = useState(false);
 
   const remaining = fundLoanRemainingTotal(s);
   const remainingCount = fundLoanRemainingCount(s);
@@ -597,8 +592,7 @@ function FundLoanCard() {
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>💳 وام صندوق (بدهی خود صندوق)</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        وامی که خود صندوق گرفته و دوباره وام می‌دهد (پاس‌ترو) — مبلغش «جز موجودی صندوق» حساب نمی‌شود.
-        قسط ماهانه‌اش به‌صورت خودکار در «هزینه‌های ماهانه» و پیش‌بینی ماه بعد کم می‌شود.
+        وامی که خود صندوق از بانک گرفته — قسط ماهانه‌اش به‌صورت خودکار در «هزینه‌های ماهانه» و پیش‌بینی ماه بعد کم می‌شود.
       </ThemedText>
       <AmountField
         label="قسط ماهانه (ریال)"
@@ -643,52 +637,13 @@ function FundLoanCard() {
           setSaved(false);
         }}
       />
-      <View style={{ gap: Spacing.two, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: Spacing.two }}>
-        <ThemedText type="smallBold">🔄 وامِ داده‌شده از محل وام صندوق (پاس‌ترو)</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          طبق قرار جدید، این مبلغ جزءِ «موجودی صندوق» (عدد ناخالص) حساب می‌شود و ماهانه اقساطش از آن کم می‌شود؛ خالصِ هر ماه بین اعضا تقسیم می‌شود.
-        </ThemedText>
-        <AmountField
-          label="مبلغ وام داده‌شده به شخص (ریال)"
-          value={onPrincipal}
-          onChangeText={(t) => { setOnPrincipal(t); setSaved(false); }}
-          keyboardType="numeric"
-        />
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <TextField
-              label="تعداد ماه‌ها"
-              value={onMonths}
-              onChangeText={(t) => { setOnMonths(t); setSaved(false); }}
-              keyboardType="numeric"
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <AmountField
-              unit="percent"
-              label="درصد سود"
-              value={onRate}
-              onChangeText={(t) => { setOnRate(t); setSaved(false); }}
-              keyboardType="numeric"
-            />
-          </View>
-        </View>
-        <ThemedText type="smallBold">
-          قسط ماهانهٔ وام‌گیرنده: <Money value={onLoanMonthlyInstallment(s)} />
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {`هر ماه: قسط وام‌گیرنده ${formatRial(onLoanMonthlyInstallment(s))} − قسط وام صندوق ${formatRial(fundLoanDueInMonth(s, s.fundLoanStartYear, s.fundLoanStartMonth))} = سود قابل تقسیم ${formatRial(onLoanNetMonthly(s, s.fundLoanStartYear, s.fundLoanStartMonth))} بین اعضا`}
-        </ThemedText>
-      </View>
       <ThemedText type="smallBold">
         باقیماندهٔ بدهی وام صندوق: <Money value={remaining} /> ({toFaDigits(remainingCount)} قسط)
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         اقساط بانک کمی کم‌وزیاد است؟ مبالغ واقعی را ماه‌به‌ماه در «فهرست اقساط» ثبت کنید (مقدم بر مبلغ ثابت).
-        اقساط باقی‌ماندهٔ «وامِ داده‌شده» را هم می‌توانید ماه‌به‌ماه وارد کنید؛ ماهانه از مانده‌اش در «موجودی» کم می‌شود.
       </ThemedText>
       <AppButton label="📋 فهرست اقساط واقعی بانک" variant="ghost" onPress={() => setScheduleOpen(true)} />
-      <AppButton label="📋 فهرست اقساط وامِ داده‌شده (اقساط باقی‌مانده)" variant="ghost" onPress={() => setOnLoanScheduleOpen(true)} />
       <AppButton
         label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ وام صندوق'}
         variant="primary"
@@ -708,113 +663,18 @@ function FundLoanCard() {
             alertDialog('تعداد نامعتبر', 'اقساط پرداخت‌شده نمی‌تواند بیشتر از تعداد اقساط باشد.');
             return;
           }
-          const onP = parseAmount(onPrincipal) ?? 0;
-          const onN = parsePositiveInt(onMonths) ?? 1;
-          const onR = parseAmount(onRate) ?? 0;
           updateSettings({
             fundLoanMonthlyInstallment: monthly,
             fundLoanMonths: months,
             fundLoanPaidMonths: paid,
             fundLoanStartYear: startY,
             fundLoanStartMonth: startM,
-            onLoanPrincipal: onP,
-            onLoanMonths: onN,
-            onLoanRatePercent: onR,
           });
           setSaved(true);
         }}
       />
       <FundLoanScheduleEditor visible={scheduleOpen} onClose={() => setScheduleOpen(false)} />
-      <OnLoanScheduleEditor visible={onLoanScheduleOpen} onClose={() => setOnLoanScheduleOpen(false)} />
     </Card>
-  );
-}
-
-/** ویرایشگر فهرست اقساط «وامِ داده‌شده» — اقساط باقی‌مانده را ماه‌به‌ماه وارد کنید (مقدم بر مبلغ ثابت) */
-function OnLoanScheduleEditor({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { data, updateSettings } = useApp();
-  const theme = useTheme();
-  const s = data.settings;
-  const [rows, setRows] = useState<{ amount: string; paid: boolean }[]>([]);
-
-  useEffect(() => {
-    if (!visible) return undefined;
-    const t = setTimeout(() => {
-      setRows((s.onLoanInstallments ?? []).map((x) => ({ amount: String(x.amount), paid: x.paid })));
-    }, 0);
-    return () => clearTimeout(t);
-  }, [visible, s.onLoanInstallments]);
-
-  const monthLabel = (k: number) => {
-    const total = s.fundLoanStartMonth - 1 + k;
-    const y = s.fundLoanStartYear + Math.floor(total / 12);
-    const m = (total % 12) + 1;
-    return `${JALALI_MONTHS[m - 1]} ${toFaDigits(y)}`;
-  };
-
-  const save = () => {
-    const parsed = rows.map((r) => parseAmount(r.amount));
-    if (parsed.some((x) => x === null)) {
-      alertDialog('مبلغ نامعتبر', 'مبلغ همهٔ اقساط باید عدد معتبر باشد.');
-      return;
-    }
-    updateSettings({
-      onLoanInstallments: rows.map((r, i) => ({ amount: parsed[i] as number, paid: r.paid })),
-    });
-    onClose();
-  };
-
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
-        <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six }}>
-          <SectionTitle>📋 فهرست اقساط وامِ داده‌شده</SectionTitle>
-          <ThemedText type="small" themeColor="textSecondary">
-            اقساط باقی‌مانده را ماه‌به‌ماه وارد کنید و وضعیت پرداخت را علامت بزنید. ماه‌های بدون ردیف از «قسط ماهانه»
-            استفاده می‌کنند؛ ماهانه از ماندهٔ این وام در «موجودی» کم می‌شود.
-          </ThemedText>
-          {rows.map((r, k) => (
-            <View key={k} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two }}>
-              <ThemedText type="smallBold" style={{ width: 104 }}>
-                قسط {toFaDigits(k + 1)} · {monthLabel(k)}
-              </ThemedText>
-              <View style={{ flex: 1 }}>
-                <AmountField
-                  label=""
-                  unit="count"
-                  value={r.amount}
-                  onChangeText={(t) => setRows((prev) => prev.map((x, i) => (i === k ? { ...x, amount: t } : x)))}
-                  keyboardType="numeric"
-                />
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setRows((prev) => prev.map((x, i) => (i === k ? { ...x, paid: !x.paid } : x)))}
-              >
-                <Pill label={r.paid ? '✓ پرداخت شد' : 'پرداخت نشده'} tone={r.paid ? 'success' : 'neutral'} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="حذف قسط"
-                hitSlop={8}
-                onPress={() => setRows((prev) => prev.filter((_, i) => i !== k))}
-              >
-                <ThemedText type="smallBold" style={{ color: '#C0392B' }}>✕</ThemedText>
-              </Pressable>
-            </View>
-          ))}
-          <AppButton
-            label="＋ افزودن قسط"
-            variant="ghost"
-            onPress={() => setRows((prev) => [...prev, { amount: '', paid: false }])}
-          />
-          <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, marginTop: Spacing.two }}>
-            <AppButton label="ذخیره" onPress={save} />
-            <AppButton label="انصراف" variant="secondary" onPress={onClose} />
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </Modal>
   );
 }
 
