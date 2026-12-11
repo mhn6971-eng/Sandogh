@@ -75,12 +75,14 @@ export default function BalanceScreen() {
     return sum;
   }, [data, t.jy, t.jm, todayStr]);
   const totalShares = data.members.reduce((s2, m) => s2 + m.shares, 0);
-  const contribAll =
-    data.members.reduce((s2, m) => s2 + (m.baseUntilAban > 0 ? m.baseUntilAban : m.shares * data.settings.basePerShareUntilAban1405), 0) +
-    data.payments.filter((p2) => (p2.review ?? 'confirmed') === 'confirmed').reduce((s2, p2) => s2 + p2.amount, 0);
-  const perShareContrib = totalShares > 0 ? Math.round(contribAll / totalShares) : 0;
+  // کل واریزیِ هر سهم تا این ماه = پایه (۹۱۵) + ماهانه (۴۰) × ماه‌های سپری‌شده از آذر — طبق قاعدهٔ صندوق
+  const monthsElapsed = Math.max(0, t.jy * 12 + t.jm - (ERA_START.year * 12 + ERA_START.month) + 1);
+  const perShareContrib = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare * monthsElapsed;
   const perShareProfit = totalShares > 0 ? Math.round(report.totalProfitContracts / totalShares) : 0;
-  const principalLent = data.loans.reduce((s2, l) => s2 + l.principal, 0) + data.settings.onLoanPrincipal;
+  // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده (بدون ۵۰۰ میلیون — آن را خودِ صاحب صندوق در «مانده» حساب می‌کند)
+  const loansGiven = report.remainingInstallmentsTotal;
+  const loansGivenProfit = loansGiven - report.unpaidPrincipalTotal;
+  const fundTotal = report.announcedBalance + loansGiven;
   const showReconciliation = () => {
     const rec = cashReconciliation(data, todayStr);
     alertDialog(
@@ -117,14 +119,13 @@ export default function BalanceScreen() {
         </ScreenHeader>
 
         <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>💰 جمع‌بندی امروز صندوق</SectionTitle>
-          <InfoRow label="موجودی کل صندوق (با ۵۰۰ میلیون)" value=<Money value={report.grossBalance} /> strong tone={theme.primary} />
+          <SectionTitle>💰 موجودی صندوق</SectionTitle>
+          <InfoRow label="مانده در حساب صندوق" value=<Money value={report.announcedBalance} /> />
           <ThemedText type="small" themeColor="textSecondary">
-            = پولِ حساب + اقساطی که هنوز باید از وام‌ها برسد (طلب) − هزینه‌ها.
+            هر مبلغی که خودتان حساب می‌کنید — از جمله ۵۰۰ میلیون.
           </ThemedText>
-          <InfoRow label="🏦 پولِ الان توی حساب صندوق" value=<Money value={report.announcedBalance} /> />
           <AppButton
-            label={editing ? 'ذخیرهٔ ماندهٔ اعلامی' : 'ویرایش ماندهٔ اعلامی'}
+            label={editing ? 'ذخیرهٔ مانده در حساب' : 'ویرایش مانده در حساب'}
             variant="secondary"
             onPress={() => {
               if (editing) {
@@ -138,14 +139,14 @@ export default function BalanceScreen() {
             }}
           />
           {editing ? (
-            <AmountField label="ماندهٔ اعلامی حساب‌ها (ریال)" value={balanceText} onChangeText={setBalanceText} keyboardType="number-pad" />
+            <AmountField label="مانده در حساب صندوق (ریال)" value={balanceText} onChangeText={setBalanceText} keyboardType="number-pad" />
           ) : null}
-          <InfoRow label="📤 اقساط باقی‌مانده (طلب از وام‌گیرندگان)" value=<Money value={report.remainingInstallmentsTotal} /> />
-          <InfoRow label="💵 پولِ وام داده‌شده (اصل، شامل ۵۰۰ میلیون)" value=<Money value={principalLent} /> />
-          <InfoRow label="📈 سود کل (اقساط وام‌ها)" value=<Money value={report.totalProfitContracts} /> />
+          <InfoRow label="وام‌های داده‌شده (اصل + سود)" value=<Money value={loansGiven} /> />
           <ThemedText type="small" themeColor="textSecondary">
-            سود = مبلغی که وام‌گیرندگان باید پس بدهند − پولی که وام داده‌اید.
+            اصل: {formatRial(report.unpaidPrincipalTotal)} + سود: {formatRial(loansGivenProfit)} — اقساطی که هنوز باید
+            برسد؛ بدون ۵۰۰ میلیون (آن را خودتان در «مانده در حساب» حساب می‌کنید).
           </ThemedText>
+          <InfoRow label="مجموع (موجودی صندوق)" value=<Money value={fundTotal} /> strong tone={theme.primary} />
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
@@ -164,10 +165,15 @@ export default function BalanceScreen() {
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>👤 هر سهم تا امروز</SectionTitle>
-          <InfoRow label="کل واریزی‌های اعضا" value=<Money value={contribAll} /> />
+          <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
+          <InfoRow label="کل واریزیِ هر سهم" value=<Money value={perShareContrib} /> />
           <ThemedText type="small" themeColor="textSecondary">
-            هر سهم: {formatRial(perShareContrib)} ریال واریزی + {formatRial(perShareProfit)} ریال سود. ریز هر عضو در «گزارش عضو».
+            پایهٔ هر سهم {formatRial(data.settings.basePerShareUntilAban1405)} + ماهانهٔ{' '}
+            {formatRial(data.settings.monthlyRatePerShare)} به‌ازای هر ماه.
+          </ThemedText>
+          <InfoRow label="سود هر سهم" value=<Money value={perShareProfit} /> />
+          <ThemedText type="small" themeColor="textSecondary">
+            ریز هر عضو در «گزارش عضو».
           </ThemedText>
         </Card>
 
