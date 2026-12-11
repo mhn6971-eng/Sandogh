@@ -86,16 +86,16 @@ export default function BalanceScreen() {
     const rec = cashReconciliation(data, todayStr);
     alertDialog(
       '🔄 تطبیق حساب',
-      `ماندهٔ اعلامی شما: ${formatRial(rec.announced)} ریال\n\n` +
+      `ماندهٔ اعلامی شما: ${formatRial(rec.announced)}\n\n` +
         `ماندهٔ محاسبه‌شده (مدل «دارایی صندوق»):\n` +
         `• ماندهٔ پایهٔ اعضا (سرمایهٔ اولیه): ${formatRial(rec.openingFromMembers)}\n` +
         `• + واریزی‌های تأییدشده: ${formatRial(rec.depositsConfirmed)}\n` +
         `• + سودِ اقساط پرداخت‌شده تا امروز: ${formatRial(rec.profitPortionPaid)}\n` +
         `• − هزینه‌ها: ${formatRial(rec.expenses)}\n` +
         `• − اقساط بانکِ پرداخت‌شده: ${formatRial(rec.bankPaid)}\n` +
-        `• = ماندهٔ محاسبه‌شده: ${formatRial(rec.computed)} ریال\n\n` +
-        `مغایرت (اعلامی − محاسبه‌شده): ${formatRial(rec.diff)} ریال\n` +
-        `ℹ️ وصول نقدی اقساط با فیش (اطلاعاتی): ${formatRial(rec.collectedWithReceipt)} ریال\n\n` +
+        `• = ماندهٔ محاسبه‌شده: ${formatRial(rec.computed)}\n\n` +
+        `مغایرت (اعلامی − محاسبه‌شده): ${formatRial(rec.diff)}\n` +
+        `ℹ️ وصول نقدی اقساط با فیش (اطلاعاتی): ${formatRial(rec.collectedWithReceipt)}\n\n` +
         (rec.diff === 0
           ? '✅ حساب‌ها می‌خواند.'
           : 'طبق انتخاب شما، وام‌های داده‌شده جز دارایی صندوق‌اند و از مانده کم نمی‌شوند؛ اصل قسط‌های برگشتی تبدیل دارایی است و فقط سودشان اضافه می‌شود. اگر باز هم تفاوت ماند، مواردی خارج از ثبتِ برنامه دخیل‌اند (مثل ماندهٔ اولیهٔ بانک یا تسویه‌های نقدی ثبت‌نشده).'),
@@ -148,25 +148,20 @@ export default function BalanceScreen() {
           <InfoRow label="سود قابل تقسیم بین اعضا" value=<Money value={monthPool} /> strong tone={theme.primary} />
           <InfoRow label="قسط بانک (خروجی)" value=<Money value={monthBankDue} /> tone={theme.danger} />
           {riskTotal > report.announcedBalance ? (
-            <ThemedText type="smallBold" themeColor="warning">
-              ⚠️ اگر همهٔ اعضا همین ماه تسویه کنند {formatRial(riskTotal)} ریال لازم است — کسری{' '}
-              {formatRial(riskTotal - report.announcedBalance)} ریال.
-            </ThemedText>
+            <InfoRow label="⚠️ لازم برای تسویهٔ هم‌زمان اعضا" value=<Money value={riskTotal} /> tone={theme.warning} />
+          ) : null}
+          {riskTotal > report.announcedBalance ? (
+            <InfoRow label="کسری تا ماندهٔ اعلامی" value=<Money value={riskTotal - report.announcedBalance} /> tone={theme.danger} />
           ) : null}
           <AppButton label="🔄 تطبیق حساب (مغایرت‌گیری)" variant="ghost" onPress={showReconciliation} />
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
-          <InfoRow label="کل واریزیِ هر سهم" value=<Money value={perShareContrib} /> />
-          <ThemedText type="small" themeColor="textSecondary">
-            پایهٔ هر سهم {formatRial(data.settings.basePerShareUntilAban1405)} + ماهانهٔ{' '}
-            {formatRial(data.settings.monthlyRatePerShare)} به‌ازای هر ماه.
-          </ThemedText>
+          <InfoRow label="کل واریزیِ هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
+          <InfoRow label="پایهٔ هر سهم" value=<Money value={data.settings.basePerShareUntilAban1405} /> />
+          <InfoRow label="ماهانهٔ هر سهم" value=<Money value={data.settings.monthlyRatePerShare} /> />
           <InfoRow label="سود هر سهم" value=<Money value={perShareProfit} /> />
-          <ThemedText type="small" themeColor="textSecondary">
-            ریز هر عضو در «گزارش عضو».
-          </ThemedText>
         </Card>
 
         <AppButton
@@ -235,10 +230,6 @@ export default function BalanceScreen() {
         {/* بازبینی مانده — ثبت تأییدیهٔ ماندهٔ صندوق با تاریخ و مسئول */}
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>🔍 بازبینی مانده</SectionTitle>
-          <ThemedText type="small" themeColor="textSecondary">
-            با «ثبت تأییدیه»، ماندهٔ فعلی همراه با تاریخ و نام شما ذخیره می‌شود تا مانده در طول زمان قابل
-            رهگیری و مقایسه باشد. اعداد بالا (اعلامی، موجودی) مبنای همین بازبینی است.
-          </ThemedText>
           <TextField label="یادداشت بازبینی (اختیاری)" value={reviewNote} onChangeText={setReviewNote} placeholder="مثلاً تطبیق با فیش بانکی" />
           <AppButton
             label="✓ ثبت تأییدیهٔ مانده"
