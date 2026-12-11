@@ -21,7 +21,7 @@ import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatNumber, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
-import { formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
+import { addJalaliMonths, formatJalaliShort, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
 
 /** سقف اندازهٔ عکس فیش (کاراکتر data URL) — مثل فرم واریز */
 const MAX_IMAGE_CHARS = 1_500_000;
@@ -100,6 +100,22 @@ export default function ExpensesScreen() {
       alertDialog('خطا', 'انتخاب عکس ممکن نشد.');
     }
   };
+  // جدول اقساط وام صندوق — از ماه شروع (دی ۱۴۰۵) به بعد
+  const installmentRows = useMemo(() => {
+    const rows: { key: string; label: string; amount: number; paid: boolean }[] = [];
+    for (let k = 0; k < data.settings.fundLoanMonths; k += 1) {
+      const mm = addJalaliMonths({ jy: data.settings.fundLoanStartYear, jm: data.settings.fundLoanStartMonth, jd: 1 }, k);
+      const entry = data.settings.fundLoanInstallments[k];
+      const amount = entry ? entry.amount : data.settings.fundLoanMonthlyInstallment;
+      const paid = entry ? entry.paid : k < data.settings.fundLoanPaidMonths;
+      rows.push({ key: `inst-${k}`, label: `${JALALI_MONTHS[mm.jm - 1]} ${toFaDigits(mm.jy)}`, amount, paid });
+    }
+    return rows;
+  }, [data.settings]);
+  const installmentsPaidSum = installmentRows.filter((r) => r.paid).reduce((s2, r) => s2 + r.amount, 0);
+  const installmentsLeftSum = installmentRows.filter((r) => !r.paid).reduce((s2, r) => s2 + r.amount, 0);
+  const startMonthLabel = `${JALALI_MONTHS[data.settings.fundLoanStartMonth - 1]} ${toFaDigits(data.settings.fundLoanStartYear)}`;
+
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -154,6 +170,34 @@ export default function ExpensesScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             این قسط به‌صورت خودکار در پیش‌بینی ماه بعد («موجودی») کم می‌شود. ویرایش مقادیر در «تنظیمات».
           </ThemedText>
+        </Card>
+
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>
+            📅 جدول اقساط — {toFaDigits(installmentRows.length)} ماهه (از {startMonthLabel})
+          </SectionTitle>
+          <View style={styles.schedRow}>
+            <ThemedText type="smallBold" style={styles.schedMonth}>ماه</ThemedText>
+            <ThemedText type="smallBold" style={styles.schedAmount}>مبلغ قسط (ریال)</ThemedText>
+            <ThemedText type="smallBold" style={styles.schedStatus}>وضعیت</ThemedText>
+          </View>
+          {installmentRows.map((r) => (
+            <View key={r.key} style={styles.schedRow}>
+              <ThemedText type="small" style={styles.schedMonth}>{r.label}</ThemedText>
+              <ThemedText type="small" style={styles.schedAmount}>{r.amount > 0 ? formatNumber(r.amount) : '—'}</ThemedText>
+              <ThemedText type="small" style={styles.schedStatus} themeColor={r.paid ? 'success' : 'textSecondary'}>
+                {r.paid ? '✓ پرداخت‌شده' : '—'}
+              </ThemedText>
+            </View>
+          ))}
+          <View style={styles.infoRow}>
+            <ThemedText type="small" themeColor="textSecondary">جمع پرداخت‌شده</ThemedText>
+            <ThemedText type="smallBold"><Money value={installmentsPaidSum} /></ThemedText>
+          </View>
+          <View style={styles.infoRow}>
+            <ThemedText type="small" themeColor="textSecondary">جمع باقی‌مانده</ThemedText>
+            <ThemedText type="smallBold" style={{ color: theme.danger }}><Money value={installmentsLeftSum} /></ThemedText>
+          </View>
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
@@ -264,6 +308,10 @@ export default function ExpensesScreen() {
 }
 
 const styles = StyleSheet.create({
+  schedRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.one },
+  schedMonth: { flex: 2, textAlign: 'right' },
+  schedAmount: { flex: 2, textAlign: 'center' },
+  schedStatus: { flex: 1.5, textAlign: 'left' },
   container: { flex: 1 },
   content: {
     padding: Spacing.three,

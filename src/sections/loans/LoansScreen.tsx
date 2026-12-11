@@ -264,7 +264,7 @@ export default function LoansScreen() {
             />
           </View>
           <ThemedText type="small" themeColor="textSecondary">
-            ☝ «وامِ داده‌شده» (۵۰۰ میلیون به یک نفر) در همین جمع‌ها حساب می‌شود؛ اما جزءِ «موجودی صندوق» نیست.
+            ☝ «وامِ داده‌شده» در همین جمع‌ها حساب می‌شود.
           </ThemedText>
         </Card>
         )}

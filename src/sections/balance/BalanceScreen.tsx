@@ -79,9 +79,8 @@ export default function BalanceScreen() {
   const monthsElapsed = Math.max(0, t.jy * 12 + t.jm - (ERA_START.year * 12 + ERA_START.month) + 1);
   const perShareContrib = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare * monthsElapsed;
   const perShareProfit = totalShares > 0 ? Math.round(report.totalProfitContracts / totalShares) : 0;
-  // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده (بدون ۵۰۰ میلیون — آن را خودِ صاحب صندوق در «مانده» حساب می‌کند)
+  // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
   const loansGiven = report.remainingInstallmentsTotal;
-  const loansGivenProfit = loansGiven - report.unpaidPrincipalTotal;
   const fundTotal = report.announcedBalance + loansGiven;
   const showReconciliation = () => {
     const rec = cashReconciliation(data, todayStr);
@@ -121,9 +120,6 @@ export default function BalanceScreen() {
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>💰 موجودی صندوق</SectionTitle>
           <InfoRow label="مانده در حساب صندوق" value=<Money value={report.announcedBalance} /> />
-          <ThemedText type="small" themeColor="textSecondary">
-            هر مبلغی که خودتان حساب می‌کنید — از جمله ۵۰۰ میلیون.
-          </ThemedText>
           <AppButton
             label={editing ? 'ذخیرهٔ مانده در حساب' : 'ویرایش مانده در حساب'}
             variant="secondary"
@@ -142,10 +138,6 @@ export default function BalanceScreen() {
             <AmountField label="مانده در حساب صندوق (ریال)" value={balanceText} onChangeText={setBalanceText} keyboardType="number-pad" />
           ) : null}
           <InfoRow label="وام‌های داده‌شده (اصل + سود)" value=<Money value={loansGiven} /> />
-          <ThemedText type="small" themeColor="textSecondary">
-            اصل: {formatRial(report.unpaidPrincipalTotal)} + سود: {formatRial(loansGivenProfit)} — اقساطی که هنوز باید
-            برسد؛ بدون ۵۰۰ میلیون (آن را خودتان در «مانده در حساب» حساب می‌کنید).
-          </ThemedText>
           <InfoRow label="مجموع (موجودی صندوق)" value=<Money value={fundTotal} /> strong tone={theme.primary} />
         </Card>
 
