@@ -30,7 +30,7 @@ export function LockScreen() {
       setEnrolled(typeof localStorage !== 'undefined' && readBio() !== null);
     }, 0);
     return () => clearTimeout(t);
-  }, [locked, user?.username]);
+  }, [locked, user]);
 
   if (!locked || !user) return null;
 

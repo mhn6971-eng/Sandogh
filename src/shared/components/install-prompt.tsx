@@ -14,13 +14,23 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { alertDialog } from '@/shared/utils/dialog';
 
 const PROMPTED_KEY = 'sandogh:install:prompted-v1';
+const SNOOZE_KEY = 'sandogh:install:snooze:v1';
+
+// ثبت زودهنگام رویداد نصب — حتی اگر قبل از بارگذاری React بیاید از دست نمی‌رود
+let savedPrompt: { prompt: () => void | Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> } | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    savedPrompt = e as unknown as typeof savedPrompt;
+  });
+}
 
 type DeferredPrompt = {
   prompt: () => void | Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 };
 
-type Mode = 'install' | 'ios' | 'inapp';
+type Mode = 'install' | 'ios' | 'inapp' | 'manual';
 
 function isStandalone(): boolean {
   if (typeof window === 'undefined') return true;
@@ -40,12 +50,14 @@ export function InstallPrompt() {
   const theme = useTheme();
   const [visible, setVisible] = useState(false);
   const [mode, setMode] = useState<Mode>('install');
+  const [hasPrompt, setHasPrompt] = useState(false);
   const deferredRef = useRef<DeferredPrompt | null>(null);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     if (isStandalone()) return; // از قبل نصب شده
-    if (localStorage.getItem(PROMPTED_KEY) === '1') return;
+    if (localStorage.getItem(PROMPTED_KEY) === '1') return; // نصب شده
+    if (sessionStorage.getItem(SNOOZE_KEY) === '1') return; // در این بازدید «بعداً» زده شده
 
     const m = detectMode(navigator.userAgent);
     const modeTimer = setTimeout(() => setMode(m), 0);
@@ -53,6 +65,7 @@ export function InstallPrompt() {
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       deferredRef.current = e as unknown as DeferredPrompt;
+      setHasPrompt(true);
       if (localStorage.getItem(PROMPTED_KEY) !== '1' && !isStandalone()) {
         setVisible(true); // پیام نصب، خودکار
       }
@@ -64,18 +77,19 @@ export function InstallPrompt() {
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onInstalled);
-
-    // آیفون / مرورگر داخلی: راهنما خودکار نمایش داده شود
-    if (m !== 'install') {
-      const t = setTimeout(() => setVisible(true), 2500);
-      return () => {
-        clearTimeout(t);
-        clearTimeout(modeTimer);
-        window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-        window.removeEventListener('appinstalled', onInstalled);
-      };
+    if (savedPrompt) {
+      deferredRef.current = savedPrompt; // رویداد قبلاً آمده بود
+      setHasPrompt(true);
     }
+
+    // پیام نصب همیشه دیده شود: حتی اگر رویداد beforeinstallprompt نیامد، راهنمای نصب نمایش داده می‌شود
+    const t = setTimeout(() => {
+      if (localStorage.getItem(PROMPTED_KEY) !== '1' && sessionStorage.getItem(SNOOZE_KEY) !== '1' && !isStandalone()) {
+        setVisible(true);
+      }
+    }, m === 'install' ? 3200 : 2500);
     return () => {
+      clearTimeout(t);
       clearTimeout(modeTimer);
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onInstalled);
@@ -83,21 +97,27 @@ export function InstallPrompt() {
   }, []);
 
   const dismiss = () => {
-    localStorage.setItem(PROMPTED_KEY, '1');
+    sessionStorage.setItem(SNOOZE_KEY, '1'); // فقط تا بازدید بعدی پنهان بماند
     setVisible(false);
   };
 
   const installNow = async () => {
     const dp = deferredRef.current;
-    localStorage.setItem(PROMPTED_KEY, '1');
     setVisible(false);
-    if (!dp) return;
+    if (!dp) {
+      // رویداد نصب در دسترس نیست — راهنمای دستی
+      setMode('manual');
+      setVisible(true);
+      return;
+    }
     try {
       await dp.prompt();
       const choice = await dp.userChoice;
-      if (choice.outcome !== 'accepted') {
-        // قبول نکرد — بعداً از تنظیمات برنامه می‌تواند نصب کند
+      if (choice.outcome === 'accepted') {
+        localStorage.setItem(PROMPTED_KEY, '1');
+      } else {
         deferredRef.current = null;
+        sessionStorage.setItem(SNOOZE_KEY, '1');
       }
     } catch {
       deferredRef.current = null;
@@ -110,15 +130,27 @@ export function InstallPrompt() {
     <Modal transparent animationType="fade" visible={visible} onRequestClose={dismiss}>
       <View style={[styles.backdrop, { backgroundColor: 'rgba(10,18,40,0.5)' }]}>
         <Card style={[styles.card, { borderColor: theme.primary, backgroundColor: theme.backgroundElement }]}>
-          {mode === 'install' && (
+          {(mode === 'install' || mode === 'manual') && (
             <>
               <ThemedText type="subtitle" style={{ color: theme.text, textAlign: 'center' }}>
                 📱 نصب برنامهٔ صندوق روی گوشی
               </ThemedText>
-              <ThemedText type="default" style={{ color: theme.textSecondary, textAlign: 'center' }}>
-                برای دسترسی سریع‌تر، برنامه را روی گوشی خود نصب کنید. فقط یک لمس!
-              </ThemedText>
-              <AppButton label="📲 نصب برنامه" variant="primary" onPress={installNow} />
+              {hasPrompt ? (
+                <>
+                  <ThemedText type="default" style={{ color: theme.textSecondary, textAlign: 'center' }}>
+                    برای دسترسی سریع‌تر، برنامه را روی گوشی خود نصب کنید. فقط یک لمس!
+                  </ThemedText>
+                  <AppButton label="📲 نصب برنامه" variant="primary" onPress={installNow} />
+                </>
+              ) : (
+                <>
+                  <ThemedText type="default" style={{ color: theme.textSecondary, textAlign: 'center' }}>
+                    برای نصب برنامه:{'\n'}۱) دکمهٔ منوی مرورگر (⋮ یا ⋯) را بزنید{'\n'}۲) گزینهٔ «نصب برنامه» یا
+                    «افزودن به صفحهٔ اصلی» را انتخاب کنید
+                  </ThemedText>
+                  <AppButton label="متوجه شدم" variant="primary" onPress={dismiss} />
+                </>
+              )}
               <AppButton label="بعداً" variant="ghost" onPress={dismiss} />
             </>
           )}
