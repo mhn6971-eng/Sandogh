@@ -128,6 +128,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
+  // پایش خودکار قفل ۵ دقیقه: اگر رویداد بازگشت از برنامه (visibilitychange) از دست برود،
+  // باز هم بعد از ۵ دقیقهٔ پس‌زمینه قفل اعمال می‌شود.
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return;
+    const timer = setInterval(() => {
+      try {
+        const hiddenAt = Number(localStorage.getItem(HIDDEN_AT_KEY) ?? '0');
+        if (hiddenAt > 0 && document.visibilityState === 'visible' && isBackgroundLocked(hiddenAt, Date.now())) {
+          setLocked(true);
+          localStorage.removeItem(HIDDEN_AT_KEY);
+        }
+      } catch {
+        // localStorage در دسترس نیست
+      }
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [user]);
+
   // قفل خودکار: بعد از ۲ ساعت بی‌فعالیتی داخل برنامه → قفل (ورود مجدد با اثر انگشت/رمز).
   useEffect(() => {
     if (!user) return;

@@ -13,6 +13,7 @@ import { DesignerCredit } from '@/shared/components/designer-credit';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, TextField } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
+import { readBio, type BioRecord } from '@/shared/utils/bio';
 import { useApp } from '@/shared/domain/store';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -20,7 +21,7 @@ import { useTheme } from '@/theme/use-theme';
 const LOGO = require('@/assets/images/logo-truck-road.png');
 
 export default function LoginScreen() {
-  const { user, login } = useAuth();
+  const { user, login, bioUnlock } = useAuth();
   const { data } = useApp();
   const theme = useTheme();
 
@@ -29,6 +30,20 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   // دو گزینهٔ ورود: «مدیر / حسابدار» یا «اعضا» — حساب فقط با گزینهٔ خودش باز می‌شود
   const [mode, setMode] = useState<'manager' | 'member' | null>(null);
+  // ورود با اثر انگشت: اگر روی همین دستگاه فعال شده باشد، ورود فقط با اثر انگشت (رمز، راه جایگزین)
+  const [bioRecord] = useState<BioRecord | null>(() => {
+    try {
+      return readBio();
+    } catch {
+      return null;
+    }
+  });
+  const [usePassword, setUsePassword] = useState(false);
+
+  const handleBio = async () => {
+    const result = await bioUnlock();
+    if (!result.ok) setError(result.error);
+  };
 
 
 
@@ -71,6 +86,21 @@ export default function LoginScreen() {
             ورود به صندوق قرض‌الحسنه شب زنده داران
           </ThemedText>
 
+          {bioRecord && !usePassword ? (
+            <>
+              <ThemedText type="subtitle" style={styles.welcome}>
+                👋 {bioRecord.username} — خوش آمدید
+              </ThemedText>
+              <AppButton label="👆 ورود با اثر انگشت" onPress={handleBio} />
+              {error ? (
+                <ThemedText type="small" style={{ color: theme.danger, textAlign: 'center' }}>
+                  {error}
+                </ThemedText>
+              ) : null}
+              <AppButton label="ورود با رمز عبور" variant="ghost" onPress={() => setUsePassword(true)} />
+            </>
+          ) : (
+          <>
           <View style={styles.modeRow}>
             <AppButton
               label="👤 اعضا"
@@ -130,10 +160,13 @@ export default function LoginScreen() {
           <AppButton label="ورود" onPress={handleLogin} style={{ marginTop: Spacing.one }} />
 
           <AppButton label="فراموشی رمز عبور؟" variant="ghost" onPress={() => router.push('/forgot-password')} />
+          {bioRecord ? <AppButton label="👆 بازگشت به ورود با اثر انگشت" variant="ghost" onPress={() => setUsePassword(false)} /> : null}
 
           <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
             رمز اولیهٔ اعضا و مدیرها: ۱۲۳۴ — با اولین ورود، رمز جدید (۴ تا ۸ رقم) تعریف کنید.
           </ThemedText>
+          </>
+          )}
         </Card>
         <DesignerCredit />
       </ScrollView>

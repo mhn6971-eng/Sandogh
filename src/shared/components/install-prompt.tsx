@@ -144,8 +144,8 @@ export function InstallPrompt() {
               ) : (
                 <>
                   <ThemedText type="default" style={{ color: theme.textSecondary, textAlign: 'center' }}>
-                    برای نصب برنامه:{'\n'}۱) دکمهٔ منوی مرورگر (⋮ یا ⋯) را بزنید{'\n'}۲) گزینهٔ «نصب برنامه» یا
-                    «افزودن به صفحهٔ اصلی» را انتخاب کنید
+                    برای نصب برنامه:{'\n'}۱) دکمهٔ منوی مرورگر (⋮) کنار آدرس را بزنید{'\n'}۲) گزینهٔ «نصب و ایجاد میانبر» یا
+                    «نصب برنامه» را انتخاب کنید{'\n'}۳) «نصب» را بزنید
                   </ThemedText>
                   <AppButton label="متوجه شدم" variant="primary" onPress={dismiss} />
                 </>
