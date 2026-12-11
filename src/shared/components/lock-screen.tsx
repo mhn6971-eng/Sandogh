@@ -3,7 +3,7 @@
  * بازشدن: اثر انگشت (همهٔ نقش‌ها) یا ورود با رمز عبور.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/shared/components/themed-text';
@@ -21,7 +21,16 @@ export function LockScreen() {
   const theme = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const enrolled = typeof localStorage !== 'undefined' && readBio() !== null;
+  // وضعیت فعال‌بودن اثر انگشت در state نگه داشته می‌شود (خواندن مستقیم در render توسط کامپایلر کش می‌شود)
+  const [enrolled, setEnrolled] = useState(() => typeof localStorage !== 'undefined' && readBio() !== null);
+
+  useEffect(() => {
+    if (!locked || !user) return;
+    const t = setTimeout(() => {
+      setEnrolled(typeof localStorage !== 'undefined' && readBio() !== null);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [locked, user?.username]);
 
   if (!locked || !user) return null;
 
@@ -44,6 +53,7 @@ export function LockScreen() {
     const result = await bioEnroll(user.username);
     setBusy(false);
     if (result.ok) {
+      setEnrolled(true);
       alertDialog('ورود با اثر انگشت فعال شد ✓', 'از این پس با اثر انگشت وارد برنامه می‌شوید.');
     } else {
       setError(result.error);

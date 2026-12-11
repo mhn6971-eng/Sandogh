@@ -21,14 +21,14 @@ export function BioPrompt() {
   const theme = useTheme();
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
+  const profileCompleted = user?.memberId
+    ? Boolean(data.members.find((m) => m.id === user.memberId)?.profileCompletedAt)
+    : true;
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     if (!user || user.mustChangePassword) return;
-    if (user.role === 'member' && user.memberId) {
-      const me = data.members.find((m) => m.id === user.memberId);
-      if (me && !me.profileCompletedAt) return; // بعد از تکمیل اطلاعات حساب
-    }
+    if (!profileCompleted) return; // بعد از تکمیل اطلاعات حساب
     if (readBio() || isBioDismissed()) return;
     const timer = setTimeout(() => {
       isBioDeviceAvailable().then((available) => {
@@ -37,7 +37,7 @@ export function BioPrompt() {
     }, 1500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.username, user?.mustChangePassword, user?.role]);
+  }, [user?.username, user?.mustChangePassword, user?.role, profileCompleted]);
 
   if (!user) return null;
 
