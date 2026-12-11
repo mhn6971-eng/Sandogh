@@ -6,8 +6,8 @@
  * رکورد فعال‌سازی روی همان دستگاه می‌ماند؛ با خروج از حساب پاک نمی‌شود.
  */
 
-const BIO_KEY = 'sandogh-shab:bio:v1';
-const DISMISS_KEY = 'sandogh-shab:bio:dismissed-v1';
+const BIO_KEY = 'sandogh-shab:bio:v2';
+const DISMISS_KEY = 'sandogh-shab:bio:dismissed-v2';
 
 export interface BioRecord {
   credentialId: string;
@@ -115,8 +115,10 @@ export async function bioEnroll(username: string): Promise<{ ok: true } | { ok: 
         authenticatorSelection: {
           authenticatorAttachment: 'platform',
           userVerification: 'required',
-          requireResidentKey: false,
-          residentKey: 'discouraged',
+          // پاسکی قابل‌کشف — بدون این، Credential Manager اندروید جدید اثر انگشت را پیدا نمی‌کند
+          // (خطای «هیچ گذرواژه‌ای وجود ندارد») و ورود با اثر انگشت شکست می‌خورد.
+          requireResidentKey: true,
+          residentKey: 'required',
         },
         timeout: 60_000,
         attestation: 'none',
