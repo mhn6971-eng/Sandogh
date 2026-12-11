@@ -25,17 +25,19 @@ import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { formatRial, toFaDigits } from '@/shared/utils/format';
+import { formatRial, formatRialOnly, toFaDigits } from '@/shared/utils/format';
 import { alertDialog } from '@/shared/utils/dialog';
 import { formatJalaliShort, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
     <View style={styles.infoRow}>
-      <ThemedText type={strong ? 'smallBold' : 'small'} themeColor={strong ? 'text' : 'textSecondary'}>
+      <ThemedText type={strong ? 'smallBold' : 'small'} themeColor={strong ? 'text' : 'textSecondary'} style={{ flexShrink: 1 }}>
         {label}
       </ThemedText>
-      <ThemedText type="smallBold" style={tone ? { color: tone } : undefined}>
+      <ThemedText
+        type="smallBold"
+        style={[typeof value === 'string' ? undefined : { flexShrink: 0 }, tone ? { color: tone } : undefined]}>
         {typeof value === 'string' ? <AmountText text={value} /> : value}
       </ThemedText>
     </View>
@@ -226,13 +228,13 @@ export default function MemberReportScreen() {
                     if (!report) return;
                     const text =
                       `کارنامهٔ ${report.member.fullName} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}\n` +
-                      `مقرر ماه: ${formatRial(report.selectedDue)} ریال\n` +
-                      `واریزی تأییدشده: ${formatRial(report.selectedPaid)} ریال\n` +
+                      `مقرر ماه: ${formatRial(report.selectedDue)}\n` +
+                      `واریزی تأییدشده: ${formatRial(report.selectedPaid)}\n` +
                       `وضعیت: ${DUE_STATUS_LABELS[report.selectedStatus]}\n` +
-                      `سود این ماه: ${formatRial(report.monthProfit)} ریال\n` +
-                      `کل واریزی‌ها تا امروز: ${formatRial(report.totalContributions)} ریال\n` +
-                      `سودِ تا امروز: ${formatRial(report.distributedProfit)} ریال\n` +
-                      `موجودی کلی: ${formatRial(report.combinedWithOnLoan)} ریال`;
+                      `سود این ماه: ${formatRial(report.monthProfit)}\n` +
+                      `کل واریزی‌ها تا امروز: ${formatRial(report.totalContributions)}\n` +
+                      `سودِ تا امروز: ${formatRial(report.distributedProfit)}\n` +
+                      `موجودی کلی: ${formatRial(report.combinedWithOnLoan)}`;
                     void navigator.clipboard?.writeText(text);
                     alertDialog('کپی شد ✓', 'متن کارنامه کپی شد؛ می‌توانید در پیام‌رسان بفرستید.');
                   }}
@@ -277,12 +279,10 @@ export default function MemberReportScreen() {
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>📈 جمع‌بندی عضو — از ابتدا تا الان</SectionTitle>
               <InfoRow label="کل واریزی‌ها" value=<Money value={report.totalContributions} /> />
-              <InfoRow label="سود کل (سهم عضو از سود وام‌ها)" value=<Money value={report.totalProfitAll} /> />
-              <InfoRow label="موجودی کلی (= واریزی + سود)" value=<Money value={report.combinedWithOnLoan} /> strong tone={theme.primary} />
-              <ThemedText type="small" themeColor="textSecondary">
-                هر سهم: {formatRial(Math.round(report.totalContributions / Math.max(1, report.member.shares)))} ریال واریزی +{' '}
-                {formatRial(Math.round(report.totalProfitAll / Math.max(1, report.member.shares)))} ریال سود.
-              </ThemedText>
+              <InfoRow label="سود کل" value=<Money value={report.totalProfitAll} /> />
+              <InfoRow label="موجودی کلی (واریزی + سود)" value=<Money value={report.combinedWithOnLoan} /> strong tone={theme.primary} />
+              <InfoRow label="کل واریزیِ هر سهم" value=<Money value={Math.round(report.totalContributions / Math.max(1, report.member.shares))} /> />
+              <InfoRow label="سود هر سهم" value=<Money value={Math.round(report.totalProfitAll / Math.max(1, report.member.shares))} /> />
             </Card>
 
             <AppButton
@@ -359,7 +359,6 @@ export default function MemberReportScreen() {
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>جمع محاسباتی (جدا نگه‌داشته)</SectionTitle>
               <InfoRow label="کل واریزی + سود قراردادی" value=<Money value={report.combinedCalc} /> strong />
-              <InfoRow label="توجه" value="سود ممکن است هنوز وصول نشده باشد؛ وام‌های عضو جدا (بدهی او) محاسبه می‌شوند." />
             </Card>
 
             <Card style={{ gap: Spacing.two }}>
@@ -387,7 +386,7 @@ export default function MemberReportScreen() {
                       </ThemedText>
                       <ThemedText type="smallBold" style={{ color: theme.danger }}>
                         <Money value={s.remainingTotal} />
-                        {s.overdueAmount > 0 ? ` (معوق: ${formatRial(s.overdueAmount)})` : ''}
+                        {s.overdueAmount > 0 ? ` (معوق: ${formatRialOnly(s.overdueAmount)})` : ''}
                       </ThemedText>
                     </View>
                   );
@@ -400,9 +399,6 @@ export default function MemberReportScreen() {
                       <InfoRow label="معوق تا امروز" value=<Money value={overdueTotal} /> tone={theme.danger} />
                     ) : null}
                     <InfoRow label="سود نقدی پرداخت‌شده" value="ثبت نشده" />
-                    <ThemedText type="small" themeColor="textSecondary">
-                      وام‌ها «بدهی» عضو به صندوق‌اند و به موجودی شخصی او اضافه نمی‌شوند.
-                    </ThemedText>
                   </>
                 );
               })()}
@@ -416,7 +412,7 @@ export default function MemberReportScreen() {
                 {memberLoanHistory(data, report.member.username).map((l) => (
                   <View key={l.id} style={{ gap: 2 }}>
                     <ThemedText type="smallBold">
-                      {l.id} — اصل {formatRial(l.principal)} · {l.installments} قسط ({l.paidInstallments} پرداختی){' '}
+                      {l.id} — اصل {formatRialOnly(l.principal)} · {l.installments} قسط ({l.paidInstallments} پرداختی){' '}
                       <ThemedText
                         type="small"
                         style={{ color: (l.status ?? 'active') === 'active' ? theme.primary : l.status === 'settled' ? theme.success : theme.danger }}
@@ -449,7 +445,7 @@ export default function MemberReportScreen() {
                 <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> />
                 <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
                 <InfoRow label="سود قراردادی تعلق‌گرفته" value=<Money value={ledger.totals.profit} /> />
-                <InfoRow label="وام دریافتی / اقساط پرداختی" value={`${formatRial(ledger.totals.loanReceived)} / ${formatRial(ledger.totals.loanInstallments)}`} />
+                <InfoRow label="وام دریافتی / اقساط پرداختی" value={`${formatRialOnly(ledger.totals.loanReceived)} / ${formatRialOnly(ledger.totals.loanInstallments)}`} />
                 <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
                   <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
                   <AppButton
@@ -623,10 +619,10 @@ export default function MemberReportScreen() {
                 </ThemedText>
                 <ThemedText type="small" style={{ width: '30%', textAlign: 'left' }}>
                   {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
-                  {formatRial(r.amount)}
+                  {formatRialOnly(r.amount)}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
-                  مانده: {formatRial(r.balanceAfter)} — {r.status}
+                  مانده: {formatRialOnly(r.balanceAfter)} — {r.status}
                 </ThemedText>
               </View>
             ))}
