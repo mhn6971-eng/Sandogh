@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountText, AmountField, AppButton, Card, Money, SectionTitle, TextField } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import {
@@ -238,19 +238,23 @@ export default function BalanceScreen() {
 
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader title="موجودی ماه بعد" subtitle="پول حساب با طلب از وام‌گیرندگان فرق دارد" />
-          <InfoRow label="پول در حساب‌ها (اعلامی)" value=<Money value={report.announcedBalance} /> />
-          <InfoRow label="اقساط باقی‌مانده نزد مردم" value=<Money value={report.remainingInstallmentsTotal} /> />
-          <InfoRow label="سود کل قراردادها" value=<Money value={report.totalProfitContracts} /> />
-          <InfoRow label="سود متناظر اقساط پرداخت‌شدهٔ اعلامی" value=<Money value={report.paidProfitPortionTotal} /> />
-          <InfoRow label="اصل طلبِ بازپرداخت‌نشده" value=<Money value={report.unpaidPrincipalTotal} /> />
-          <InfoRow label="جمع هزینه‌ها" value=<Money value={report.expensesTotal} /> />
-          <InfoRow label="بدهی باقیماندهٔ وام صندوق" value=<Money value={report.fundLoanRemainingTotal} /> />
-          <InfoRow label="حساب + اصل طلب − هزینه" value=<Money value={report.balancePlusReceivables} /> />
-          <InfoRow label={`پیش‌بینی ${nextMonthName}: واریز + اقساط`} value=<Money value={report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue} /> />
-          <InfoRow label="هزینهٔ برنامه‌ایِ ثبت‌نشده" value=<Money value={report.plannedExpenseNextMonth} /> />
-          <InfoRow label="اقساط وام صندوق (ماه بعد)" value={report.fundLoanInstallmentNextMonth > 0 ? <Money value={report.fundLoanInstallmentNextMonth} /> : '—'} />
-          <InfoRow label="پول احتمالیِ آخر ماه بعد (پس از هزینه‌ها و اقساط وام صندوق)" value=<Money value={report.nextMonthExpectedEnd} /> />
-          <InfoRow label="حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد)" value=<Money value={report.accountIfAllRemainingArrive} /> />
+          <SummaryTable
+            rows={[
+              { label: 'پول در حساب‌ها (اعلامی)', value: <Money value={report.announcedBalance} /> },
+              { label: 'اقساط باقی‌مانده نزد مردم', value: <Money value={report.remainingInstallmentsTotal} /> },
+              { label: 'سود کل قراردادها', value: <Money value={report.totalProfitContracts} /> },
+              { label: 'سود متناظر اقساط پرداخت‌شدهٔ اعلامی', value: <Money value={report.paidProfitPortionTotal} /> },
+              { label: 'اصل طلبِ بازپرداخت‌نشده', value: <Money value={report.unpaidPrincipalTotal} /> },
+              { label: 'جمع هزینه‌ها', value: <Money value={report.expensesTotal} /> },
+              { label: 'بدهی باقیماندهٔ وام صندوق', value: <Money value={report.fundLoanRemainingTotal} />, tone: theme.danger },
+              { label: 'حساب + اصل طلب − هزینه', value: <Money value={report.balancePlusReceivables} />, strong: true },
+              { label: `پیش‌بینی ${nextMonthName}: واریز + اقساط`, value: <Money value={report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue} /> },
+              { label: 'هزینهٔ برنامه‌ایِ ثبت‌نشده', value: <Money value={report.plannedExpenseNextMonth} /> },
+              { label: 'اقساط وام صندوق (ماه بعد)', value: report.fundLoanInstallmentNextMonth > 0 ? <Money value={report.fundLoanInstallmentNextMonth} /> : '—' },
+              { label: 'پول احتمالیِ آخر ماه بعد (پس از هزینه‌ها و اقساط وام صندوق)', value: <Money value={report.nextMonthExpectedEnd} /> },
+              { label: 'حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد)', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
+            ]}
+          />
         </View>
 
         {/* بازبینی مانده — ثبت تأییدیهٔ ماندهٔ صندوق با تاریخ و مسئول */}

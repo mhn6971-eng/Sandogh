@@ -15,7 +15,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountText, AppButton, Card, EmptyState, Money, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
@@ -481,10 +481,14 @@ export default function MemberReportScreen() {
           <ExportHeader title={`گزارش عضو — ${report?.member.fullName ?? ''}`} />
           {report ? (
             <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
-              <InfoRow label="ماه انتخابی" value={`${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`} />
-              <InfoRow label="کل واریزی‌های عضو" value=<Money value={report.totalContributions} /> />
-              <InfoRow label="سود قراردادی (جدا)" value=<Money value={report.memberProfit} /> />
-              <InfoRow label="کل واریزی + سود قراردادی" value=<Money value={report.combinedCalc} /> />
+              <SummaryTable
+                rows={[
+                  { label: 'ماه انتخابی', value: `${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}` },
+                  { label: 'کل واریزی‌های عضو', value: <Money value={report.totalContributions} />, strong: true },
+                  { label: 'سود قراردادی (جدا)', value: <Money value={report.memberProfit} /> },
+                  { label: 'کل واریزی + سود قراردادی', value: <Money value={report.combinedCalc} />, strong: true },
+                ]}
+              />
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
               <RowsTable rows={report.rows} />
             </View>
@@ -499,16 +503,20 @@ export default function MemberReportScreen() {
           />
           {report ? (
             <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
-              <InfoRow label="مبلغ مقرر این ماه" value=<Money value={report.selectedDue} /> />
-              <InfoRow label="واریزی تأییدشدهٔ این ماه" value=<Money value={report.selectedPaid} /> />
-              <InfoRow label="در انتظار تأیید" value=<Money value={report.selectedPending} /> />
-              <InfoRow label="کسری ماهِ سررسیدشده" value=<Money value={report.selectedShortage} /> />
-              <InfoRow label="وضعیت" value={DUE_STATUS_LABELS[report.selectedStatus]} />
-              <InfoRow label="سود این ماه (سهم از استخر)" value=<Money value={report.monthProfit} /> />
-              <InfoRow label="کل واریزی‌ها تا امروز" value=<Money value={report.totalContributions} /> />
-              <InfoRow label="سودِ تا امروز" value=<Money value={report.distributedProfit} /> />
-              <InfoRow label="سود کلی (نمایشی)" value=<Money value={report.totalProfitAll} /> />
-              <InfoRow label="موجودی کلی" value=<Money value={report.combinedWithOnLoan} /> strong />
+              <SummaryTable
+                rows={[
+                  { label: 'مبلغ مقرر این ماه', value: <Money value={report.selectedDue} /> },
+                  { label: 'واریزی تأییدشدهٔ این ماه', value: <Money value={report.selectedPaid} /> },
+                  { label: 'در انتظار تأیید', value: <Money value={report.selectedPending} /> },
+                  { label: 'کسری ماهِ سررسیدشده', value: <Money value={report.selectedShortage} /> },
+                  { label: 'وضعیت', value: DUE_STATUS_LABELS[report.selectedStatus] },
+                  { label: 'سود این ماه (سهم از استخر)', value: <Money value={report.monthProfit} /> },
+                  { label: 'کل واریزی‌ها تا امروز', value: <Money value={report.totalContributions} />, strong: true },
+                  { label: 'سودِ تا امروز', value: <Money value={report.distributedProfit} /> },
+                  { label: 'سود کلی (نمایشی)', value: <Money value={report.totalProfitAll} /> },
+                  { label: 'موجودی کلی', value: <Money value={report.combinedWithOnLoan} />, strong: true },
+                ]}
+              />
               {year * 12 + month < data.settings.fundLoanStartYear * 12 + data.settings.fundLoanStartMonth ? (
                 <ThemedText type="small" themeColor="textSecondary">
                   یادداشت: سود تقسیمی ماهانه از {JALALI_MONTHS[data.settings.fundLoanStartMonth - 1]}{' '}
@@ -531,32 +539,44 @@ export default function MemberReportScreen() {
           {report ? (
             <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
               <SectionTitle>خلاصهٔ مالی عضو</SectionTitle>
-              <InfoRow label="ماندهٔ پایه تا پایان آبان ۱۴۰۵" value=<Money value={report.baseUntilAban} /> />
-              <InfoRow label="جمع واریزهای تأییدشده (از آذر ۱۴۰۵)" value=<Money value={report.monthlyPaidTotal} /> />
-              <InfoRow label="کل واریزی عضو" value=<Money value={report.totalContributions} /> strong />
-              <InfoRow label="سود قراردادی سهم‌ها (خالص)" value=<Money value={report.memberProfit} /> />
-              <InfoRow label="جمع محاسباتی (کل واریزی + سود)" value=<Money value={report.combinedCalc} /> strong />
-              {report.pendingTotal > 0 ? (
-                <InfoRow label="واریزهای در انتظار بررسی (پس از تأیید اضافه می‌شود)" value=<Money value={report.pendingTotal} /> />
-              ) : null}
+              <SummaryTable
+                rows={[
+                  { label: 'ماندهٔ پایه تا پایان آبان ۱۴۰۵', value: <Money value={report.baseUntilAban} /> },
+                  { label: 'جمع واریزهای تأییدشده (از آذر ۱۴۰۵)', value: <Money value={report.monthlyPaidTotal} /> },
+                  { label: 'کل واریزی عضو', value: <Money value={report.totalContributions} />, strong: true },
+                  { label: 'سود قراردادی سهم‌ها (خالص)', value: <Money value={report.memberProfit} /> },
+                  { label: 'جمع محاسباتی (کل واریزی + سود)', value: <Money value={report.combinedCalc} />, strong: true },
+                  ...(report.pendingTotal > 0
+                    ? [{ label: 'واریزهای در انتظار بررسی (پس از تأیید اضافه می‌شود)', value: <Money value={report.pendingTotal} /> }]
+                    : []),
+                ]}
+              />
               <SectionTitle>بدهی وام‌ها (در صورت تسویه کسر می‌شود)</SectionTitle>
               {(() => {
                 const loans = memberLoans(data, report.member.username);
-                if (loans.length === 0) return <InfoRow label="وام جاری" value="ندارد" />;
+                if (loans.length === 0) {
+                  return (
+                    <SummaryTable
+                      headers={['وام', 'مانده (ریال)']}
+                      rows={[{ label: 'وام جاری', value: 'ندارد' }]}
+                    />
+                  );
+                }
                 let debt = 0;
-                const rows = loans.map((l) => {
+                const debtRows = loans.map((l) => {
                   const sched = loanSchedule(l, report.selectedYear, report.selectedMonth, todayISO());
                   debt += sched.remainingTotal;
-                  return (
-                    <InfoRow key={l.id} label={`وام ${l.id} — ${l.borrowerName}`} value=<Money value={sched.remainingTotal} /> />
-                  );
+                  return { label: `وام ${l.id} — ${l.borrowerName}`, value: <Money value={sched.remainingTotal} /> };
                 });
                 return (
-                  <>
-                    {rows}
-                    <InfoRow label="جمع ماندهٔ بدهی وام‌ها" value=<Money value={debt} /> strong tone={theme.danger} />
-                    <InfoRow label="ماندهٔ نهایی قابل تسویه (جمع محاسباتی − بدهی وام)" value=<Money value={report.combinedCalc - debt} /> strong />
-                  </>
+                  <SummaryTable
+                    headers={['وام', 'مانده (ریال)']}
+                    rows={[
+                      ...debtRows,
+                      { label: 'جمع ماندهٔ بدهی وام‌ها', value: <Money value={debt} />, strong: true, tone: theme.danger },
+                      { label: 'ماندهٔ نهایی قابل تسویه (جمع محاسباتی − بدهی وام)', value: <Money value={report.combinedCalc - debt} />, strong: true },
+                    ]}
+                  />
                 );
               })()}
               <ThemedText type="small" themeColor="textSecondary">

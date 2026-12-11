@@ -5,12 +5,12 @@
  * تا در همهٔ مرورگرها (حتی مرورگرهای داخلی که تب/دانلود را مسدود می‌کنند) حتماً دیده شود.
  */
 
-import { useRef, useState, type ElementRef, type RefObject } from 'react';
+import { useRef, useState, type ElementRef, type ReactNode, type RefObject } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton } from '@/shared/components/ui';
+import { AppButton, TableHead, ZebraRow } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
 import { FUND_NAME } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
@@ -135,6 +135,38 @@ export function ExportHeader({ title, subtitle }: { title: string; subtitle?: st
       <ThemedText type="small" themeColor="textSecondary">
         تاریخ گزارش: {formatJalaliLong(todayISO())}
       </ThemedText>
+    </View>
+  );
+}
+
+/**
+ * جدولِ مرتبِ خلاصه — «شرح | مبلغ» — برای همهٔ خروجی‌های PDF/ارسالی.
+ * هر ردیف با راه راه (zebra) و حاشیهٔ جدا؛ سطرِ پررنگ برای جمع‌ها.
+ */
+export function SummaryTable({
+  rows,
+  headers = ['شرح', 'مبلغ'],
+  widths = [3, 2],
+}: {
+  rows: { label: ReactNode; value: ReactNode; strong?: boolean; tone?: string }[];
+  headers?: string[];
+  widths?: number[];
+}) {
+  return (
+    <View>
+      <TableHead cells={headers} widths={widths} />
+      {rows.map((r, i) => (
+        <ZebraRow key={`sum${i}`} index={i}>
+          <View style={{ flex: widths[0] }}>
+            <ThemedText type={r.strong ? 'smallBold' : 'small'}>{r.label}</ThemedText>
+          </View>
+          <View style={{ flex: widths[1] }}>
+            <ThemedText type={r.strong ? 'smallBold' : 'small'} style={r.tone ? { color: r.tone } : undefined}>
+              {r.value}
+            </ThemedText>
+          </View>
+        </ZebraRow>
+      ))}
     </View>
   );
 }

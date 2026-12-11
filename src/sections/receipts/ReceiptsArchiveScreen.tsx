@@ -8,11 +8,11 @@ import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 
-import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SelectField } from '@/shared/components/select-field';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, EmptyState, Money, Pill } from '@/shared/components/ui';
+import { AppButton, Card, EmptyState, Money, Pill, TableHead, ZebraRow } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
 import { receiptArchive, receiptCaption, receiptLabel, receiptMonths, type ReceiptRow } from '@/shared/domain/receipts';
 import { useApp } from '@/shared/domain/store';
@@ -67,26 +67,41 @@ function ReceiptsPrintAllModal({ rows, onClose }: { rows: ReceiptRow[] | null; o
               title="آرشیو رسیدهای صندوق قرض‌الحسنه شب‌زنده‌داران"
               subtitle={`${toFaDigits(rows.length)} رسید — واریز ماهانه و اقساط وام`}
             />
-            {rows.map((r) => {
+            <TableHead
+              cells={['ردیف', 'نوع رسید', 'عضو', 'شرح', 'مبلغ (ریال)', 'شمارهٔ پیگیری', 'وضعیت']}
+              widths={[0.6, 1.5, 1.5, 2.6, 1.5, 1.3, 1.1]}
+            />
+            {rows.map((r, i) => {
               const cap = receiptCaption(r);
               return (
-                <View
-                  key={`${r.kind}-${r.id}`}
-                  style={{ borderWidth: 1, borderColor: '#888', borderRadius: 8, padding: 10, marginTop: 12, gap: 4 }}>
-                  <ThemedText type="smallBold">
-                    {cap.title} — {r.memberName}
-                  </ThemedText>
-                  <ThemedText type="small">{cap.sentence}</ThemedText>
-                  <ThemedText type="small">
-                    مبلغ: {formatNumber(r.amount)} ریال · شمارهٔ پیگیری: {r.trackingNumber ?? '—'} · وضعیت:{' '}
-                    {REVIEW_LABEL[r.review].label}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    امضای صندوق‌دار: ……………… — امضای عضو: ………………
-                  </ThemedText>
-                </View>
+                <ZebraRow key={`${r.kind}-${r.id}`} index={i}>
+                  <View style={{ flex: 0.6 }}>
+                    <ThemedText type="small">{toFaDigits(i + 1)}</ThemedText>
+                  </View>
+                  <View style={{ flex: 1.5 }}>
+                    <ThemedText type="smallBold" numberOfLines={1}>{cap.title}</ThemedText>
+                  </View>
+                  <View style={{ flex: 1.5 }}>
+                    <ThemedText type="small" numberOfLines={1}>{r.memberName}</ThemedText>
+                  </View>
+                  <View style={{ flex: 2.6 }}>
+                    <ThemedText type="small" numberOfLines={1}>{cap.sentence}</ThemedText>
+                  </View>
+                  <View style={{ flex: 1.5 }}>
+                    <ThemedText type="small">{formatNumber(r.amount)}</ThemedText>
+                  </View>
+                  <View style={{ flex: 1.3 }}>
+                    <ThemedText type="small">{r.trackingNumber ?? '—'}</ThemedText>
+                  </View>
+                  <View style={{ flex: 1.1 }}>
+                    <ThemedText type="small">{REVIEW_LABEL[r.review].label}</ThemedText>
+                  </View>
+                </ZebraRow>
               );
             })}
+            <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: 12 }}>
+              امضای صندوق‌دار: ……………… — امضای عضو: ………………
+            </ThemedText>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -122,26 +137,24 @@ function ReceiptPrintModal({ row, onClose }: { row: ReceiptRow | null; onClose: 
               title={row.kind === 'deposit' ? 'رسید واریز ماهانه' : 'رسید پرداخت قسط وام'}
               subtitle={`شناسهٔ رسید: ${row.id}`}
             />
-            <View style={{ gap: 6, marginTop: Spacing.two }}>
-              {[
-                ['نام عضو', row.memberName],
-                ['بابت', receiptLabel(row)],
-                ['مبلغ', <Money key="amount" value={row.amount} />],
-                ['تاریخ واریز', row.date ? formatJalaliShort(row.date) : '—'],
-                ['روش واریز', row.method ? (row.method === 'card' ? 'کارت به کارت' : row.method === 'sheba' ? 'شبا' : 'حساب به حساب') : '—'],
-                ['شمارهٔ پیگیری', row.trackingNumber ?? '—'],
-                ['وضعیت', REVIEW_LABEL[row.review].label],
-                ['توضیحات', row.notes || '—'],
-              ].map(([label, value]) => (
-                <View key={String(label)} style={styles.detailRow}>
-                  <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
-                    {label}
-                  </ThemedText>
-                  <ThemedText type="smallBold" style={{ flex: 2 }}>
-                    {value}
-                  </ThemedText>
-                </View>
-              ))}
+            <View style={{ marginTop: Spacing.two }}>
+              <SummaryTable
+                headers={['شرح', 'مقدار']}
+                widths={[2, 3]}
+                rows={[
+                  { label: 'نام عضو', value: row.memberName, strong: true },
+                  { label: 'بابت', value: receiptLabel(row) },
+                  { label: 'مبلغ', value: <Money value={row.amount} />, strong: true },
+                  { label: 'تاریخ واریز', value: row.date ? formatJalaliShort(row.date) : '—' },
+                  {
+                    label: 'روش واریز',
+                    value: row.method ? (row.method === 'card' ? 'کارت به کارت' : row.method === 'sheba' ? 'شبا' : 'حساب به حساب') : '—',
+                  },
+                  { label: 'شمارهٔ پیگیری', value: row.trackingNumber ?? '—' },
+                  { label: 'وضعیت', value: REVIEW_LABEL[row.review].label },
+                  { label: 'توضیحات', value: row.notes || '—' },
+                ]}
+              />
             </View>
             <View style={styles.signatureRow}>
               <ThemedText type="small" themeColor="textSecondary">

@@ -12,7 +12,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { Card, Money, SectionTitle } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, cashThisMonthReport } from '@/shared/domain/calc';
@@ -109,16 +109,20 @@ export default function CashScreen() {
 
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader title={`پول همین ماه — ${monthName}`} subtitle="بدون دوباره‌شماری" />
-          <InfoRow label="ماندهٔ اعلامی حساب (مبنای ثابت)" value=<Money value={report.announcedBalance} /> />
-          <InfoRow label="واریزی ثبت‌شدهٔ اعضا در ماه" value=<Money value={report.depositsThisMonth} /> />
-          <InfoRow label="وصول واقعی اقساط با فیش" value={report.collectedWithReceipt === null ? 'ثبت نشده' : <Money value={report.collectedWithReceipt} />} />
-          <InfoRow label="وام‌های پرداختی همین ماه" value=<Money value={report.loansDisbursedThisMonth} /> />
-          <InfoRow label="اقساط سررسید همین ماه" value=<Money value={report.installmentsDueThisMonth} /> />
-          <InfoRow label="هزینه‌های ثبت‌شده" value=<Money value={report.expensesTotal} /> />
-          <InfoRow label="قسط ماهانهٔ وام صندوق" value={report.fundLoanInstallmentThisMonth > 0 ? <Money value={report.fundLoanInstallmentThisMonth} /> : '—'} />
-          <InfoRow label="اصل طلبِ بازپرداخت‌نشده" value=<Money value={report.unpaidPrincipalTotal} /> />
-          <InfoRow label="حساب + اصل طلب − هزینه" value=<Money value={report.balancePlusReceivables} /> />
-          <InfoRow label="حساب احتمالی اگر همه اقساط مانده برسند (برآورد)" value=<Money value={report.accountIfAllRemainingArrive} /> />
+          <SummaryTable
+            rows={[
+              { label: 'ماندهٔ اعلامی حساب (مبنای ثابت)', value: <Money value={report.announcedBalance} />, strong: true },
+              { label: 'واریزی ثبت‌شدهٔ اعضا در ماه', value: <Money value={report.depositsThisMonth} /> },
+              { label: 'وصول واقعی اقساط با فیش', value: report.collectedWithReceipt === null ? 'ثبت نشده' : <Money value={report.collectedWithReceipt} /> },
+              { label: 'وام‌های پرداختی همین ماه', value: <Money value={report.loansDisbursedThisMonth} /> },
+              { label: 'اقساط سررسید همین ماه', value: <Money value={report.installmentsDueThisMonth} /> },
+              { label: 'هزینه‌های ثبت‌شده', value: <Money value={report.expensesTotal} /> },
+              { label: 'قسط ماهانهٔ وام صندوق', value: report.fundLoanInstallmentThisMonth > 0 ? <Money value={report.fundLoanInstallmentThisMonth} /> : '—' },
+              { label: 'اصل طلبِ بازپرداخت‌نشده', value: <Money value={report.unpaidPrincipalTotal} /> },
+              { label: 'حساب + اصل طلب − هزینه', value: <Money value={report.balancePlusReceivables} /> },
+              { label: 'حساب احتمالی اگر همه اقساط مانده برسند (برآورد)', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
+            ]}
+          />
         </View>
       </ScrollView>
     </SafeAreaView>
