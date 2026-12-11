@@ -75,9 +75,10 @@ export default function BalanceScreen() {
     return sum;
   }, [data, t.jy, t.jm, todayStr]);
   const totalShares = data.members.reduce((s2, m) => s2 + m.shares, 0);
-  // کل واریزیِ هر سهم تا این ماه = پایه (۹۱۵) + ماهانه (۴۰) × ماه‌های سپری‌شده از آذر — طبق قاعدهٔ صندوق
-  const monthsElapsed = Math.max(0, t.jy * 12 + t.jm - (ERA_START.year * 12 + ERA_START.month) + 1);
-  const perShareContrib = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare * monthsElapsed;
+  // کل واریزیِ هر سهم تا این ماه = پایه (۹۵٬۵۰۰) + ماهانه (۴٬۰۰۰) × ماه‌های پس از آذر (آذر = صفر) — طبق قاعدهٔ صندوق
+  const monthsSinceAzar = Math.max(0, t.jy * 12 + t.jm - (ERA_START.year * 12 + ERA_START.month));
+  const perShareBase = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare;
+  const perShareContrib = perShareBase + data.settings.monthlyRatePerShare * monthsSinceAzar;
   const perShareProfit = totalShares > 0 ? Math.round(report.totalProfitContracts / totalShares) : 0;
   // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
   const loansGiven = report.remainingInstallmentsTotal;
@@ -159,7 +160,7 @@ export default function BalanceScreen() {
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
           <InfoRow label="کل واریزیِ هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
-          <InfoRow label="پایهٔ هر سهم" value=<Money value={data.settings.basePerShareUntilAban1405} /> />
+          <InfoRow label="پایهٔ هر سهم" value=<Money value={perShareBase} /> />
           <InfoRow label="ماهانهٔ هر سهم" value=<Money value={data.settings.monthlyRatePerShare} /> />
           <InfoRow label="سود هر سهم" value=<Money value={perShareProfit} /> />
         </Card>
