@@ -11,6 +11,7 @@ import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountText, AmountField, AppButton, Card, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
+import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import {
@@ -63,6 +64,13 @@ export default function BalanceScreen() {
   // «داشبورد ماه» — ماه واقعی امروز
   const todayStr = todayISO();
   const fundTx: FundLedgerReport = useMemo(() => fundLedger(data, todayStr), [data, todayStr]);
+  // انتخاب ماه تراکنش‌ها: null = همهٔ ماه‌ها؛ در غیر این صورت فقط همان ماه
+  const fundTxGroups = useMemo(() => groupLedgerByMonth(fundTx.rows), [fundTx]);
+  const [txYear, setTxYear] = useState<number>(() => fundTxGroups[fundTxGroups.length - 1]?.year ?? ERA_START.year);
+  const [txMonth, setTxMonth] = useState<number>(() => fundTxGroups[fundTxGroups.length - 1]?.month ?? ERA_START.month);
+  const [txOnlyMonth, setTxOnlyMonth] = useState<boolean>(false);
+  const shownFundGroups = txOnlyMonth ? fundTxGroups.filter((g) => g.year === txYear && g.month === txMonth) : fundTxGroups;
+  const shownFundRows = shownFundGroups.flatMap((g) => g.rows);
   const t = isoToJalali(todayStr);
   const month = useMemo(() => monthlyReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
   const monthPool = monthlyProfitPool(data.settings, t.jy, t.jm);
@@ -183,7 +191,7 @@ export default function BalanceScreen() {
                 {
                   title: 'تراکنش‌های موجودی کل صندوق',
                   headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در موجودی (ریال)', 'مانده (ریال)', 'وضعیت'],
-                  rows: fundTx.rows.map((r) => [r.dateLabel, r.label, String(r.amount), String(r.balanceDelta), String(r.balanceAfter), r.status]),
+                  rows: shownFundRows.map((r) => [r.dateLabel, r.label, String(r.amount), String(r.balanceDelta), String(r.balanceAfter), r.status]),
                 },
               ])
             }
@@ -353,7 +361,28 @@ export default function BalanceScreen() {
             <AppButton label="بستن" variant="ghost" onPress={() => setLedgerOpen(false)} />
           </View>
           <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
-            {groupLedgerByMonth(fundTx.rows).map((g) => {
+            <View style={{ gap: Spacing.one, paddingBottom: Spacing.one }}>
+              <MonthYearPicker
+                year={txYear}
+                month={txMonth}
+                onChange={(y, m) => {
+                  setTxYear(y);
+                  setTxMonth(m);
+                  setTxOnlyMonth(true);
+                }}
+              />
+              <AppButton
+                label={txOnlyMonth ? `↩ نمایش همهٔ ماه‌ها` : `🔎 فقط ${JALALI_MONTHS[txMonth - 1]} ${toFaDigits(txYear)}`}
+                variant={txOnlyMonth ? 'secondary' : 'ghost'}
+                onPress={() => setTxOnlyMonth((v) => !v)}
+              />
+            </View>
+            {shownFundGroups.length === 0 ? (
+              <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center', paddingVertical: Spacing.four }}>
+                تراکنشی برای {JALALI_MONTHS[txMonth - 1]} {toFaDigits(txYear)} ثبت نشده است.
+              </ThemedText>
+            ) : null}
+            {shownFundGroups.map((g) => {
               const delta = g.rows.reduce((s, r) => s + r.balanceDelta, 0);
               return (
                 <View key={`m-${g.year}-${g.month}`}>

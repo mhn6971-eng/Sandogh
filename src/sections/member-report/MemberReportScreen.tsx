@@ -121,6 +121,14 @@ export default function MemberReportScreen() {
     [data, report],
   );
 
+  // انتخاب ماه تراکنش‌های کیف پول
+  const ledgerGroups = useMemo(() => (ledger ? groupLedgerByMonth(ledger.rows) : []), [ledger]);
+  const [txYear, setTxYear] = useState<number>(() => ledgerGroups[ledgerGroups.length - 1]?.year ?? ERA_START.year);
+  const [txMonth, setTxMonth] = useState<number>(() => ledgerGroups[ledgerGroups.length - 1]?.month ?? ERA_START.month);
+  const [txOnlyMonth, setTxOnlyMonth] = useState<boolean>(false);
+  const shownLedgerGroups = txOnlyMonth ? ledgerGroups.filter((g) => g.year === txYear && g.month === txMonth) : ledgerGroups;
+  const shownLedgerRows = shownLedgerGroups.flatMap((g) => g.rows);
+
   /** جریمهٔ دیرکرد اقساط این عضو — اطلاع به عضو */
   const memberPenalty = useMemo(() => {
     if (!report) return 0;
@@ -456,7 +464,7 @@ export default function MemberReportScreen() {
                         {
                           title: `تاریخچهٔ تراکنش‌ها — ${ledger.member.fullName}`,
                           headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در مانده', 'مانده (ریال)', 'وضعیت'],
-                          rows: ledger.rows.map((r) => [
+                          rows: shownLedgerRows.map((r) => [
                             r.dateLabel,
                             r.label,
                             String(r.amount),
@@ -629,7 +637,28 @@ export default function MemberReportScreen() {
             <AppButton label="بستن" variant="ghost" onPress={() => setLedgerOpen(false)} />
           </View>
           <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
-            {(ledger ? groupLedgerByMonth(ledger.rows) : []).map((g) => {
+            <View style={{ gap: Spacing.one, paddingBottom: Spacing.one }}>
+              <MonthYearPicker
+                year={txYear}
+                month={txMonth}
+                onChange={(y, m) => {
+                  setTxYear(y);
+                  setTxMonth(m);
+                  setTxOnlyMonth(true);
+                }}
+              />
+              <AppButton
+                label={txOnlyMonth ? `↩ نمایش همهٔ ماه‌ها` : `🔎 فقط ${JALALI_MONTHS[txMonth - 1]} ${toFaDigits(txYear)}`}
+                variant={txOnlyMonth ? 'secondary' : 'ghost'}
+                onPress={() => setTxOnlyMonth((v) => !v)}
+              />
+            </View>
+            {shownLedgerGroups.length === 0 ? (
+              <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center', paddingVertical: Spacing.four }}>
+                تراکنشی برای {JALALI_MONTHS[txMonth - 1]} {toFaDigits(txYear)} ثبت نشده است.
+              </ThemedText>
+            ) : null}
+            {shownLedgerGroups.map((g) => {
               const delta = g.rows.reduce((s, r) => s + r.balanceDelta, 0);
               return (
                 <View key={`m-${g.year}-${g.month}`}>
