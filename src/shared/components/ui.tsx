@@ -95,12 +95,15 @@ export function TextField({
   error,
   hint,
   style,
+  suffix,
   ...rest
 }: TextInputProps & {
   label: string;
   error?: string | null;
   hint?: string;
   style?: StyleProp<ViewStyle>;
+  /** واحد غیرقابل‌ویرایش داخل کادر — مثلاً «ریال» */
+  suffix?: string;
 }) {
   const theme = useTheme();
   const { data } = useApp();
@@ -110,19 +113,39 @@ export function TextField({
       <ThemedText type="smallBold" themeColor="textSecondary">
         {label}
       </ThemedText>
-      <TextInput
-        placeholderTextColor={theme.textSecondary}
-        style={[
-          styles.input,
-          {
-            fontSize: 16 * textScale,
-            backgroundColor: theme.backgroundElement,
-            borderColor: error ? theme.danger : theme.border,
-            color: theme.text,
-          },
-        ]}
-        {...rest}
-      />
+      {suffix ? (
+        <View
+          style={[
+            styles.input,
+            {
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: theme.backgroundElement,
+              borderColor: error ? theme.danger : theme.border,
+            },
+          ]}>
+          <TextInput
+            placeholderTextColor={theme.textSecondary}
+            style={{ flex: 1, fontSize: 16 * textScale, color: theme.text, textAlign: 'right', writingDirection: 'rtl', padding: 0, borderWidth: 0 }}
+            {...rest}
+          />
+          <ThemedText type="small" themeColor="textSecondary">{suffix}</ThemedText>
+        </View>
+      ) : (
+        <TextInput
+          placeholderTextColor={theme.textSecondary}
+          style={[
+            styles.input,
+            {
+              fontSize: 16 * textScale,
+              backgroundColor: theme.backgroundElement,
+              borderColor: error ? theme.danger : theme.border,
+              color: theme.text,
+            },
+          ]}
+          {...rest}
+        />
+      )}
       {hint && !error ? (
         <ThemedText type="small" themeColor="textSecondary">
           {hint}
@@ -312,7 +335,7 @@ export function AmountText({ text, style }: { text: string; style?: StyleProp<Te
   );
 }
 
-/** فیلد مبلغ ریالی — جداکنندهٔ سه‌رقمی زنده + زیرش «ریال» و معادل تومان (خیلی ریز و کم‌رنگ) */
+/** فیلد مبلغ ریالی — جداکنندهٔ سه‌رقمی زنده + واحد «ریال» داخل کادر + زیرش فقط معادل تومان (خیلی ریز و کم‌رنگ) */
 export function AmountField({
   label,
   value,
@@ -340,6 +363,7 @@ export function AmountField({
         onChangeText={(t) => onChangeText(normalizeDigits(t).replace(/[^\d]/g, ''))}
         keyboardType="numeric"
         {...rest}
+        suffix={unit === 'money' ? 'ریال' : undefined}
       />
       {unit === 'percent' && raw !== '' ? (
         <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
@@ -347,14 +371,9 @@ export function AmountField({
         </ThemedText>
       ) : null}
       {unit === 'money' && raw !== '' && amount !== null ? (
-        <>
-          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'right' }}>
-            {`${formatNumber(amount)} ریال`}
-          </ThemedText>
-          <ThemedText style={{ textAlign: 'right', fontSize: 10.5, lineHeight: 13, opacity: 0.5 }}>
-            {formatTomanHuman(amount)}
-          </ThemedText>
-        </>
+        <ThemedText style={{ textAlign: 'right', fontSize: 10.5, lineHeight: 13, opacity: 0.5 }}>
+          {formatTomanHuman(amount)}
+        </ThemedText>
       ) : null}
     </View>
   );
