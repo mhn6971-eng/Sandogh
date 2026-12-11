@@ -95,6 +95,7 @@ export default function MemberReportScreen() {
   const closureRef = useExportRef();
   const slipRef = useExportRef();
   const [slipOpen, setSlipOpen] = useState(false);
+  const [showSettle, setShowSettle] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [year, setYear] = useState<number>(ERA_START.year);
@@ -274,22 +275,22 @@ export default function MemberReportScreen() {
         ) : (
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 کل واریزی‌ها و سود کلی — از ابتدا تا الان</SectionTitle>
+              <SectionTitle>📈 جمع‌بندی عضو — از ابتدا تا الان</SectionTitle>
+              <InfoRow label="کل واریزی‌ها" value=<Money value={report.totalContributions} /> />
+              <InfoRow label="سود کل (سهم عضو از سود وام‌ها)" value=<Money value={report.totalProfitAll} /> />
+              <InfoRow label="موجودی کلی (= واریزی + سود)" value=<Money value={report.combinedWithOnLoan} /> strong tone={theme.primary} />
               <ThemedText type="small" themeColor="textSecondary">
-                «کل واریزی‌ها» = ماندهٔ پایه + واریزی‌های تأییدشده تا ماه انتخابی؛ «سود کلی» = سود قراردادی ناخالص
-                + سهمش از سودِ کامل وامِ داده‌شده (حتی اقساط بعدی).
+                هر سهم: {formatRial(Math.round(report.totalContributions / Math.max(1, report.member.shares)))} ریال واریزی +{' '}
+                {formatRial(Math.round(report.totalProfitAll / Math.max(1, report.member.shares)))} ریال سود.
               </ThemedText>
-              <InfoRow label="کل واریزی‌ها تا الان" value=<Money value={report.totalContributions} /> />
-              <InfoRow
-                label="سود کلی — از ابتدا (شامل اقساط بعدی وامِ داده‌شده)"
-                value=<Money value={report.totalProfitAll} />
-              />
-              <InfoRow
-                label="موجودی کلی (= کل واریزی + سود کلی)"
-                value=<Money value={report.combinedWithOnLoan} />
-              />
             </Card>
 
+            <AppButton
+              label={showSettle ? '💰 بستن محاسبهٔ تسویه' : '💰 اگر می‌خواهید تسویه کنید — نمایش محاسبه'}
+              variant="ghost"
+              onPress={() => setShowSettle((v) => !v)}
+            />
+            {showSettle ? (
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>💰 اگر این ماه تسویه کنید</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
@@ -309,6 +310,7 @@ export default function MemberReportScreen() {
               />
               <InfoRow label="➡ مبلغ قابل پرداخت نهایی" value=<Money value={st?.netPayout ?? 0} /> strong tone={theme.primary} />
             </Card>
+            ) : null}
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>خلاصهٔ ماه انتخابی</SectionTitle>
@@ -321,33 +323,9 @@ export default function MemberReportScreen() {
               </View>
             </Card>
 
-            <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>کل واریزی</SectionTitle>
-              <InfoRow label="کل واریزی‌های عضو" value=<Money value={report.totalContributions} /> strong />
-              <InfoRow label="در انتظار تأیید (شمرده نمی‌شود)" value=<Money value={report.pendingTotal} /> tone={theme.warning} />
-            </Card>
 
-            <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>سود قراردادی (جدا از واریزی)</SectionTitle>
-              <InfoRow label="سود هر سهم — ناخالص" value=<Money value={report.profitPerShare} /> strong />
-              <InfoRow label="سود هر سهم — خالص" value=<Money value={report.profitPerShareNet} /> />
-              <ThemedText type="small" themeColor="textSecondary">
-                «ناخالص» یعنی کل سود قراردادهای وام، شامل سود اقساطی که هنوز وصول نشده و قرار است بعداً حساب شود
-                (طلبکاری وام‌ها). «خالص» یعنی فقط سودی که تاکنون واقعاً وصول شده. مبنا و محاسبهٔ سود اعضا «ناخالص» است.
-              </ThemedText>
-              {report.forfeitedMonths > 0 ? (
-                <InfoRow
-                  label={`ماه‌های بدون سود (صفر) — ${toFaDigits(report.forfeitedMonths)} ماه`}
-                  value={`− ${formatRial(report.forfeitedProfit)}`}
-                  tone={theme.danger}
-                />
-              ) : null}
-              <InfoRow
-                label={`سود قراردادی ${toFaDigits(report.member.shares)} سهم عضو (منهای ماه‌های صفرشده)`}
-                value=<Money value={report.memberProfit} />
-                strong
-              />
-            </Card>
+
+
 
             {report.forfeitedMonths > 0 ? (
               <Card style={{ gap: Spacing.one, borderWidth: 2, borderColor: theme.danger }}>

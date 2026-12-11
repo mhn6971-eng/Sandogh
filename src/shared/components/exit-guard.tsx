@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 
 import { router } from 'expo-router';
 
+import { closeDialog, isDialogOpen } from '@/shared/components/dialog-host';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 
 const BASE = '/Sandogh';
@@ -46,6 +47,14 @@ export function ExitGuard() {
       const from = currentRef.current;
       const to = location.pathname;
       currentRef.current = to;
+
+      // اگر گفت‌وگویی باز است، دکمهٔ بازگشت اول «گفت‌وگو» را می‌بندد — نه برنامه را
+      if (isDialogOpen()) {
+        closeDialog();
+        history.pushState({ sandoghGuard: true }, '', from || to);
+        currentRef.current = from || to;
+        return;
+      }
 
       const fromRoute = routeOf(from);
       const toRoute = routeOf(to);

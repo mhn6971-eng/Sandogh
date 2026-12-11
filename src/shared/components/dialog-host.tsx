@@ -3,7 +3,7 @@
  * ظاهر مطابق تم برنامه (RTL، کارت، دکمه‌های AppButton).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '@/theme/use-theme';
 import { AppButton, Card } from '@/shared/components/ui';
@@ -18,7 +18,19 @@ export type DialogRequest = {
   onConfirm?: () => void;
 };
 
-type Bridge = { show: (req: DialogRequest) => void };
+type Bridge = { show: (req: DialogRequest) => void; close: () => void };
+
+let dialogOpen = false;
+
+/** آیا گفت‌وگویی باز است؟ (نگهبان خروج با این تابع بکِ گوشی را به گفت‌وگو می‌رساند) */
+export function isDialogOpen(): boolean {
+  return dialogOpen;
+}
+
+/** بستن گفت‌وگو از بیرون (مثلاً با دکمهٔ بازگشت گوشی) */
+export function closeDialog(): void {
+  bridge?.close();
+}
 
 let bridge: Bridge | null = null;
 
@@ -50,16 +62,24 @@ export function DialogHost() {
           return;
         }
         busyRef.current = true;
+        dialogOpen = true;
         setItem(req);
+      },
+      close: () => {
+        dialogOpen = false;
+        setItem(null);
+        busyRef.current = false;
       },
     };
     return () => {
       bridge = null;
+      dialogOpen = false;
       busyRef.current = false;
     };
   }, []);
 
   const close = () => {
+    dialogOpen = false;
     setItem(null);
     busyRef.current = false;
   };
@@ -72,9 +92,11 @@ export function DialogHost() {
             {item?.title}
           </ThemedText>
           {!!item?.message && (
-            <ThemedText type="default" style={{ color: theme.textSecondary, textAlign: 'center', marginTop: 8 }}>
-              {item.message}
-            </ThemedText>
+            <ScrollView style={{ maxHeight: 320, marginTop: 8 }}>
+              <ThemedText type="default" style={{ color: theme.textSecondary, textAlign: 'center' }}>
+                {item.message}
+              </ThemedText>
+            </ScrollView>
           )}
           <View style={styles.row}>
             {item?.kind === 'confirm' && (
