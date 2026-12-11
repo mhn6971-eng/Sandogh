@@ -4,7 +4,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
@@ -24,6 +24,7 @@ import {
   onLoanDueInMonth,
 } from '@/shared/domain/calc';
 import { annualReport } from '@/shared/domain/charts';
+import { fundLedger, type FundLedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -56,10 +57,12 @@ export default function BalanceScreen() {
   const [balanceText, setBalanceText] = useState('');
   const [editingPlanned, setEditingPlanned] = useState(false);
   const [plannedText, setPlannedText] = useState('');
+  const [ledgerOpen, setLedgerOpen] = useState(false);
 
   const report = useMemo(() => fundBalanceReport(data, ERA_START.year, ERA_START.month), [data]);
   // «داشبورد ماه» — ماه واقعی امروز
   const todayStr = todayISO();
+  const fundTx: FundLedgerReport = useMemo(() => fundLedger(data, todayStr), [data, todayStr]);
   const t = isoToJalali(todayStr);
   const month = useMemo(() => monthlyReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
   const monthPool = monthlyProfitPool(data.settings, t.jy, t.jm);
@@ -163,6 +166,28 @@ export default function BalanceScreen() {
           <InfoRow label="پایهٔ هر سهم" value=<Money value={perShareBase} /> />
           <InfoRow label="ماهانهٔ هر سهم" value=<Money value={data.settings.monthlyRatePerShare} /> />
           <InfoRow label="سود هر سهم" value=<Money value={perShareProfit} /> />
+        </Card>
+
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>📖 لیست تراکنش‌های موجودی کل</SectionTitle>
+          <ThemedText type="small" themeColor="textSecondary">
+            همهٔ واریزها، سود اقساط وصول‌شده، هزینه‌ها و اقساط بانک — با جزئیات و اثر هر ردیف در «موجودی کل» (طبق مدل «دارایی صندوق»).
+          </ThemedText>
+          <InfoRow label="موجودی کل (آخرین ردیف دفتر)" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
+          <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها (با جزئیات)" variant="secondary" onPress={() => setLedgerOpen(true)} />
+          <AppButton
+            label="📊 خروجی اکسل تراکنش‌ها"
+            variant="ghost"
+            onPress={() =>
+              downloadExcel('sandogh-fund-ledger', [
+                {
+                  title: 'تراکنش‌های موجودی کل صندوق',
+                  headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در موجودی (ریال)', 'مانده (ریال)', 'وضعیت'],
+                  rows: fundTx.rows.map((r) => [r.dateLabel, r.label, String(r.amount), String(r.balanceDelta), String(r.balanceAfter), r.status]),
+                },
+              ])
+            }
+          />
         </Card>
 
         <AppButton
@@ -315,11 +340,65 @@ export default function BalanceScreen() {
           );
         })()}
       </ScrollView>
+
+      {/* همهٔ تراکنش‌های موجودی کل — با جزئیات */}
+      <Modal visible={ledgerOpen} animationType="slide" onRequestClose={() => setLedgerOpen(false)}>
+        <SafeAreaView edges={['top', 'bottom']} style={[styles.modalContainer, { backgroundColor: theme.background }]}>
+          <View style={styles.modalHeader}>
+            <ThemedText type="subtitle">تراکنش‌های موجودی کل</ThemedText>
+            <AppButton label="بستن" variant="ghost" onPress={() => setLedgerOpen(false)} />
+          </View>
+          <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
+            {fundTx.rows.map((r, i) => (
+              <View key={`${r.dateLabel}-${r.kind}-${i}`} style={styles.ledgerRow}>
+                <ThemedText type="small" themeColor="textSecondary" style={{ width: '22%' }}>
+                  {r.dateLabel}
+                </ThemedText>
+                <ThemedText type="small" style={{ width: '48%' }}>
+                  {r.label}
+                </ThemedText>
+                <ThemedText type="small" style={{ width: '26%', textAlign: 'left', color: r.balanceDelta > 0 ? theme.primary : r.balanceDelta < 0 ? theme.danger : theme.textSecondary }}>
+                  {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
+                  {formatRial(r.amount)}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
+                  مانده: {formatRial(r.balanceAfter)} — {r.status}
+                </ThemedText>
+              </View>
+            ))}
+            <View style={{ marginTop: Spacing.two, gap: Spacing.one }}>
+              <InfoRow label="ماندهٔ اولیه (پایهٔ اعضا)" value=<Money value={fundTx.totals.opening} /> />
+              <InfoRow label="واریزهای تأییدشده" value=<Money value={fundTx.totals.deposits} /> />
+              <InfoRow label="سودِ اقساط وصول‌شده" value=<Money value={fundTx.totals.profitCollected} /> />
+              <InfoRow label="هزینه‌ها" value=<Money value={fundTx.totals.expenses} /> tone={theme.danger} />
+              <InfoRow label="اقساط بانکِ پرداخت‌شده" value=<Money value={fundTx.totals.bankPaid} /> tone={theme.danger} />
+              <InfoRow label="موجودی کل" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  modalContainer: { flex: 1 },
+  modalHeader: {
+    flexDirection: 'row-reverse',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  ledgerRow: {
+    flexDirection: 'row-reverse',
+    flexWrap: 'wrap',
+    gap: Spacing.one,
+    paddingVertical: Spacing.one,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(127,127,127,0.2)',
+    alignItems: 'flex-start',
+  },
   reviewRow: {
     flexDirection: 'row-reverse',
     flexWrap: 'wrap',

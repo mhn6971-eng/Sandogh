@@ -258,3 +258,241 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
     balance,
   };
 }
+
+
+/* ============================================================
+ * دفتر تراکنش‌های «موجودی کل» صندوق — با جزئیات و اثر هر ردیف
+ * طبق مدل «دارایی صندوق» (تطبیق حساب):
+ * مانده = پایهٔ اعضا + واریزهای تأییدشده + سودِ اقساط وصول‌شده − هزینه‌ها − اقساط بانکِ پرداخت‌شده
+ * (وام‌های پرداختی «دارایی»‌اند و روی موجودی اثر ندارند؛ اصلِ قسط‌ها تبدیل دارایی است.)
+ * ============================================================ */
+
+export type FundLedgerKind = 'opening' | 'deposit' | 'pending' | 'installment_profit' | 'expense' | 'bank_installment' | 'loan_given';
+
+export interface FundLedgerRow {
+  dateLabel: string;
+  year: number;
+  month: number;
+  kind: FundLedgerKind;
+  label: string;
+  amount: number;
+  balanceDelta: number;
+  balanceAfter: number;
+  status: string;
+}
+
+export interface FundLedgerReport {
+  rows: FundLedgerRow[];
+  totals: {
+    opening: number;
+    deposits: number;
+    pending: number;
+    profitCollected: number;
+    expenses: number;
+    bankPaid: number;
+    loansGiven: number;
+  };
+  /** ماندهٔ موجودی کل = مطابق cashReconciliation.computed */
+  balance: number;
+}
+
+const FUND_KIND_LABELS: Record<FundLedgerKind, string> = {
+  opening: 'ماندهٔ اولیه — پایهٔ اعضا تا پایان آبان ۱۴۰۵',
+  deposit: 'واریز ماهانه (تأییدشده)',
+  pending: 'واریز ماهانه (در انتظار بررسی)',
+  installment_profit: 'سودِ قسط وصول‌شده',
+  expense: 'هزینهٔ صندوق',
+  bank_installment: 'قسط وام بانک (پرداخت‌شده)',
+  loan_given: 'وام پرداختی به عضو (دارایی — بدون اثر در موجودی)',
+};
+
+export function fundLedger(data: AppData, today: ISODate): FundLedgerReport {
+  interface Raw {
+    dateLabel: string;
+    year: number;
+    month: number;
+    day: number;
+    kind: FundLedgerKind;
+    label: string;
+    amount: number;
+    delta: number;
+    status: string;
+  }
+  const raws: Raw[] = [];
+  const nameOf = (memberId: string) => data.members.find((mm) => mm.id === memberId)?.fullName ?? '—';
+  const dayLabel = (iso: ISODate) => {
+    const j = isoToJalali(iso);
+    return toFaDigits(`${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`);
+  };
+
+  // ۱) ماندهٔ اولیه = پایهٔ اعضا
+  const opening = data.members.reduce((sum, mm) => {
+    const base = mm.baseUntilAban > 0 ? mm.baseUntilAban : mm.shares * data.settings.basePerShareUntilAban1405;
+    return sum + base;
+  }, 0);
+  if (opening > 0) {
+    raws.push({
+      dateLabel: jalaliMonthLabel(ERA_START.year, 8),
+      year: ERA_START.year,
+      month: 8,
+      day: 30,
+      kind: 'opening',
+      label: FUND_KIND_LABELS.opening,
+      amount: opening,
+      delta: opening,
+      status: '—',
+    });
+  }
+
+  // ۲) واریزهای اعضا — هر واریز یک ردیف
+  for (const p of data.payments) {
+    const confirmed = p.review === 'confirmed';
+    const pj = p.depositDate ? isoToJalali(p.depositDate) : { jy: p.year, jm: p.month, jd: 0 };
+    raws.push({
+      dateLabel: p.depositDate ? dayLabel(p.depositDate) : jalaliMonthLabel(p.year, p.month),
+      year: pj.jy,
+      month: pj.jm,
+      day: pj.jd,
+      kind: confirmed ? 'deposit' : 'pending',
+      label: `${FUND_KIND_LABELS[confirmed ? 'deposit' : 'pending']} — ${nameOf(p.memberId)} — ${p.year}/${p.month}`,
+      amount: p.amount,
+      delta: confirmed ? p.amount : 0,
+      status: confirmed ? 'تأییدشده' : p.review === 'rejected' ? 'برگشت‌خورده' : 'در انتظار بررسی',
+    });
+  }
+
+  // ۳) سودِ اقساط وصول‌شده — فقط سود، مانده را رشد می‌دهد (اصلِ قسط = تبدیل دارایی)
+  for (const l of data.loans) {
+    const perProfit = l.installments > 0 ? l.profit / l.installments : 0;
+    const receipts = data.installmentReceipts.filter((r) => r.loanId === l.id);
+    // ردیف‌های سود باید روی‌هم دقیقاً = paidInstallments × سود هر قسط شوند (هماهنگ با «تطبیق حساب»)
+    for (const r of receipts.slice(0, Math.max(0, l.paidInstallments))) {
+      const rdate = r.date ?? l.disbursedAt ?? today;
+      raws.push({
+        dateLabel: dayLabel(rdate),
+        year: isoToJalali(rdate).jy,
+        month: isoToJalali(rdate).jm,
+        day: isoToJalali(rdate).jd,
+        kind: 'installment_profit',
+        label: `${FUND_KIND_LABELS.installment_profit} — ${l.id} — ${l.borrowerName}`,
+        amount: r.amount,
+        delta: perProfit,
+        status: r.trackingNumber ? `فیش ${r.trackingNumber}` : 'فیش‌دار',
+      });
+    }
+    // اقساط اعلامیِ بدون فیش
+    const declared = l.paidInstallments - Math.min(receipts.length, Math.max(0, l.paidInstallments));
+    for (let i = 0; i < declared && i < 600; i += 1) {
+      const ddate = l.disbursedAt ?? today;
+      raws.push({
+        dateLabel: dayLabel(ddate),
+        year: isoToJalali(ddate).jy,
+        month: isoToJalali(ddate).jm,
+        day: isoToJalali(ddate).jd,
+        kind: 'installment_profit',
+        label: `سودِ قسط اعلامی (بدون فیش) — ${l.id} — ${l.borrowerName}`,
+        amount: loanInstallment(l),
+        delta: perProfit,
+        status: 'اعلامی',
+      });
+    }
+  }
+
+  // ۴) هزینه‌ها
+  for (const e of data.expenses) {
+    const ej = e.date ? isoToJalali(e.date) : { jy: ERA_START.year, jm: ERA_START.month, jd: 0 };
+    raws.push({
+      dateLabel: e.date ? dayLabel(e.date) : jalaliMonthLabel(ej.jy, ej.jm),
+      year: ej.jy,
+      month: ej.jm,
+      day: ej.jd,
+      kind: 'expense',
+      label: `${FUND_KIND_LABELS.expense} — ${e.title}`,
+      amount: e.amount,
+      delta: -e.amount,
+      status: e.category || '—',
+    });
+  }
+
+  // ۵) اقساط بانکِ پرداخت‌شده (طبق فهرست اقساط / ماه‌های پرداختی)
+  {
+    const n = data.settings.fundLoanMonths;
+    const list = data.settings.fundLoanInstallments ?? [];
+    for (let k = 0; k < n && k < 600; k += 1) {
+      const entry = list[k];
+      const due = entry ? entry.amount : data.settings.fundLoanMonthlyInstallment;
+      const paid = entry ? entry.paid : k < data.settings.fundLoanPaidMonths;
+      if (paid && due > 0) {
+        const total = data.settings.fundLoanStartMonth - 1 + k;
+        const y = data.settings.fundLoanStartYear + Math.floor(total / 12);
+        const m = (total % 12) + 1;
+        raws.push({
+          dateLabel: jalaliMonthLabel(y, m),
+          year: y,
+          month: m,
+          day: 30,
+          kind: 'bank_installment',
+          label: `${FUND_KIND_LABELS.bank_installment} — قسط ${toFaDigits(String(k + 1))}`,
+          amount: due,
+          delta: -due,
+          status: entry ? 'فهرست اقساط' : 'ماه‌های پرداختی',
+        });
+      }
+    }
+  }
+
+  // ۶) وام‌های پرداختی به اعضا — دارایی، بدون اثر در موجودی
+  for (const l of data.loans) {
+    const ddate = l.disbursedAt ?? today;
+    raws.push({
+      dateLabel: dayLabel(ddate),
+      year: isoToJalali(ddate).jy,
+      month: isoToJalali(ddate).jm,
+      day: isoToJalali(ddate).jd,
+      kind: 'loan_given',
+      label: `${FUND_KIND_LABELS.loan_given} — ${l.id} — ${l.borrowerName}`,
+      amount: l.principal,
+      delta: 0,
+      status: 'دارایی',
+    });
+  }
+
+  raws.sort((a, b) => {
+    const c = compareYearMonth(a.year, a.month, b.year, b.month);
+    if (c !== 0) return c;
+    return a.day - b.day;
+  });
+
+  let balance = 0;
+  const rows: FundLedgerRow[] = raws.map((r) => {
+    balance += r.delta;
+    return {
+      dateLabel: r.dateLabel,
+      year: r.year,
+      month: r.month,
+      kind: r.kind,
+      label: r.label,
+      amount: r.amount,
+      balanceDelta: r.delta,
+      balanceAfter: balance,
+      status: r.status,
+    };
+  });
+
+  const sumKind = (k: FundLedgerKind, amountOf: (r: FundLedgerRow) => number = (r) => r.amount) =>
+    rows.filter((r) => r.kind === k).reduce((s, r) => s + amountOf(r), 0);
+
+  return {
+    rows,
+    totals: {
+      opening: sumKind('opening'),
+      deposits: sumKind('deposit'),
+      pending: sumKind('pending'),
+      profitCollected: sumKind('installment_profit', (r) => r.balanceDelta),
+      expenses: sumKind('expense'),
+      bankPaid: sumKind('bank_installment'),
+      loansGiven: sumKind('loan_given'),
+    },
+    balance,
+  };
+}

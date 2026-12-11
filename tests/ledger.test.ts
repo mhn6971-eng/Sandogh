@@ -1,8 +1,8 @@
 /** آزمون کیف پول و تاریخچهٔ تراکنش‌های عضو (ledger) */
 import assert from 'node:assert';
 
-import { memberLedger } from '../src/shared/domain/ledger';
-import { memberReport } from '../src/shared/domain/calc';
+import { fundLedger, memberLedger } from '../src/shared/domain/ledger';
+import { cashReconciliation, memberReport } from '../src/shared/domain/calc';
 import { SETTINGS, seedAccounts, seedData, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
 import type { AppData, Payment } from '../src/shared/domain/types';
 
@@ -108,5 +108,22 @@ console.log('واریز چندنوبتی = چند ردیف: ✓');
   const lateRows = led.rows.filter((r) => r.year * 12 + r.month > 1405 * 12 + 11 && (r.kind === 'shortage' || r.kind === 'profit'));
   assert.equal(lateRows.length, 0, 'ledger: no shortage/profit rows after closure month');
 }
+
+// دفتر تراکنش‌های «موجودی کل» — با جزئیات و اثر هر ردیف
+{
+  const d = makeData();
+  const fund = fundLedger(d, TODAY);
+  const rec = cashReconciliation(d, TODAY);
+  assert.ok(Math.abs(fund.balance - rec.computed) < 1, 'موجودی کلِ دفتر باید = ماندهٔ محاسبه‌شدهٔ تطبیق حساب باشد');
+  assert.strictEqual(fund.totals.opening, rec.openingFromMembers, 'ماندهٔ اولیه = پایهٔ اعضا');
+  assert.strictEqual(fund.totals.deposits, rec.depositsConfirmed, 'واریزهای تأییدشده = ردیف‌های تأییدشده');
+  assert.ok(Math.abs(fund.totals.profitCollected - rec.profitPortionPaid) < 1, 'سودِ اقساط وصول‌شده = سودِ اقساط پرداخت‌شده');
+  assert.strictEqual(fund.totals.expenses, rec.expenses, 'هزینه‌ها');
+  assert.strictEqual(fund.totals.bankPaid, rec.bankPaid, 'اقساط بانکِ پرداخت‌شده');
+  assert.ok(fund.rows.some((r) => r.kind === 'opening'), 'ردیف ماندهٔ اولیه هست');
+  assert.ok(fund.rows.some((r) => r.kind === 'deposit' || r.kind === 'pending'), 'ردیف واریزها هست');
+  assert.ok(fund.rows.every((r) => r.kind === 'loan_given' ? r.balanceDelta === 0 : true), 'وام پرداختی بدون اثر در موجودی است');
+}
+console.log('دفتر تراکنش‌های موجودی کل: ✓');
 
 console.log('🎉 آزمون کیف پول سبز است.');
