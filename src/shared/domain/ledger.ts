@@ -70,6 +70,23 @@ function jalaliMonthLabel(y: number, m: number): string {
   return toFaDigits(`${y}/${String(m).padStart(2, '0')}`);
 }
 
+/**
+ * دسته‌بندی ردیف‌های دفتر به ماه‌های شمسی (به ترتیب ورود — ردیف‌ها از قبل مرتب‌اند).
+ * برای نمایش «تفکیک ماه به ماه» لیست تراکنش‌ها.
+ */
+export function groupLedgerByMonth<T extends { year: number; month: number }>(rows: T[]): { year: number; month: number; rows: T[] }[] {
+  const groups: { year: number; month: number; rows: T[] }[] = [];
+  for (const r of rows) {
+    const last = groups[groups.length - 1];
+    if (last && last.year === r.year && last.month === r.month) {
+      last.rows.push(r);
+    } else {
+      groups.push({ year: r.year, month: r.month, rows: [r] });
+    }
+  }
+  return groups;
+}
+
 export function memberLedger(data: AppData, member: Member, today: ISODate): LedgerReport {
   interface Raw {
     dateLabel: string;

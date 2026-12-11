@@ -21,7 +21,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberSettlement, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
-import { memberLedger, type LedgerReport } from '@/shared/domain/ledger';
+import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
@@ -629,23 +629,36 @@ export default function MemberReportScreen() {
             <AppButton label="بستن" variant="ghost" onPress={() => setLedgerOpen(false)} />
           </View>
           <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
-            {ledger?.rows.map((r, i) => (
-              <View key={`${r.dateLabel}-${r.kind}-${i}`} style={styles.ledgerRow}>
-                <ThemedText type="small" themeColor="textSecondary" style={{ width: '20%' }}>
-                  {r.dateLabel}
-                </ThemedText>
-                <ThemedText type="small" style={{ width: '46%' }}>
-                  {r.label}
-                </ThemedText>
-                <ThemedText type="small" style={{ width: '30%', textAlign: 'left' }}>
-                  {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
-                  {formatRialOnly(r.amount)}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
-                  مانده: {formatRialOnly(r.balanceAfter)} — {r.status}
-                </ThemedText>
-              </View>
-            ))}
+            {(ledger ? groupLedgerByMonth(ledger.rows) : []).map((g) => {
+              const delta = g.rows.reduce((s, r) => s + r.balanceDelta, 0);
+              return (
+                <View key={`m-${g.year}-${g.month}`}>
+                  <View style={[styles.ledgerMonth, { backgroundColor: theme.backgroundSelected }]}>
+                    <ThemedText type="smallBold" style={{ width: '100%' }}>
+                      {JALALI_MONTHS[g.month - 1]} {toFaDigits(g.year)} — {toFaDigits(g.rows.length)} ردیف · خالص:{' '}
+                      {delta >= 0 ? '+' : '−'} {formatRialOnly(Math.abs(delta))} · ماندهٔ پایان ماه: {formatRialOnly(g.rows[g.rows.length - 1].balanceAfter)}
+                    </ThemedText>
+                  </View>
+                  {g.rows.map((r, i) => (
+                    <View key={`${r.dateLabel}-${r.kind}-${i}`} style={styles.ledgerRow}>
+                      <ThemedText type="small" themeColor="textSecondary" style={{ width: '20%' }}>
+                        {r.dateLabel}
+                      </ThemedText>
+                      <ThemedText type="small" style={{ width: '46%' }}>
+                        {r.label}
+                      </ThemedText>
+                      <ThemedText type="small" style={{ width: '30%', textAlign: 'left' }}>
+                        {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
+                        {formatRialOnly(r.amount)}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
+                        مانده: {formatRialOnly(r.balanceAfter)} — {r.status}
+                      </ThemedText>
+                    </View>
+                  ))}
+                </View>
+              );
+            })}
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -654,6 +667,14 @@ export default function MemberReportScreen() {
 }
 
 const styles = StyleSheet.create({
+  ledgerMonth: {
+    flexDirection: 'row-reverse',
+    gap: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
+    borderRadius: 8,
+    marginTop: Spacing.two,
+  },
   ledgerRow: {
     flexDirection: 'row-reverse',
     flexWrap: 'wrap',

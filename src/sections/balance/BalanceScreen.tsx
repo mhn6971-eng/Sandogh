@@ -24,7 +24,7 @@ import {
   onLoanDueInMonth,
 } from '@/shared/domain/calc';
 import { annualReport } from '@/shared/domain/charts';
-import { fundLedger, type FundLedgerReport } from '@/shared/domain/ledger';
+import { fundLedger, groupLedgerByMonth, type FundLedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -353,23 +353,36 @@ export default function BalanceScreen() {
             <AppButton label="بستن" variant="ghost" onPress={() => setLedgerOpen(false)} />
           </View>
           <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
-            {fundTx.rows.map((r, i) => (
-              <View key={`${r.dateLabel}-${r.kind}-${i}`} style={styles.ledgerRow}>
-                <ThemedText type="small" themeColor="textSecondary" style={{ width: '22%' }}>
-                  {r.dateLabel}
-                </ThemedText>
-                <ThemedText type="small" style={{ width: '48%' }}>
-                  {r.label}
-                </ThemedText>
-                <ThemedText type="small" style={{ width: '26%', textAlign: 'left', color: r.balanceDelta > 0 ? theme.primary : r.balanceDelta < 0 ? theme.danger : theme.textSecondary }}>
-                  {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
-                  {formatRial(r.amount)}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
-                  مانده: {formatRial(r.balanceAfter)} — {r.status}
-                </ThemedText>
-              </View>
-            ))}
+            {groupLedgerByMonth(fundTx.rows).map((g) => {
+              const delta = g.rows.reduce((s, r) => s + r.balanceDelta, 0);
+              return (
+                <View key={`m-${g.year}-${g.month}`}>
+                  <View style={[styles.ledgerMonth, { backgroundColor: theme.backgroundSelected }]}>
+                    <ThemedText type="smallBold" style={{ width: '100%' }}>
+                      {JALALI_MONTHS[g.month - 1]} {toFaDigits(g.year)} — {toFaDigits(g.rows.length)} ردیف · خالص:{' '}
+                      {delta >= 0 ? '+' : '−'} {formatRial(Math.abs(delta))} · ماندهٔ پایان ماه: {formatRial(g.rows[g.rows.length - 1].balanceAfter)}
+                    </ThemedText>
+                  </View>
+                  {g.rows.map((r, i) => (
+                    <View key={`${r.dateLabel}-${r.kind}-${i}`} style={styles.ledgerRow}>
+                      <ThemedText type="small" themeColor="textSecondary" style={{ width: '22%' }}>
+                        {r.dateLabel}
+                      </ThemedText>
+                      <ThemedText type="small" style={{ width: '48%' }}>
+                        {r.label}
+                      </ThemedText>
+                      <ThemedText type="small" style={{ width: '26%', textAlign: 'left', color: r.balanceDelta > 0 ? theme.primary : r.balanceDelta < 0 ? theme.danger : theme.textSecondary }}>
+                        {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
+                        {formatRial(r.amount)}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
+                        مانده: {formatRial(r.balanceAfter)} — {r.status}
+                      </ThemedText>
+                    </View>
+                  ))}
+                </View>
+              );
+            })}
             <View style={{ marginTop: Spacing.two, gap: Spacing.one }}>
               <InfoRow label="ماندهٔ اولیه (پایهٔ اعضا)" value=<Money value={fundTx.totals.opening} /> />
               <InfoRow label="واریزهای تأییدشده" value=<Money value={fundTx.totals.deposits} /> />
@@ -393,6 +406,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: Spacing.three,
     gap: Spacing.two,
+  },
+  ledgerMonth: {
+    flexDirection: 'row-reverse',
+    gap: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
+    borderRadius: 8,
+    marginTop: Spacing.two,
   },
   ledgerRow: {
     flexDirection: 'row-reverse',

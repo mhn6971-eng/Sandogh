@@ -1,7 +1,7 @@
 /** آزمون کیف پول و تاریخچهٔ تراکنش‌های عضو (ledger) */
 import assert from 'node:assert';
 
-import { fundLedger, memberLedger } from '../src/shared/domain/ledger';
+import { fundLedger, groupLedgerByMonth, memberLedger } from '../src/shared/domain/ledger';
 import { cashReconciliation, memberReport } from '../src/shared/domain/calc';
 import { SETTINGS, seedAccounts, seedData, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
 import type { AppData, Payment } from '../src/shared/domain/types';
@@ -127,3 +127,31 @@ console.log('واریز چندنوبتی = چند ردیف: ✓');
 console.log('دفتر تراکنش‌های موجودی کل: ✓');
 
 console.log('🎉 آزمون کیف پول سبز است.');
+
+// groupLedgerByMonth — دسته‌بندی ترتیبی ماه به ماه
+{
+  const rows = [
+    { year: 1405, month: 9, v: 'a' },
+    { year: 1405, month: 9, v: 'b' },
+    { year: 1405, month: 10, v: 'c' },
+    { year: 1405, month: 10, v: 'd' },
+    { year: 1405, month: 11, v: 'e' },
+  ];
+  const groups = groupLedgerByMonth(rows);
+  assert.equal(groups.length, 3, 'سه ماه جدا می‌شود');
+  assert.deepEqual(
+    groups.map((g) => [g.year, g.month, g.rows.length]),
+    [
+      [1405, 9, 2],
+      [1405, 10, 2],
+      [1405, 11, 1],
+    ],
+    'ترتیب و تعداد ردیف‌ها حفظ می‌شود',
+  );
+  assert.deepEqual(
+    groups.flatMap((g) => g.rows.map((r) => r.v)),
+    ['a', 'b', 'c', 'd', 'e'],
+    'ترتیب ورود ردیف‌ها در هر دسته حفظ می‌شود',
+  );
+  console.log('groupLedgerByMonth: ✓');
+}
