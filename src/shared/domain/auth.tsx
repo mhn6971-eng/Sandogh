@@ -2,14 +2,17 @@
  * احراز هویت — حسابدار (Admin) · مدیر (modir1/modir2) · عضو (N00x).
  * - رمز اولیهٔ مدیر/عضو: ۱۲۳۴ → با اولین ورود، تغییر رمز اجباری (۴ تا ۸ رقم).
  * - رمزها هش‌شده ذخیره می‌شوند؛ رمز خام نگه داشته نمی‌شود.
+ * - قفل خودکار: ۵ دقیقه خروج از برنامه یا ۲ ساعت بی‌فعالیتی → قفل؛
+ *   بازشدن با اثر انگشت (bio.ts) یا ورود با رمز عبور.
  */
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useApp } from './store';
+import { bioVerify } from '@/shared/utils/bio';
 import { hashPassword, isValidPassword } from '@/shared/utils/password';
-import { isSessionIdle } from '@/shared/utils/session';
+import { isBackgroundLocked, isSessionIdle } from '@/shared/utils/session';
 import type { UserRole } from './types';
 
 export type { UserRole };
@@ -33,19 +36,27 @@ export type LoginResult = { ok: true } | { ok: false; error: string };
 export interface AuthApi {
   user: AuthUser | null;
   hydrated: boolean;
+  /** برنامه قفل است (بی‌فعالیتی/خروج از برنامه) — بازشدن با اثر انگشت یا رمز */
+  locked: boolean;
   login: (username: string, password: string) => LoginResult;
   logout: () => void;
   /** تغییر رمز کاربر جاری — رمز باید ۴ تا ۸ رقم باشد */
   changePassword: (newPassword: string) => LoginResult;
+  /** قفل دستی برنامه (مثلاً از تنظیمات) */
+  lock: () => void;
+  /** باز کردن قفل با اثر انگشت */
+  bioUnlock: () => Promise<LoginResult>;
 }
 
 const AUTH_KEY = 'sandogh-shab:session:v2';
+const HIDDEN_AT_KEY = 'sandogh-shab:hiddenAt';
 
 const AuthContext = createContext<AuthApi | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { data, setAccountPassword } = useApp();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [locked, setLocked] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -62,6 +73,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               memberId: typeof parsed.memberId === 'string' ? parsed.memberId : null,
               mustChangePassword: parsed.mustChangePassword === true,
             });
+            // اگر برنامه بیش از ۵ دقیقه بسته بوده، بازگشت با قفل (اثر انگشت/رمز) همراه است.
+            try {
+              const hiddenAt = Number(localStorage.getItem(HIDDEN_AT_KEY) ?? '0');
+              if (hiddenAt > 0 && isBackgroundLocked(hiddenAt, Date.now())) setLocked(true);
+              localStorage.removeItem(HIDDEN_AT_KEY);
+            } catch {
+              // localStorage در دسترس نیست
+            }
           }
         }
       } catch {
@@ -74,7 +93,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // خروج خودکار: بعد از ۲ ساعت بی‌فعالیتی، نشست بسته و دوباره نام کاربری/رمز خواسته می‌شود.
+  // قفل خودکار: خروج از برنامه (پس‌زمینه) بیش از ۵ دقیقه → قفل.
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        try {
+          localStorage.setItem(HIDDEN_AT_KEY, String(Date.now()));
+        } catch {
+          // localStorage در دسترس نیست
+        }
+      } else {
+        try {
+          const hiddenAt = Number(localStorage.getItem(HIDDEN_AT_KEY) ?? '0');
+          if (hiddenAt > 0 && isBackgroundLocked(hiddenAt, Date.now())) setLocked(true);
+          localStorage.removeItem(HIDDEN_AT_KEY);
+        } catch {
+          // localStorage در دسترس نیست
+        }
+      }
+    };
+    const onPageHide = () => {
+      try {
+        localStorage.setItem(HIDDEN_AT_KEY, String(Date.now()));
+      } catch {
+        // localStorage در دسترس نیست
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [user]);
+
+  // قفل خودکار: بعد از ۲ ساعت بی‌فعالیتی داخل برنامه → قفل (ورود مجدد با اثر انگشت/رمز).
   useEffect(() => {
     if (!user) return;
     let last = Date.now();
@@ -87,8 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const timer = setInterval(() => {
       if (isSessionIdle(last, Date.now())) {
-        setUser(null);
-        AsyncStorage.removeItem(AUTH_KEY).catch(() => {});
+        setLocked(true);
       }
     }, 60_000);
     return () => {
@@ -103,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       hydrated,
+      locked,
 
       login: (username, password) => {
         const u = username.trim();
@@ -120,12 +174,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           mustChangePassword: account.mustChangePassword,
         };
         setUser(next);
+        setLocked(false);
         AsyncStorage.setItem(AUTH_KEY, JSON.stringify(next)).catch(() => {});
         return { ok: true };
       },
 
       logout: () => {
         setUser(null);
+        setLocked(false);
         AsyncStorage.removeItem(AUTH_KEY).catch(() => {});
       },
 
@@ -140,8 +196,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         AsyncStorage.setItem(AUTH_KEY, JSON.stringify(next)).catch(() => {});
         return { ok: true };
       },
+
+      lock: () => {
+        if (!user) return;
+        setLocked(true);
+      },
+
+      bioUnlock: async () => {
+        const result = await bioVerify();
+        if (!result.ok) return { ok: false, error: result.error };
+        const account = data.accounts.find((a) => a.username.toLowerCase() === result.username.toLowerCase());
+        if (!account) return { ok: false, error: 'حساب کاربری یافت نشد؛ با رمز عبور وارد شوید.' };
+        const next: AuthUser = {
+          username: account.username,
+          role: account.role,
+          memberId: account.memberId,
+          mustChangePassword: account.mustChangePassword,
+        };
+        setUser(next);
+        setLocked(false);
+        AsyncStorage.setItem(AUTH_KEY, JSON.stringify(next)).catch(() => {});
+        return { ok: true };
+      },
     }),
-    [user, data.accounts, setAccountPassword, hydrated],
+    [user, locked, data.accounts, setAccountPassword, hydrated],
   );
 
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>;
