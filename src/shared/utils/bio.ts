@@ -23,14 +23,6 @@ function b64urlEncode(buf: ArrayBuffer): string {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function b64urlDecode(s: string): ArrayBuffer {
-  const padded = s.replace(/-/g, '+').replace(/_/g, '/');
-  const bin = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out.buffer as ArrayBuffer;
-}
-
 function textBytes(s: string): ArrayBuffer {
   const e = encoder.encode(s);
   return e.buffer as ArrayBuffer;
@@ -97,6 +89,27 @@ export function clearBio(): void {
   if (typeof localStorage !== 'undefined') localStorage.removeItem(BIO_KEY);
 }
 
+/** رکورد قدیمی (نسخهٔ ۱ — غیرقابل‌کشف، در اندروید جدید کار نمی‌کند) — فقط برای پیشنهاد فعال‌سازی مجدد */
+export function readLegacyBio(): BioRecord | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem('sandogh-shab:bio:v1');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BioRecord> | null;
+    if (parsed && typeof parsed.credentialId === 'string' && typeof parsed.username === 'string') {
+      return { credentialId: parsed.credentialId, username: parsed.username };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** بعد از فعال‌سازی مجدد، رکورد قدیمی پاک می‌شود */
+export function clearLegacyBio(): void {
+  if (typeof localStorage !== 'undefined') localStorage.removeItem('sandogh-shab:bio:v1');
+}
+
 type BioResult = { ok: true; username: string } | { ok: false; error: string };
 
 /** فعال‌سازی اثر انگشت برای کاربر جاری (یک بار روی هر دستگاه) */
@@ -127,27 +140,39 @@ export async function bioEnroll(username: string): Promise<{ ok: true } | { ok: 
     if (!cred || !cred.id) return { ok: false, error: 'فعال‌سازی انجام نشد؛ دوباره تلاش کنید.' };
     const record: BioRecord = { credentialId: b64urlEncode(cred.id), username };
     localStorage.setItem(BIO_KEY, JSON.stringify(record));
+    localStorage.removeItem('sandogh-shab:bio:v1');
     return { ok: true };
   } catch (e) {
     return { ok: false, error: bioError(e) };
   }
 }
 
-/** تأیید با اثر انگشت — نام کاربریِ ثبت‌شده را برمی‌گرداند */
+/** تأیید با اثر انگشت — نام کاربریِ انتخاب‌شده را برمی‌گرداند.
+ *  جریان «پاسکی قابل‌کشف»: بدون allowCredentials تا Credential Manager اندروید
+ *  پاسکی سایت را نشان دهد (با allowCredentials گاهی خطای «هیچ گذرواژه‌ای وجود ندارد» می‌داد). */
 export async function bioVerify(): Promise<BioResult> {
   const record = readBio();
-  if (!record) return { ok: false, error: 'ورود با اثر انگشت فعال نیست.' };
+  if (!record) return { ok: false, error: 'ورود با اثر انگشت فعال نیست؛ از تنظیمات فعالش کنید.' };
   if (!isBioSupported()) return { ok: false, error: 'این دستگاه از ورود با اثر انگشت پشتیبانی نمی‌کند.' };
   try {
-    await navigator.credentials.get({
+    const cred = (await navigator.credentials.get({
       publicKey: {
         challenge: randomChallenge(),
-        allowCredentials: [{ type: 'public-key', id: b64urlDecode(record.credentialId) }],
         userVerification: 'required',
         timeout: 60_000,
       },
-    });
-    return { ok: true, username: record.username };
+    })) as { response?: { userHandle?: ArrayBuffer | null } } | null;
+    let username = record.username;
+    const handle = cred?.response?.userHandle;
+    if (handle) {
+      try {
+        const decoded = new TextDecoder().decode(handle);
+        if (decoded) username = decoded;
+      } catch {
+        // رمزگشایی userHandle شکست بخورد؛ نام کاربری رکورد محلی
+      }
+    }
+    return { ok: true, username };
   } catch (e) {
     return { ok: false, error: bioError(e) };
   }
@@ -155,7 +180,13 @@ export async function bioVerify(): Promise<BioResult> {
 
 function bioError(e: unknown): string {
   const name = e instanceof Error ? e.name : '';
-  if (name === 'NotAllowedError') return 'تأیید انجام نشد؛ انگشت خود را دوباره روی حسگر بگذارید.';
+  const msg = e instanceof Error ? e.message : '';
+  if (name === 'NotAllowedError') {
+    if (/no.+credential|not.?found/i.test(msg)) {
+      return 'گوگل هنوز اثر انگشت این سایت را نشناخته؛ اول «فعال‌سازی مجدد اثر انگشت» را بزنید.';
+    }
+    return 'تأیید انجام نشد؛ انگشت خود را دوباره روی حسگر بگذارید.';
+  }
   if (name === 'NotSupportedError' || name === 'InvalidStateError') return 'این دستگاه از ورود با اثر انگشت پشتیبانی نمی‌کند.';
   return 'تأیید اثر انگشت انجام نشد؛ با رمز عبور وارد شوید.';
 }

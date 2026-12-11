@@ -13,7 +13,7 @@ import { DesignerCredit } from '@/shared/components/designer-credit';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, TextField } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
-import { readBio, type BioRecord } from '@/shared/utils/bio';
+import { bioEnroll, readBio, readLegacyBio, type BioRecord } from '@/shared/utils/bio';
 import { useApp } from '@/shared/domain/store';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -39,10 +39,31 @@ export default function LoginScreen() {
     }
   });
   const [usePassword, setUsePassword] = useState(false);
+  // رکورد قدیمی (نسخهٔ ۱) که در اندروید جدید کار نمی‌کند — یک لمس برای فعال‌سازی مجدد
+  const [legacy] = useState<BioRecord | null>(() => {
+    try {
+      return readLegacyBio();
+    } catch {
+      return null;
+    }
+  });
 
   const handleBio = async () => {
     const result = await bioUnlock();
     if (!result.ok) setError(result.error);
+  };
+
+  const handleReEnroll = async () => {
+    if (!legacy) return;
+    setError(null);
+    const enrolled = await bioEnroll(legacy.username);
+    if (!enrolled.ok) {
+      setError(enrolled.error);
+      return;
+    }
+    await handleBio();
+    // بعد از فعال‌سازی مجدد، دکمهٔ اثر انگشت با رکورد جدید ظاهر می‌شود
+    window.location.reload();
   };
 
 
@@ -92,6 +113,22 @@ export default function LoginScreen() {
                 👋 {bioRecord.username} — خوش آمدید
               </ThemedText>
               <AppButton label="👆 ورود با اثر انگشت" onPress={handleBio} />
+              {error ? (
+                <ThemedText type="small" style={{ color: theme.danger, textAlign: 'center' }}>
+                  {error}
+                </ThemedText>
+              ) : null}
+              <AppButton label="ورود با رمز عبور" variant="ghost" onPress={() => setUsePassword(true)} />
+            </>
+          ) : legacy && !usePassword ? (
+            <>
+              <ThemedText type="subtitle" style={styles.welcome}>
+                👋 {legacy.username} — خوش آمدید
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+                برای ورود با اثر انگشت، یک‌بار فعال‌سازی مجدد لازم است (سیستم اندروید نسخهٔ قبلی را نمی‌شناسد).
+              </ThemedText>
+              <AppButton label="👆 فعال‌سازی مجدد اثر انگشت" onPress={handleReEnroll} />
               {error ? (
                 <ThemedText type="small" style={{ color: theme.danger, textAlign: 'center' }}>
                   {error}

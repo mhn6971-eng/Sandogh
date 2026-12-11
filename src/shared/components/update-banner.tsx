@@ -23,6 +23,7 @@ export function UpdateBanner() {
     if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
 
     hadControllerRef.current = !!navigator.serviceWorker.controller;
+    let cleanupPoll: (() => void) | null = null;
 
     const register = async () => {
       try {
@@ -48,6 +49,19 @@ export function UpdateBanner() {
           });
         });
         checkWaiting();
+
+        // بررسی دوره‌ای نسخهٔ جدید — هر ۶۰ ثانیه و هر بار بازگشت به برنامه
+        const poll = setInterval(() => {
+          registration.update().catch(() => {});
+        }, 60_000);
+        const onVis = () => {
+          if (document.visibilityState === 'visible') registration.update().catch(() => {});
+        };
+        document.addEventListener('visibilitychange', onVis);
+        cleanupPoll = () => {
+          clearInterval(poll);
+          document.removeEventListener('visibilitychange', onVis);
+        };
       } catch {
         // ثبت SW شکست بخورد؛ برنامه عادی کار می‌کند.
       }
@@ -63,6 +77,7 @@ export function UpdateBanner() {
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
     return () => {
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      if (cleanupPoll) cleanupPoll();
     };
   }, []);
 
