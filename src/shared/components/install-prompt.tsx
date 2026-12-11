@@ -50,7 +50,7 @@ export function InstallPrompt() {
   const theme = useTheme();
   const [visible, setVisible] = useState(false);
   const [mode, setMode] = useState<Mode>('install');
-  const [hasPrompt, setHasPrompt] = useState(false);
+  const [hasPrompt, setHasPrompt] = useState(() => savedPrompt !== null);
   const deferredRef = useRef<DeferredPrompt | null>(null);
 
   useEffect(() => {
@@ -79,7 +79,6 @@ export function InstallPrompt() {
     window.addEventListener('appinstalled', onInstalled);
     if (savedPrompt) {
       deferredRef.current = savedPrompt; // رویداد قبلاً آمده بود
-      setHasPrompt(true);
     }
 
     // پیام نصب همیشه دیده شود: حتی اگر رویداد beforeinstallprompt نیامد، راهنمای نصب نمایش داده می‌شود
