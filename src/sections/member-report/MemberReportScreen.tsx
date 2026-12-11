@@ -363,10 +363,25 @@ export default function MemberReportScreen() {
             ) : null}
 
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>🧾 جمع محاسباتی (کل واریزی + سود قراردادی)</SectionTitle>
-              <InfoRow label="کل واریزی + سود قراردادی" value=<Money value={report.combinedCalc} /> strong />
+              <SectionTitle>
+                🧾 جمع محاسباتی (کل واریزی + سود) — تا {JALALI_MONTHS[month - 1]} {toFaDigits(year)}
+              </SectionTitle>
+              <InfoRow
+                label={`کل واریزی تا ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+                value=<Money value={report.totalContributions} />
+              />
+              <InfoRow
+                label={`سود قراردادی تا ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+                value=<Money value={report.distributedProfit} />
+              />
+              <InfoRow
+                label={`جمع (واریزی + سود) تا ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+                value=<Money value={report.totalContributions + report.distributedProfit} />
+                strong
+              />
               <ThemedText type="small" themeColor="textSecondary">
-                این مبلغ «جدا نگه‌داشته» است: سود قراردادی است که به کیف پول اضافه نمی‌شود و فقط در صورت تسویه/انصراف محاسبه می‌شود.
+                این مبلغ «جدا نگه‌داشته» است: به کیف پول اضافه نمی‌شود و فقط در صورت تسویه/انصراف محاسبه می‌شود. با عوض کردن ماه
+                (انتخابگر بالای صفحه) اعداد هم به‌روز می‌شوند.
               </ThemedText>
             </Card>
 
