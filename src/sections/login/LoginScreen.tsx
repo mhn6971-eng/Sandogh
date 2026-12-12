@@ -68,6 +68,8 @@ export default function LoginScreen() {
     }
   });
   const [usePassword, setUsePassword] = useState(false);
+  // اگر ورود با اثر انگشت شکست بخورد (مثلاً روی بعضی گوشی‌های شیائومی) → دکمهٔ فعال‌سازی مجدد نمایش داده شود
+  const [bioFailed, setBioFailed] = useState(false);
   // رکورد قدیمی (نسخهٔ ۱) که در اندروید جدید کار نمی‌کند — یک لمس برای فعال‌سازی مجدد
   const [legacy] = useState<BioRecord | null>(() => {
     try {
@@ -83,7 +85,22 @@ export default function LoginScreen() {
       return;
     }
     const result = await bioUnlock();
-    if (!result.ok) setError(result.error);
+    if (!result.ok) {
+      setError(result.error);
+      setBioFailed(true);
+    }
+  };
+
+  /** فعال‌سازی مجدد برای رکورد فعلی — بعد از شکست ورود با اثر انگشت */
+  const handleReEnrollRecord = async () => {
+    if (!bioRecord) return;
+    setError(null);
+    const enrolled = await bioEnroll(bioRecord.username);
+    if (!enrolled.ok) {
+      setError(enrolled.error);
+      return;
+    }
+    window.location.reload();
   };
 
   const handleReEnroll = async () => {
@@ -154,6 +171,9 @@ export default function LoginScreen() {
                 <ThemedText type="small" style={{ color: theme.danger, textAlign: 'center' }}>
                   {error}
                 </ThemedText>
+              ) : null}
+              {bioFailed ? (
+                <AppButton label="👆 فعال‌سازی مجدد اثر انگشت" variant="secondary" onPress={handleReEnrollRecord} />
               ) : null}
               <AppButton label="ورود با رمز عبور" variant="ghost" onPress={() => setUsePassword(true)} />
             </>
