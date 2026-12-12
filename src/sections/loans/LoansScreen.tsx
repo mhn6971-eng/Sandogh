@@ -165,6 +165,12 @@ export default function LoansScreen() {
     setFormOpen(true);
   };
 
+  /** بستن فرم وام (ثبت یا ویرایش) */
+  const closeForm = () => {
+    setFormOpen(false);
+    setEditingId(null);
+  };
+
   const handleSaveLoan = () => {
     const principal = parseAmount(normalizeDigits(String(form.principal ?? '')));
     const profit = parseAmount(normalizeDigits(String(form.profit ?? '')));
@@ -189,7 +195,7 @@ export default function LoansScreen() {
       const result = addLoan(payload);
       if (!result.ok) return setFormError(result.error);
     }
-    setFormOpen(false);
+    closeForm();
   };
 
   const handleSaveReceipt = () => {
@@ -253,6 +259,102 @@ export default function LoansScreen() {
     setCheckImage(null);
     setCheckError(null);
   };
+
+  /** بدنهٔ فرم وام — هم بالای صفحه برای «ثبت جدید»، هم داخل خود کارتِ همان وام برای «ویرایش» */
+  const loanFormBody = (
+    <>
+      <TextField label="شماره وام" value={form.id} onChangeText={(t) => setForm({ ...form, id: t })} editable={!editingId} placeholder="وام-19" />
+      <TextField label="نام وام‌گیرنده" value={form.borrowerName} onChangeText={(t) => setForm({ ...form, borrowerName: t })} />
+      <SelectField
+        label="نوع وام‌گیرنده"
+        value={form.borrowerType}
+        options={[
+          { key: 'member', label: 'عضو صندوق' },
+          { key: 'other', label: 'خارج از اعضا' },
+        ]}
+        onSelect={(key) => {
+          const t = key as 'member' | 'other';
+          const rate = t === 'other' ? data.settings.defaultLoanProfitRateOther : data.settings.defaultLoanProfitRate;
+          setPctText(String(rate));
+          setForm({ ...form, borrowerType: t, profit: Math.round((form.principal * rate) / 100) });
+        }}
+      />
+      {form.borrowerType === 'member' ? (
+        <MemberPicker
+          members={data.members}
+          selectedId={form.memberUsername}
+          onSelect={(id) => setForm({ ...form, memberUsername: id || null })}
+          label="عضو وام‌گیرنده"
+        />
+      ) : null}
+      <AmountField
+        label="اصل وام (ریال)"
+        value={form.principal ? toFaDigits(form.principal) : ''}
+        onChangeText={(t) => setForm({ ...form, principal: parseAmount(normalizeDigits(t)) ?? 0 })}
+        keyboardType="number-pad"
+      />
+      <AmountField
+        unit="percent"
+      label="درصد سود (برای همهٔ وام‌ها قابل انتخاب)"
+        value={pctText}
+        onChangeText={(t) => {
+          setPctText(t);
+          const pct = parseAmount(normalizeDigits(t)) ?? 0;
+          setForm((f) => ({ ...f, profit: Math.round((f.principal * pct) / 100) }));
+        }}
+        keyboardType="numeric"
+        hint="سود = اصل × درصد ÷ ۱۰۰ — درصد هر وام را خودتان انتخاب می‌کنید"
+      />
+      <AmountField
+        label="سود قرارداد (ریال)"
+        value={form.profit ? toFaDigits(form.profit) : ''}
+        onChangeText={(t) => {
+          const profit = parseAmount(normalizeDigits(t)) ?? 0;
+          setForm({ ...form, profit });
+          setPctText(form.principal > 0 ? String(Math.round((profit / form.principal) * 1000) / 10) : '0');
+        }}
+        keyboardType="number-pad"
+      />
+      <TextField
+        label="تعداد اقساط"
+        value={String(form.installments)}
+        onChangeText={(t) => setForm({ ...form, installments: parsePositiveInt(normalizeDigits(t)) ?? 10 })}
+        keyboardType="number-pad"
+      />
+      <SelectField
+        label="نوع واریز اقساط"
+        value={form.installmentPayType ?? 'none'}
+        options={[
+          { key: 'none', label: '—' },
+          { key: 'paper-check', label: 'چک کاغذی' },
+          { key: 'e-check', label: 'چک الکترونیکی' },
+          { key: 'booklet', label: 'دفترچه اقساط' },
+        ]}
+        onSelect={(key) => setForm({ ...form, installmentPayType: key === 'none' ? undefined : (key as LoanInstallmentPayType) })}
+      />
+      <JalaliDatePicker
+        label="تاریخ واریز وام (شمسی)"
+        value={form.disbursedAt}
+        onChange={(d) => setForm({ ...form, disbursedAt: d })}
+      />
+      <TextField
+        label="اقساط پرداخت‌شدهٔ اعلامی"
+        value={String(form.paidInstallments)}
+        onChangeText={(t) => setForm({ ...form, paidInstallments: parsePositiveInt(normalizeDigits(t)) ?? 0 })}
+        keyboardType="number-pad"
+      />
+      <TextField label="شرح / توضیحات" value={form.notes} onChangeText={(t) => setForm({ ...form, notes: t })} />
+      {formError ? (
+        <ThemedText type="small" style={{ color: theme.danger }}>
+          {formError}
+        </ThemedText>
+      ) : null}
+      <View style={styles.formActions}>
+        <AppButton label={editingId ? 'ذخیرهٔ تغییرات' : 'ثبت وام'} onPress={handleSaveLoan} style={{ flex: 1 }} />
+        <AppButton label="انصراف" variant="ghost" onPress={closeForm} style={{ flex: 1 }} />
+      </View>
+    </>
+  );
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -350,7 +452,7 @@ export default function LoansScreen() {
 
         {canEdit ? (
         <View style={styles.headerButtons}>
-          <AppButton label={formOpen ? 'بستن فرم' : '＋ ثبت وام'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
+          <AppButton label={formOpen ? 'بستن فرم' : '＋ ثبت وام'} onPress={() => (formOpen ? closeForm() : openAdd())} />
           <AppButton
             label="＋ ثبت رسید قسط"
             variant="secondary"
@@ -370,99 +472,10 @@ export default function LoansScreen() {
         </View>
         ) : null}
 
-        {formOpen ? (
+        {formOpen && !editingId ? (
           <Card style={{ gap: Spacing.two }}>
-            <SectionTitle>{editingId ? 'ویرایش وام' : 'ثبت وام جدید'}</SectionTitle>
-            <TextField label="شماره وام" value={form.id} onChangeText={(t) => setForm({ ...form, id: t })} editable={!editingId} placeholder="وام-19" />
-            <TextField label="نام وام‌گیرنده" value={form.borrowerName} onChangeText={(t) => setForm({ ...form, borrowerName: t })} />
-            <SelectField
-              label="نوع وام‌گیرنده"
-              value={form.borrowerType}
-              options={[
-                { key: 'member', label: 'عضو صندوق' },
-                { key: 'other', label: 'خارج از اعضا' },
-              ]}
-              onSelect={(key) => {
-                const t = key as 'member' | 'other';
-                const rate = t === 'other' ? data.settings.defaultLoanProfitRateOther : data.settings.defaultLoanProfitRate;
-                setPctText(String(rate));
-                setForm({ ...form, borrowerType: t, profit: Math.round((form.principal * rate) / 100) });
-              }}
-            />
-            {form.borrowerType === 'member' ? (
-              <MemberPicker
-                members={data.members}
-                selectedId={form.memberUsername}
-                onSelect={(id) => setForm({ ...form, memberUsername: id || null })}
-                label="عضو وام‌گیرنده"
-              />
-            ) : null}
-            <AmountField
-              label="اصل وام (ریال)"
-              value={form.principal ? toFaDigits(form.principal) : ''}
-              onChangeText={(t) => setForm({ ...form, principal: parseAmount(normalizeDigits(t)) ?? 0 })}
-              keyboardType="number-pad"
-            />
-            <AmountField
-              unit="percent"
-            label="درصد سود (برای همهٔ وام‌ها قابل انتخاب)"
-              value={pctText}
-              onChangeText={(t) => {
-                setPctText(t);
-                const pct = parseAmount(normalizeDigits(t)) ?? 0;
-                setForm((f) => ({ ...f, profit: Math.round((f.principal * pct) / 100) }));
-              }}
-              keyboardType="numeric"
-              hint="سود = اصل × درصد ÷ ۱۰۰ — درصد هر وام را خودتان انتخاب می‌کنید"
-            />
-            <AmountField
-              label="سود قرارداد (ریال)"
-              value={form.profit ? toFaDigits(form.profit) : ''}
-              onChangeText={(t) => {
-                const profit = parseAmount(normalizeDigits(t)) ?? 0;
-                setForm({ ...form, profit });
-                setPctText(form.principal > 0 ? String(Math.round((profit / form.principal) * 1000) / 10) : '0');
-              }}
-              keyboardType="number-pad"
-            />
-            <TextField
-              label="تعداد اقساط"
-              value={String(form.installments)}
-              onChangeText={(t) => setForm({ ...form, installments: parsePositiveInt(normalizeDigits(t)) ?? 10 })}
-              keyboardType="number-pad"
-            />
-            <SelectField
-              label="نوع واریز اقساط"
-              value={form.installmentPayType ?? 'none'}
-              options={[
-                { key: 'none', label: '—' },
-                { key: 'paper-check', label: 'چک کاغذی' },
-                { key: 'e-check', label: 'چک الکترونیکی' },
-                { key: 'booklet', label: 'دفترچه اقساط' },
-              ]}
-              onSelect={(key) => setForm({ ...form, installmentPayType: key === 'none' ? undefined : (key as LoanInstallmentPayType) })}
-            />
-            <JalaliDatePicker
-              label="تاریخ واریز وام (شمسی)"
-              value={form.disbursedAt}
-              onChange={(d) => setForm({ ...form, disbursedAt: d })}
-            />
-            <TextField
-              label="اقساط پرداخت‌شدهٔ اعلامی"
-              value={String(form.paidInstallments)}
-              onChangeText={(t) => setForm({ ...form, paidInstallments: parsePositiveInt(normalizeDigits(t)) ?? 0 })}
-              keyboardType="number-pad"
-            />
-            <TextField label="شرح / توضیحات" value={form.notes} onChangeText={(t) => setForm({ ...form, notes: t })} />
-            {formError ? (
-              <ThemedText type="small" style={{ color: theme.danger }}>
-                {formError}
-              </ThemedText>
-            ) : null}
-            <View style={styles.formActions}>
-              <AppButton label={editingId ? 'ذخیرهٔ تغییرات' : 'ثبت وام'} onPress={handleSaveLoan} style={{ flex: 1 }} />
-              <AppButton label="انصراف" variant="ghost" onPress={() => setFormOpen(false)} style={{ flex: 1 }} />
-            </View>
+            <SectionTitle>ثبت وام جدید</SectionTitle>
+            {loanFormBody}
           </Card>
         ) : null}
 
@@ -626,6 +639,12 @@ export default function LoansScreen() {
                     value={collectedWithReceipt === null ? 'ثبت نشده' : <Money value={collectedWithReceipt} />}
                   />
                 </View>
+                {formOpen && editingId === loan.id ? (
+                  <View style={[styles.inlineEditPanel, { borderTopColor: theme.border }]}>
+                    <SectionTitle>{`ویرایش «${loan.id}» — ${loan.borrowerName}`}</SectionTitle>
+                    {loanFormBody}
+                  </View>
+                ) : null}
               </Card>
             ))}
           </View>
@@ -831,6 +850,13 @@ const styles = StyleSheet.create({
   receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
   checkThumb: { width: 56, height: 56, borderRadius: 8, resizeMode: 'cover' },
   checkImagePreview: { width: '100%', height: 200, borderRadius: 8, resizeMode: 'contain' },
+  inlineEditPanel: {
+    width: '100%',
+    borderTopWidth: 1,
+    marginTop: Spacing.one,
+    paddingTop: Spacing.two,
+    gap: Spacing.two,
+  },
   formActions: { width: '100%', flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
   exportArea: {
     position: 'absolute',
