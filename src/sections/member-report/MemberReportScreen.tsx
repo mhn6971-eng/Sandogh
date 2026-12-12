@@ -286,7 +286,6 @@ export default function MemberReportScreen() {
               <InfoRow label="موجودی کلی (واریزی + سود)" value=<Money value={report.combinedWithOnLoan} /> strong tone={theme.primary} />
               {ledger ? (
                 <>
-                  <InfoRow label="جمع واریزهای تأییدشده (از آذر ۱۴۰۵)" value=<Money value={ledger.totals.deposits} /> />
                   <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> tone={theme.warning} />
                   <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
                   <InfoRow label="وام دریافتی / اقساط پرداختی" value={`${formatRialOnly(ledger.totals.loanReceived)} / ${formatRialOnly(ledger.totals.loanInstallments)}`} />
