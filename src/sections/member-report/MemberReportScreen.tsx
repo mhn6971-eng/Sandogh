@@ -20,7 +20,7 @@ import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberSettlement, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
 import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -97,7 +97,6 @@ export default function MemberReportScreen() {
   const closureRef = useExportRef();
   const slipRef = useExportRef();
   const [slipOpen, setSlipOpen] = useState(false);
-  const [showSettle, setShowSettle] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [year, setYear] = useState<number>(ERA_START.year);
@@ -109,10 +108,6 @@ export default function MemberReportScreen() {
 
   const report = useMemo(
     () => (selectedId ? memberReport(data, selectedId, year, month) : null),
-    [data, selectedId, year, month],
-  );
-  const st = useMemo(
-    () => (selectedId ? memberSettlement(data, selectedId, year, month) : null),
     [data, selectedId, year, month],
   );
 
@@ -324,26 +319,6 @@ export default function MemberReportScreen() {
                 </>
               ) : null}
             </Card>
-
-            <AppButton
-              label={showSettle ? '💰 بستن محاسبهٔ تسویه' : '💰 اگر می‌خواهید تسویه کنید — نمایش محاسبه'}
-              variant="ghost"
-              onPress={() => setShowSettle((v) => !v)}
-            />
-            {showSettle ? (
-            <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>💰 اگر این ماه تسویه کنید</SectionTitle>
-              <ThemedText type="small" themeColor="textSecondary">
-                مبلغی که این ماه به شما پرداخت می‌شود: واریزی‌ها + سودِ تا امروز (فقط ماه‌های سپری‌شده — ماه‌های آینده نه).
-              </ThemedText>
-              <InfoRow label="واریزی‌های انجام‌شده" value=<Money value={st?.contributions ?? 0} /> />
-              <InfoRow
-                label="سود کلی قراردادی (نمایشی — شامل ماه‌های آینده)"
-                value=<Money value={report.totalProfitAll} />
-              />
-              <InfoRow label="➡ مبلغ قابل پرداخت نهایی" value=<Money value={st?.netPayout ?? 0} /> strong tone={theme.primary} />
-            </Card>
-            ) : null}
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>خلاصهٔ ماه انتخابی</SectionTitle>
