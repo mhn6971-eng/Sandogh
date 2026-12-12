@@ -185,7 +185,8 @@ export function Pill({ label, tone = 'neutral' }: { label: string; tone?: Tone }
 export function TableHead({ cells, widths }: { cells: string[]; widths?: number[] }) {
   const theme = useTheme();
   return (
-    <View style={[styles.tableRow, { backgroundColor: theme.backgroundSelected }]}>
+    // data-pdf-head → موتور PDF این ردیف را در ابتدای هر صفحهٔ چاپ تکرار می‌کند (سرستون ثابت)
+    <View data-pdf-head="1" style={[styles.tableRow, { backgroundColor: theme.backgroundSelected }]}>
       {cells.map((c, i) => (
         <View key={c + i} style={{ flex: widths?.[i] ?? 1 }}>
           <ThemedText type="smallBold" numberOfLines={1}>

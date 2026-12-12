@@ -69,6 +69,34 @@ check('captureStyle: marginTop منفی برش صفحه', capStyle.marginTop ===
 }
 console.log('تشخیص عکس سفید و سیاه‌وسفیدسازی: ✓');
 
+// ---------- planSlices: تکرار سرستون (هدر جدول) در هر صفحهٔ چندصفحه‌ای ----------
+{
+  const H = 1274;
+  const headers = [{ top: 100, bottom: 140 }]; // هدر ۴۰px نزدیک بالای برگه
+
+  // بدون هدر: رفتار قبلی دست‌نخورده
+  const noHead = planSlices(H * 2, H, []);
+  check('planSlices بدون هدر: دو صفحهٔ کامل', noHead.length === 2 && noHead[0].height === H && noHead[1].height === H);
+
+  // صفحهٔ اول از صفر شروع می‌شود → هدر داخل خودِ محتوا است و جای اضافه نمی‌گیرد
+  const withHead = planSlices(H * 3, H, [], headers);
+  check('planSlices با هدر: صفحهٔ اول ارتفاع کامل', withHead[0].height === H);
+
+  // صفحه‌های ادامه ۴۰px کمتر محتوا می‌گیرند تا جای سرستونِ تکراری خالی بماند
+  const afterFirst = withHead.slice(1);
+  check(
+    'planSlices با هدر: صفحه‌های ادامه جای هدر را خالی می‌گذارند',
+    afterFirst.length > 0 && afterFirst.every((s) => s.height <= H - 40 + 0.5),
+  );
+
+  // جمع ارتفاع همهٔ برش‌ها = ارتفاع کل محتوا (هیچ ردیفی جا نمی‌ماند)
+  check('planSlices با هدر: جمع ارتفاع‌ها = کل محتوا', withHead.reduce((a, s) => a + s.height, 0) === H * 3);
+
+  // محتوای کوتاه‌تر از یک صفحه دست‌نخورده می‌ماند (هدر هنوز وارد محتوا نشده)
+  const mid = planSlices(600, H, [], headers);
+  check('planSlices با هدر: محتوای کوتاه‌تر از صفحه دست‌نخورده', mid.length === 1 && mid[0].height === 600);
+}
+
 console.log('━━━━━━━━━━━━━━━━━━━━');
 if (failures === 0) {
   console.log('🎉 آزمون PDF سبز است.');

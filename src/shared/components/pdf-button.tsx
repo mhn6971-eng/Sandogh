@@ -254,19 +254,26 @@ export function SendPdfButton({
       accessibilityLabel={`ارسال به بله: ${filename}`}
       onPress={handleSend}
       disabled={busy}
-      style={({ pressed }) => [
-        {
-          paddingHorizontal: Spacing.two,
-          paddingVertical: Spacing.two,
-          borderRadius: 10,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.border,
-          backgroundColor: theme.backgroundElement,
-          opacity: busy ? 0.5 : pressed ? 0.7 : 1,
-        },
-      ]}>
+        style={({ pressed }) => [
+          {
+            flexDirection: 'row-reverse',
+            alignItems: 'center',
+            gap: 4,
+            paddingHorizontal: Spacing.two,
+            paddingVertical: Spacing.two,
+            borderRadius: 10,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: theme.border,
+            backgroundColor: theme.backgroundElement,
+            opacity: busy ? 0.5 : pressed ? 0.7 : 1,
+          },
+        ]}>
       <ThemedText style={{ fontSize: 15 }} themeColor="textSecondary">
         {busy ? '⏳' : '📤'}
+      </ThemedText>
+      {/* برچسب متنی — با چند دکمهٔ ارسال کنار هم، آیکنِ خالی قابل تشخیص نیست */}
+      <ThemedText style={{ fontSize: 13 }} themeColor="textSecondary">
+        {label}
       </ThemedText>
     </Pressable>
   );

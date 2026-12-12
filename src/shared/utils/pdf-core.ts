@@ -24,6 +24,8 @@ export function planSlices(
   totalHeight: number,
   pageContentPx: number,
   cutPoints: number[],
+  /** ردیف‌های عنوان ستون (TableHead) — بالای هر برشی که باشند، در آن صفحه تکرار می‌شوند */
+  headers: { top: number; bottom: number }[] = [],
 ): { offset: number; height: number }[] {
   const MIN_SLICE = 120;
   const WINDOW = pageContentPx * 0.25;
@@ -33,23 +35,34 @@ export function planSlices(
   let guard = 0;
   while (pos < totalHeight - 0.5 && guard < 500) {
     guard += 1;
-    let ideal = Math.min(pos + pageContentPx, totalHeight);
-    // انتهای خیلی کوتاه را به همان صفحه می‌چسبانیم (صفحهٔ ۴ پیکسلی نسازیم)
-    if (totalHeight - ideal > 0 && totalHeight - ideal < MIN_SLICE) ideal = totalHeight;
+    // هدرِ تکراریِ بالای این برش (کاملاً بالاتر از شروع آن) از فضای محتوای صفحه کم می‌شود
+    let stripH = 0;
+    for (const h of headers) {
+      if (h.bottom <= pos + 0.5 && h.bottom - h.top > stripH) stripH = h.bottom - h.top;
+    }
+    const usable = Math.max(pageContentPx * 0.5, pageContentPx - stripH);
+    let ideal = Math.min(pos + usable, totalHeight);
+    // انتهای خیلی کوتاه را به همان صفحه می‌چسبانیم (صفحهٔ ۴ پیکسلی نسازیم) —
+    // اما وقتی هدر تکراری دارد، فقط اگر کل مانده در ظرفیتِ بدونِ هدر جا می‌شود ادغام کن
+    if (totalHeight - ideal > 0 && totalHeight - ideal < MIN_SLICE && (stripH === 0 || totalHeight - pos <= usable)) {
+      ideal = totalHeight;
+    }
 
     // نزدیک‌ترین شکاف امن به انتهای صفحه؛ اگر شکافی در پنجره نبود، برش روی خودِ ایده‌آل
     let cut = ideal;
     let bestDist = WINDOW + 1;
     for (const g of gaps) {
       if (g <= pos + MIN_SLICE) continue;
-      if (g > pos + pageContentPx) continue;
+      if (g > pos + usable) continue;
       const d = Math.abs(g - ideal);
       if (d <= WINDOW && d < bestDist) {
         bestDist = d;
         cut = g;
       }
     }
-    if (totalHeight - cut > 0 && totalHeight - cut < MIN_SLICE) cut = totalHeight;
+    if (totalHeight - cut > 0 && totalHeight - cut < MIN_SLICE && (stripH === 0 || totalHeight - pos <= usable)) {
+      cut = totalHeight;
+    }
 
     slices.push({ offset: pos, height: cut - pos });
     pos = cut;

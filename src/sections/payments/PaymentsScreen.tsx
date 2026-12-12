@@ -1,7 +1,7 @@
 /**
  * صفحهٔ «واریز ماهانه» — ادغام «ثبت واریز» و «گزارش ماهانه» در یک صفحه.
  * بالای صفحه: خلاصهٔ ماه (مقرر/واریزی/در انتظار/کسری) · با کلیک روی نام هر عضو پنل واریزش باز می‌شود.
- * خروجی PDF شامل گزارش ماه + ریز واریزهای ثبت‌شده است.
+ * خروجی PDF در دو فایل جدا: «گزارش ماه» و «ریز واریزهای ثبت‌شده» (دستور: قاطی نشوند).
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -50,6 +50,8 @@ export default function PaymentsScreen() {
   const { user } = useAuth();
   const theme = useTheme();
   const exportRef = useExportRef();
+  /** ناحیهٔ خروجی «ریز واریزها» — جدا از گزارش ماه تا در دو فایلِ مجزا نرود (دستور حسابدار) */
+  const detailRef = useExportRef();
 
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -132,8 +134,19 @@ export default function PaymentsScreen() {
           title="واریز ماهانه"
           subtitle="ثبت واریز + گزارش ماه — روی نام هر عضو بزنید تا پنل واریزش باز شود"
         >
-          <PdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
-            <SendPdfButton captureRef={exportRef} filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
+          {/* دو خروجی جدا: «گزارش ماه» و «ریز واریزها» — دیگر در یک فایل قاطی نمی‌شوند */}
+          <PdfButton
+            captureRef={exportRef}
+            label="گزارش ماه"
+            filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`}
+          />
+            <SendPdfButton
+              captureRef={exportRef}
+              label="گزارش ماه"
+              filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`}
+            />
+            <PdfButton captureRef={detailRef} label="ریز واریزها" filename="sandogh-payments-detail.pdf" />
+            <SendPdfButton captureRef={detailRef} label="ریز واریزها" filename="sandogh-payments-detail.pdf" />
             <AppButton
               label="📊 خروجی اکسل"
               variant="secondary"
@@ -345,7 +358,7 @@ export default function PaymentsScreen() {
           {'\n'}{formatNumber(allPayments.length)} رکورد. فقط واریزی‌های «تأییدشده» روی موجودی می‌نشینند.
         </ThemedText>
 
-        {/* ناحیهٔ خروجی PDF (بیرون از دید) — گزارش ماه + ریز واریزها */}
+        {/* ناحیهٔ خروجی PDF (بیرون از دید) — فقط گزارش ماه (ریز واریزها فایل جدا دارد) */}
         <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
           <ExportHeader
             title={`گزارش واریز ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
@@ -373,8 +386,14 @@ export default function PaymentsScreen() {
               </View>
             </ZebraRow>
           ))}
+        </View>
 
-          <ThemedText type="smallBold" style={{ marginTop: 12 }}>ریز واریزهای ثبت‌شده</ThemedText>
+        {/* ناحیهٔ خروجی PDF — ریز واریزهای ثبت‌شده (فایل جدا از گزارش ماه؛ دیگر قاطی نمی‌شود) */}
+        <View ref={detailRef} style={exportAreaStyle.area} collapsable={false}>
+          <ExportHeader
+            title="ریز واریزهای ثبت‌شده"
+            subtitle={`همهٔ ماه‌ها · تعداد: ${formatNumber(allPayments.length)} رکورد\nجمع تأییدشده: ${formatRial(grandConfirmed)} · در انتظار: ${formatRial(grandPending)}`}
+          />
           <TableHead cells={['عضو', 'ماه', 'مبلغ', 'تاریخ واریز', 'روش', 'شماره پیگیری', 'سند', 'تأیید']} widths={[1.8, 1.2, 1.6, 1.3, 0.9, 1.3, 1, 1.1]} />
           {allPayments.map((p, i) => (
             <ZebraRow key={`x${p.id}`} index={i}>

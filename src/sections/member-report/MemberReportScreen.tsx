@@ -20,7 +20,7 @@ import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
 import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -45,45 +45,43 @@ function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNo
 }
 
 const ROW_WIDTHS = [1.5, 1.6, 1.3, 1.4, 1.7, 1.2];
-const ROW_WIDTH_SUM = ROW_WIDTHS.reduce((a, b) => a + b, 0);
 
+/** ریز واریزهای ماهانه — سلول‌ها با همان flexِ سرستون (جای ستون‌ها در PDF هم دقیق می‌ماند) */
 function RowsTable({ rows }: { rows: MemberMonthRow[] }) {
   return (
     <View>
       <TableHead cells={['ماه', 'واریزی تأییدشده', 'در انتظار', 'کسری', 'جمع از پایه', 'وضعیت']} widths={ROW_WIDTHS} />
       {rows.map((row, index) => (
-        <View key={`${row.year}-${row.month}`}>
-          <ZebraRow index={index}>
-            <View style={{ width: `${(ROW_WIDTHS[0] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
-              <ThemedText type="smallBold">
-                {JALALI_MONTHS[row.month - 1]} {toFaDigits(row.year)}
-              </ThemedText>
-            </View>
-            <View style={{ width: `${(ROW_WIDTHS[1] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
-              <ThemedText type="small" numberOfLines={1}>
-                <Money value={row.paid} />
-              </ThemedText>
-            </View>
-            <View style={{ width: `${(ROW_WIDTHS[2] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
-              <ThemedText type="small" themeColor={row.pending > 0 ? 'warning' : 'textSecondary'} numberOfLines={1}>
-                {row.pending > 0 ? <Money value={row.pending} /> : '—'}
-              </ThemedText>
-            </View>
-            <View style={{ width: `${(ROW_WIDTHS[3] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
-              <ThemedText type="small" themeColor={row.shortage ? 'danger' : 'textSecondary'} numberOfLines={1}>
-                {row.shortage === null ? '—' : row.shortage > 0 ? <Money value={row.shortage} /> : '۰'}
-              </ThemedText>
-            </View>
-            <View style={{ width: `${(ROW_WIDTHS[4] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
-              <ThemedText type="small" numberOfLines={1}>
-                <Money value={row.cumulative} />
-              </ThemedText>
-            </View>
-            <View style={{ width: `${(ROW_WIDTHS[5] / ROW_WIDTH_SUM) * 100}%` as unknown as number }}>
-              <StatusPill status={row.status} />
-            </View>
-          </ZebraRow>
-        </View>
+        <ZebraRow key={`${row.year}-${row.month}`} index={index}>
+          <View style={{ flex: ROW_WIDTHS[0] }}>
+            <ThemedText type="smallBold">
+              {JALALI_MONTHS[row.month - 1]} {toFaDigits(row.year)}
+            </ThemedText>
+          </View>
+          <View style={{ flex: ROW_WIDTHS[1] }}>
+            <ThemedText type="small" numberOfLines={1}>
+              <Money value={row.paid} />
+            </ThemedText>
+          </View>
+          <View style={{ flex: ROW_WIDTHS[2] }}>
+            <ThemedText type="small" themeColor={row.pending > 0 ? 'warning' : 'textSecondary'} numberOfLines={1}>
+              {row.pending > 0 ? <Money value={row.pending} /> : '—'}
+            </ThemedText>
+          </View>
+          <View style={{ flex: ROW_WIDTHS[3] }}>
+            <ThemedText type="small" themeColor={row.shortage ? 'danger' : 'textSecondary'} numberOfLines={1}>
+              {row.shortage === null ? '—' : row.shortage > 0 ? <Money value={row.shortage} /> : '۰'}
+            </ThemedText>
+          </View>
+          <View style={{ flex: ROW_WIDTHS[4] }}>
+            <ThemedText type="small" numberOfLines={1}>
+              <Money value={row.cumulative} />
+            </ThemedText>
+          </View>
+          <View style={{ flex: ROW_WIDTHS[5] }}>
+            <StatusPill status={row.status} />
+          </View>
+        </ZebraRow>
       ))}
     </View>
   );
@@ -282,9 +280,9 @@ export default function MemberReportScreen() {
                 <>
                   <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> tone={theme.warning} />
                   <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
-                  <InfoRow label="وام دریافتی / اقساط پرداختی" value={`${formatRialOnly(ledger.totals.loanReceived)} / ${formatRialOnly(ledger.totals.loanInstallments)}`} />
                   <ThemedText type="small" themeColor="textSecondary">
                     وام بدهی است و روی «کل واریزی‌ها» اثر ندارد؛ واریزِ در انتظار و کسری‌ها جدا نشان داده می‌شوند.
+                    جزئیات هر وام در بخش «وام‌های دریافتی (بدهی به صندوق)» همین گزارش است.
                   </ThemedText>
                   <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
                     <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
@@ -357,10 +355,11 @@ export default function MemberReportScreen() {
               </Card>
             ) : null}
 
+            {/* پنجرهٔ واحد وام‌ها — فعال + تسویه‌شده/فسخ‌شده با جزئیات کامل (دستور: یکجا، نه چند بار) */}
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>وام‌های دریافتی (بدهی به صندوق)</SectionTitle>
               {(() => {
-                const loans = memberLoans(data, report.member.username);
+                const loans = memberLoanHistory(data, report.member.username);
                 if (loans.length === 0) {
                   return (
                     <ThemedText type="small" themeColor="textSecondary">
@@ -373,17 +372,41 @@ export default function MemberReportScreen() {
                 let overdueTotal = 0;
                 const items = loans.map((l) => {
                   const s = loanSchedule(l, year, month, today);
-                  debtTotal += s.remainingTotal;
-                  overdueTotal += s.overdueAmount;
+                  const active = (l.status ?? 'active') === 'active';
+                  // مبلغ پرداختی اقساط = شمار اقساط پرداخت‌شده × مبلغ هر قسط
+                  const paidAmount = Math.round(loanInstallment(l) * l.paidInstallments);
+                  if (active) {
+                    debtTotal += s.remainingTotal;
+                    overdueTotal += s.overdueAmount;
+                  }
+                  const statusLabel = active ? '● فعال' : l.status === 'settled' ? '● تسویه‌شده' : '● فسخ‌شده';
+                  const statusColor = active ? theme.primary : l.status === 'settled' ? theme.success : theme.danger;
                   return (
-                    <View key={l.id} style={styles.infoRow}>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {l.id}
-                      </ThemedText>
-                      <ThemedText type="smallBold" style={{ color: theme.danger }}>
-                        <Money value={s.remainingTotal} />
-                        {s.overdueAmount > 0 ? ` (معوق: ${formatRialOnly(s.overdueAmount)})` : ''}
-                      </ThemedText>
+                    <View key={l.id} style={{ gap: 2 }}>
+                      <View style={styles.infoRow}>
+                        <ThemedText type="smallBold">{l.id}</ThemedText>
+                        <ThemedText type="small" style={{ color: statusColor }}>
+                          {statusLabel}
+                          {l.disbursedAt ? ` · واریزی ${formatJalaliShort(l.disbursedAt)}` : ''}
+                          {l.closedAt ? ` · بایگانی ${formatJalaliShort(l.closedAt)}` : ''}
+                        </ThemedText>
+                      </View>
+                      <InfoRow label="اصل وام" value=<Money value={l.principal} /> />
+                      <InfoRow label="سود" value=<Money value={l.profit} /> />
+                      <InfoRow label="مبلغ پرداختی اقساط" value=<Money value={paidAmount} /> />
+                      <InfoRow
+                        label="اقساط پرداخت‌شده"
+                        value={`${toFaDigits(l.paidInstallments)} از ${toFaDigits(l.installments)} قسط`}
+                      />
+                      <InfoRow
+                        label="بدهی مانده از وام"
+                        value={active ? <Money value={s.remainingTotal} /> : <Money value={0} />}
+                        strong={active}
+                        tone={active && s.remainingTotal > 0 ? theme.danger : theme.success}
+                      />
+                      {active && s.overdueAmount > 0 ? (
+                        <InfoRow label="معوق" value=<Money value={s.overdueAmount} /> tone={theme.danger} />
+                      ) : null}
                     </View>
                   );
                 });
@@ -394,39 +417,13 @@ export default function MemberReportScreen() {
                     {overdueTotal > 0 ? (
                       <InfoRow label="معوق تا امروز" value=<Money value={overdueTotal} /> tone={theme.danger} />
                     ) : null}
-                    <InfoRow label="سود نقدی پرداخت‌شده" value="ثبت نشده" />
+                    <ThemedText type="small" themeColor="textSecondary">
+                      وام‌های تسویه‌شده/فسخ‌شده حذف نمی‌شوند و برای همیشه در سابقه می‌مانند.
+                    </ThemedText>
                   </>
                 );
               })()}
             </Card>
-
-
-            {/* سابقهٔ وام‌ها — فعال + تسویه‌شده/فسخ‌شده (برای مدیر/حسابدار و خود عضو) */}
-            {report && memberLoanHistory(data, report.member.username).length > 0 ? (
-              <Card style={{ gap: Spacing.two }}>
-                <SectionTitle>📑 سابقهٔ وام‌ها</SectionTitle>
-                {memberLoanHistory(data, report.member.username).map((l) => (
-                  <View key={l.id} style={{ gap: 2 }}>
-                    <ThemedText type="smallBold">
-                      {l.id} — اصل {formatRialOnly(l.principal)} · {l.installments} قسط ({l.paidInstallments} پرداختی){' '}
-                      <ThemedText
-                        type="small"
-                        style={{ color: (l.status ?? 'active') === 'active' ? theme.primary : l.status === 'settled' ? theme.success : theme.danger }}
-                      >
-                        {(l.status ?? 'active') === 'active' ? '● فعال' : l.status === 'settled' ? '● تسویه‌شده' : '● فسخ‌شده'}
-                      </ThemedText>
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {l.disbursedAt ? `واریزی ${formatJalaliShort(l.disbursedAt)}` : 'تاریخ واریزی ندارد'}
-                      {l.closedAt ? ` — بایگانی ${formatJalaliShort(l.closedAt)}` : ''}
-                    </ThemedText>
-                  </View>
-                ))}
-                <ThemedText type="small" themeColor="textSecondary">
-                  وام‌های تسویه‌شده/فسخ‌شده حذف نمی‌شوند و برای همیشه در سابقه می‌مانند.
-                </ThemedText>
-              </Card>
-            ) : null}
 
             <AppButton label="📄 ریز واریزهای ماهانه (صفحهٔ جدا)" onPress={() => setRowsOpen(true)} />
           </View>

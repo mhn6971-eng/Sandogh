@@ -34,8 +34,13 @@ export function resolveElement(element: unknown): HTMLElement | null {
 }
 
 /** ارتفاع کل محتوا وقتی عرض ۹۰۰px باشد (اندازه‌گیری بیرون از صفحه) */
-/** ارتفاع کل محتوا + نقاط امن برش (شکاف بین عناصر) + پهنای جدول وقتی عرض ۹۰۰px باشد */
-function measureCapture(el: HTMLElement): { height: number; cutPoints: number[]; maxCells: number } {
+/** ارتفاع کل محتوا + نقاط امن برش (شکاف بین عناصر) + پهنای جدول + ردیف‌های عنوان ستون وقتی عرض ۹۰۰px باشد */
+function measureCapture(el: HTMLElement): {
+  height: number;
+  cutPoints: number[];
+  maxCells: number;
+  headers: { top: number; bottom: number }[];
+} {
   const wrapper = document.createElement('div');
   wrapper.style.cssText = `position:absolute;left:-99999px;top:0;width:${CAPTURE_WIDTH_PX}px;`;
   const clone = el.cloneNode(true) as HTMLElement;
@@ -60,8 +65,17 @@ function measureCapture(el: HTMLElement): { height: number; cutPoints: number[];
     }
   }
 
+  // ردیف عنوان ستون‌ها (TableHead با نشان data-pdf-head) — برای تکرار در هر صفحهٔ PDF
+  const headers: { top: number; bottom: number }[] = [];
+  const heads = clone.querySelectorAll('[data-pdf-head]');
+  for (let i = 0; i < heads.length; i += 1) {
+    const r = heads[i].getBoundingClientRect();
+    if (r.height >= 4) headers.push({ top: r.top - base, bottom: r.bottom - base });
+  }
+  headers.sort((a, b) => a.bottom - b.bottom);
+
   document.body.removeChild(wrapper);
-  return { height, cutPoints, maxCells };
+  return { height, cutPoints, maxCells, headers };
 }
 
 /**
@@ -77,37 +91,37 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
     throw new Error('ناحیهٔ خروجی هنوز آماده نیست؛ چند لحظه بعد دوباره تلاش کنید.');
   }
 
-  const { height: totalHeight, cutPoints, maxCells } = measureCapture(el);
+  const { height: totalHeight, cutPoints, maxCells, headers } = measureCapture(el);
 
   // جهت صفحه خودکار: جدول «پهن» (۵ ستون به بالا) افقی؛ محتوای دراز/باریک عمودی و چندصفحه‌ای
   const landscape = maxCells >= 5;
   // ارتفاع محتوای هر صفحه با جهت انتخابی — داخل جعبهٔ قابل‌چاپ
   const pageContentPx = landscape ? ((210 - 22) * CAPTURE_WIDTH_PX) / (297 - 24) : PAGE_CONTENT_PX;
-  // برش‌ها روی شکاف بین عناصر می‌افتند تا متن/ردیفی بین دو کاغذ نیفتد
-  const slices = planSlices(totalHeight, pageContentPx, cutPoints);
+  // برش‌ها روی شکاف بین عناصر می‌افتند تا متن/ردیفی بین دو کاغذ نیفتد؛
+  // اگر بالای برشی ردیف عنوان ستون باشد، همان هدر در ابتدای آن صفحه تکرار می‌شود
+  const slices = planSlices(totalHeight, pageContentPx, cutPoints, headers);
 
   const { toCanvas } = await import('html-to-image');
 
-  const sliceImages: { dataUrl: string; heightPx: number }[] = [];
-  let anyInk = false;
-  for (const slice of slices) {
-    const sliceHeight = Math.round(slice.height);
-    if (sliceHeight <= 0) continue;
-    // رندر موتور خود مرورگر؛ viewBox برابر اندازهٔ صفحه → برش دقیقاً یک صفحه.
-    // مرورگرهای WebKit/Safari بار اول عکس «سفید» برمی‌گردانند (باگ شناخته‌شده) —
-    // عکس بررسی می‌شود و در صورت سفیدبودن، یک بار دیگر گرفته می‌شود.
+  /** عکس‌برداری یک نوار از عنصر — با تکرار در صورت سفیدشدن (باگ شناخته‌شدهٔ WebKit) */
+  const captureBand = async (
+    offset: number,
+    bandHeight: number,
+  ): Promise<{ dataUrl: string; heightPx: number; blank: boolean } | null> => {
+    const h = Math.round(bandHeight);
+    if (h <= 0) return null;
     let canvas: HTMLCanvasElement | null = null;
     let blank = true;
     for (let attempt = 0; attempt < 3 && blank; attempt += 1) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 80));
       canvas = await toCanvas(el, {
         width: CAPTURE_WIDTH_PX,
-        height: sliceHeight,
+        height: h,
         pixelRatio: PIXEL_RATIO,
         backgroundColor: '#ffffff',
         skipFonts: false,
         // position/left بازنشانی می‌شوند وگرنه ناحیهٔ مطلقِ بیرون از دید → عکس/PDF سفید
-        style: captureStyleFor(slice.offset),
+        style: captureStyleFor(offset),
       });
       const probe = canvas.getContext('2d');
       if (probe) {
@@ -116,7 +130,7 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
         blank = false;
       }
     }
-    if (!canvas) continue;
+    if (!canvas) return null;
     // خروجی «سیاه‌وسفید» (پیکسل‌گردانی — پایدارتر از filter در همهٔ مرورگرها)
     const ctx = canvas.getContext('2d');
     if (ctx) {
@@ -124,8 +138,36 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
       desaturateInPlace(img.data);
       ctx.putImageData(img, 0, 0);
     }
-    if (!blank) anyInk = true;
-    sliceImages.push({ dataUrl: canvas.toDataURL('image/jpeg', 0.95), heightPx: sliceHeight });
+    return { dataUrl: canvas.toDataURL('image/jpeg', 0.95), heightPx: h, blank };
+  };
+
+  /** هدرِ جدولی که کاملاً بالای این برش قرار دارد — برای تکرار در ابتدای صفحهٔ PDF */
+  const stripFor = (offset: number): { top: number; bottom: number } | null => {
+    let match: { top: number; bottom: number } | null = null;
+    for (const h of headers) {
+      if (h.bottom <= offset + 0.5) match = h;
+    }
+    return match;
+  };
+
+  type BandImage = { dataUrl: string; heightPx: number };
+  const stripCache = new Map<number, BandImage | null>();
+  const sliceImages: (BandImage & { strip: BandImage | null })[] = [];
+  let anyInk = false;
+  for (const slice of slices) {
+    const stripHeader = stripFor(slice.offset);
+    let strip: BandImage | null = null;
+    if (stripHeader) {
+      const key = Math.round(stripHeader.top);
+      if (!stripCache.has(key)) {
+        stripCache.set(key, await captureBand(stripHeader.top, stripHeader.bottom - stripHeader.top));
+      }
+      strip = stripCache.get(key) ?? null;
+    }
+    const band = await captureBand(slice.offset, slice.height);
+    if (!band) continue;
+    if (!band.blank) anyInk = true;
+    sliceImages.push({ dataUrl: band.dataUrl, heightPx: band.heightPx, strip });
   }
 
   if (sliceImages.length === 0) {
@@ -150,9 +192,16 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
 
   sliceImages.forEach((slice, i) => {
     if (i > 0) pdf.addPage();
+    let y = MARGIN_TOP;
+    // تکرار ردیف عنوان ستون در ابتدای صفحه‌های ادامه — جدول در هر صفحه سرستون خودش را دارد
+    if (slice.strip) {
+      const stripDraw = (slice.strip.heightPx / pageContentPx) * printableH;
+      pdf.addImage(slice.strip.dataUrl, 'JPEG', MARGIN_X, y, printableW, stripDraw);
+      y += stripDraw;
+    }
     // برش‌های کامل دقیقاً ارتفاع جعبهٔ قابل‌چاپ را پر می‌کنند؛ آخرین برش کوتاه‌تر، بدون کشیدگی
     const drawHeight = (slice.heightPx / pageContentPx) * printableH;
-    pdf.addImage(slice.dataUrl, 'JPEG', MARGIN_X, MARGIN_TOP, printableW, drawHeight);
+    pdf.addImage(slice.dataUrl, 'JPEG', MARGIN_X, y, printableW, drawHeight);
   });
 
   // شمارهٔ صفحه در حاشیهٔ پایین
