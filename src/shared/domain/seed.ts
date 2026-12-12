@@ -46,8 +46,6 @@ export const SETTINGS: AppData['settings'] = {
   driveClientId: '', // شناسهٔ کلاینت گوگل برای پشتیبان خودکار درایو
   driveFolderId: '', // پوشهٔ گوگل‌درایو فایل‌های پشتیبان
   autoDriveBackup: false, // پشتیبان خودکار درایو (هر ۵ دقیقه)
-  bankCardNumber: '', // شماره کارت صندوق — در «تنظیمات» توسط حسابدار وارد می‌شود (لینک پرداخت کارت‌به‌کارت)
-  bankAccountNumber: '', // شماره حساب صندوق — در «تنظیمات» توسط حسابدار وارد می‌شود
 };
 
 const MEMBER_DEFS: [code: string, fullName: string, shares: number][] = [

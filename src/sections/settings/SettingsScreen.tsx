@@ -102,7 +102,6 @@ export default function SettingsScreen() {
         <ReviewersCard />
         <LoansManager />
         <BaleCard />
-        <BankNumbersCard />
         <BackupCard />
         <CloudCard />
         <DriveBackupCard />
@@ -211,53 +210,6 @@ function CloudCard() {
           style={{ flex: 1 }}
         />
       </View>
-    </Card>
-  );
-}
-
-/* ------------------------------------------ شماره‌های بانکی (لینک پرداخت کارت‌به‌کارت) */
-
-function BankNumbersCard() {
-  const { data, updateSettings } = useApp();
-  const [card, setCard] = useState(data.settings.bankCardNumber ?? '');
-  const [account, setAccount] = useState(data.settings.bankAccountNumber ?? '');
-  const [saved, setSaved] = useState(false);
-
-  return (
-    <Card style={{ gap: Spacing.two }}>
-      <SectionTitle>💳 شماره‌های بانکی (لینک پرداخت)</SectionTitle>
-      <ThemedText type="small" themeColor="textSecondary">
-        در لینک «کارت به کارت» که برای عضو فرستاده می‌شود نمایش داده می‌شود؛ هر دو شماره با دکمهٔ «کپی» قابل انتخاب‌اند.
-      </ThemedText>
-      <TextField
-        label="شماره کارت صندوق"
-        value={card}
-        onChangeText={(t) => {
-          setCard(t);
-          setSaved(false);
-        }}
-        keyboardType="numbers-and-punctuation"
-        placeholder="شماره کارت نزد بانک"
-      />
-      <TextField
-        label="شماره حساب صندوق"
-        value={account}
-        onChangeText={(t) => {
-          setAccount(t);
-          setSaved(false);
-        }}
-        keyboardType="numbers-and-punctuation"
-        placeholder="شماره حساب نزد بانک"
-      />
-      <AppButton
-        label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ شماره‌ها'}
-        variant="primary"
-        disabled={saved}
-        onPress={() => {
-          updateSettings({ bankCardNumber: card.trim(), bankAccountNumber: account.trim() });
-          setSaved(true);
-        }}
-      />
     </Card>
   );
 }

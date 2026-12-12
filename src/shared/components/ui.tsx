@@ -184,9 +184,12 @@ export function Pill({ label, tone = 'neutral' }: { label: string; tone?: Tone }
 
 export function TableHead({ cells, widths }: { cells: string[]; widths?: number[] }) {
   const theme = useTheme();
+  // «dataSet» ویژگی react-native-web است (در تایپ‌های react-native نیست) و روی DOM به «data-pdf-head»
+  // تبدیل می‌شود؛ موتور PDF با این نشان، ردیف سرستون را در ابتدای هر صفحهٔ چاپ تکرار می‌کند.
+  // پراپِ خام data-* در createDOMProps حذف می‌شود — حتماً از dataSet استفاده شود!
+  const pdfHeadMarker = { dataSet: { pdfHead: '1' } } as unknown as ViewProps;
   return (
-    // data-pdf-head → موتور PDF این ردیف را در ابتدای هر صفحهٔ چاپ تکرار می‌کند (سرستون ثابت)
-    <View data-pdf-head="1" style={[styles.tableRow, { backgroundColor: theme.backgroundSelected }]}>
+    <View {...pdfHeadMarker} style={[styles.tableRow, { backgroundColor: theme.backgroundSelected }]}>
       {cells.map((c, i) => (
         <View key={c + i} style={{ flex: widths?.[i] ?? 1 }}>
           <ThemedText type="smallBold" numberOfLines={1}>
