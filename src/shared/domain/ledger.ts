@@ -24,7 +24,7 @@ import {
 import { isoToJalali } from '@/shared/utils/jalali';
 import { toFaDigits } from '@/shared/utils/format';
 
-export type LedgerKind = 'base' | 'deposit' | 'pending' | 'shortage' | 'profit' | 'loan_received' | 'loan_installment';
+export type LedgerKind = 'base' | 'deposit' | 'pending' | 'rejected' | 'shortage' | 'profit' | 'loan_received' | 'loan_installment';
 
 export interface LedgerRow {
   /** تاریخ شمسی برای نمایش — مثال «۱۴۰۵/۰۹/۱۵» یا «۱۴۰۵/۱۰» برای ردیف‌های ماهانه */
@@ -60,6 +60,7 @@ const KIND_LABELS: Record<LedgerKind, string> = {
   base: 'ماندهٔ پایه تا پایان آبان ۱۴۰۵',
   deposit: 'واریز ماهانه (تأییدشده)',
   pending: 'واریز ماهانه (در انتظار بررسی)',
+  rejected: 'واریز ماهانه (برگشت‌خورده)',
   shortage: 'کسری ماه (پرداخت‌نشده)',
   profit: 'سود تقسیمی ماهانهٔ سهم‌ها',
   loan_received: 'دریافت وام (بدهی — بدون اثر در مانده)',
@@ -123,6 +124,7 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
   // واریزهای ماهانه — هر واریز یک ردیف
   for (const p of data.payments.filter((x) => x.memberId === member.id)) {
     const confirmed = p.review === 'confirmed';
+    const rejected = p.review === 'rejected';
     const pj = p.depositDate ? isoToJalali(p.depositDate) : { jy: p.year, jm: p.month, jd: 0 };
     raws.push({
       dateLabel: p.depositDate
@@ -131,11 +133,12 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
       year: p.year,
       month: p.month,
       day: pj.jd,
-      kind: confirmed ? 'deposit' : 'pending',
-      label: `${KIND_LABELS[confirmed ? 'deposit' : 'pending']} — ${p.year}/${p.month}`,
+      // «برگشت‌خورده» نه سپرده است و نه «در انتظار بررسی» — فقط ردیفِ اطلاع‌رسانی با اثر صفر
+      kind: confirmed ? 'deposit' : rejected ? 'rejected' : 'pending',
+      label: `${KIND_LABELS[confirmed ? 'deposit' : rejected ? 'rejected' : 'pending']} — ${p.year}/${p.month}`,
       amount: p.amount,
       delta: confirmed ? p.amount : 0,
-      status: confirmed ? 'تأییدشده' : p.review === 'rejected' ? 'برگشت‌خورده' : 'در انتظار بررسی',
+      status: confirmed ? 'تأییدشده' : rejected ? 'برگشت‌خورده' : 'در انتظار بررسی',
     });
   }
 
@@ -284,7 +287,7 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
  * (وام‌های پرداختی «دارایی»‌اند و روی موجودی اثر ندارند؛ اصلِ قسط‌ها تبدیل دارایی است.)
  * ============================================================ */
 
-export type FundLedgerKind = 'opening' | 'deposit' | 'pending' | 'installment_profit' | 'expense' | 'bank_installment' | 'loan_given';
+export type FundLedgerKind = 'opening' | 'deposit' | 'pending' | 'rejected' | 'installment_profit' | 'expense' | 'bank_installment' | 'loan_given';
 
 export interface FundLedgerRow {
   dateLabel: string;
@@ -317,6 +320,7 @@ const FUND_KIND_LABELS: Record<FundLedgerKind, string> = {
   opening: 'ماندهٔ اولیه — پایهٔ اعضا تا پایان آبان ۱۴۰۵',
   deposit: 'واریز ماهانه (تأییدشده)',
   pending: 'واریز ماهانه (در انتظار بررسی)',
+  rejected: 'واریز ماهانه (برگشت‌خورده)',
   installment_profit: 'سودِ قسط وصول‌شده',
   expense: 'هزینهٔ صندوق',
   bank_installment: 'قسط وام بانک (پرداخت‌شده)',
@@ -364,17 +368,19 @@ export function fundLedger(data: AppData, today: ISODate): FundLedgerReport {
   // ۲) واریزهای اعضا — هر واریز یک ردیف
   for (const p of data.payments) {
     const confirmed = p.review === 'confirmed';
+    const rejected = p.review === 'rejected';
     const pj = p.depositDate ? isoToJalali(p.depositDate) : { jy: p.year, jm: p.month, jd: 0 };
     raws.push({
       dateLabel: p.depositDate ? dayLabel(p.depositDate) : jalaliMonthLabel(p.year, p.month),
       year: pj.jy,
       month: pj.jm,
       day: pj.jd,
-      kind: confirmed ? 'deposit' : 'pending',
-      label: `${FUND_KIND_LABELS[confirmed ? 'deposit' : 'pending']} — ${nameOf(p.memberId)} — ${p.year}/${p.month}`,
+      // «برگشت‌خورده» نه سپرده است و نه «در انتظار بررسی» — فقط ردیفِ اطلاع‌رسانی با اثر صفر
+      kind: confirmed ? 'deposit' : rejected ? 'rejected' : 'pending',
+      label: `${FUND_KIND_LABELS[confirmed ? 'deposit' : rejected ? 'rejected' : 'pending']} — ${nameOf(p.memberId)} — ${p.year}/${p.month}`,
       amount: p.amount,
       delta: confirmed ? p.amount : 0,
-      status: confirmed ? 'تأییدشده' : p.review === 'rejected' ? 'برگشت‌خورده' : 'در انتظار بررسی',
+      status: confirmed ? 'تأییدشده' : rejected ? 'برگشت‌خورده' : 'در انتظار بررسی',
     });
   }
 

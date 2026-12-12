@@ -155,3 +155,26 @@ console.log('🎉 آزمون کیف پول سبز است.');
   );
   console.log('groupLedgerByMonth: ✓');
 }
+
+// ————— واریزِ «برگشت‌خورده» نباید در «در انتظار بررسی» حساب شود —————
+{
+  const d = seedData();
+  const member = d.members.find((mm) => mm.username === 'N014')!;
+  const basePending = memberLedger(d, member, TODAY).totals.pending;
+  const baseFundPending = fundLedger(d, TODAY).totals.pending;
+  // یک واریز تستی ۱۰ ریالی که «رد» شده
+  d.payments.push({ ...d.payments[0], id: 'test-rejected', memberId: member.id, amount: 10, review: 'rejected' as const });
+
+  const led = memberLedger(d, member, TODAY);
+  assert.equal(led.totals.pending, basePending, 'برگشت‌خورده نباید در جمع «در انتظار بررسی» عضو بیاید');
+  const row = led.rows.find((r) => r.status === 'برگشت‌خورده');
+  assert.ok(row, 'ردیفِ برگشت‌خورده در دفتر عضو هست (با وضعیت درست)');
+  assert.equal(row!.kind, 'rejected', 'نوع ردیف = rejected (نه pending)');
+  assert.equal(row!.balanceDelta, 0, 'برگشت‌خورده اثری در مانده ندارد');
+
+  const fund = fundLedger(d, TODAY);
+  assert.equal(fund.totals.pending, baseFundPending, 'برگشت‌خورده نباید در جمع «در انتظار بررسی» صندوق بیاید');
+  const frow = fund.rows.find((r) => r.status === 'برگشت‌خورده');
+  assert.ok(frow && frow.kind === 'rejected', 'ردیفِ برگشت‌خورده در دفتر صندوق هم با نوع درست هست');
+  console.log('واریز برگشت‌خورده خارج از «در انتظار بررسی»: ✓');
+}
