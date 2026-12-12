@@ -497,7 +497,6 @@ export default function MemberReportScreen() {
               <SummaryTable
                 rows={[
                   { label: 'ماندهٔ پایه تا پایان آبان ۱۴۰۵', value: <Money value={report.baseUntilAban} /> },
-                  { label: 'جمع واریزهای تأییدشده (از آذر ۱۴۰۵)', value: <Money value={report.monthlyPaidTotal} /> },
                   { label: 'کل واریزی عضو', value: <Money value={report.totalContributions} />, strong: true },
                   { label: 'سود قراردادی سهم‌ها (خالص)', value: <Money value={report.memberProfit} /> },
                   { label: 'جمع محاسباتی (کل واریزی + سود)', value: <Money value={report.combinedCalc} />, strong: true },
