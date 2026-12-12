@@ -151,22 +151,51 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
   };
 
   type BandImage = { dataUrl: string; heightPx: number };
+
+  /**
+   * بریدن نوار سرستون از عکسِ خودِ صفحهٔ اول — نوارِ عکس‌برداری‌شدهٔ مستقیم گاهی
+   * در WebKit سفید درمی‌آید (باگ شناخته‌شده)؛ بریدن از صفحهٔ اول همیشه «جوهر» دارد.
+   */
+  const cropFromBand = async (band: BandImage, top: number, bottom: number): Promise<BandImage | null> => {
+    try {
+      const img = new Image();
+      img.src = band.dataUrl;
+      await img.decode();
+      const sy = Math.round(top * PIXEL_RATIO);
+      const h = Math.max(1, Math.round((bottom - top) * PIXEL_RATIO));
+      if (sy < 0 || sy + h > img.height || img.width < 1) return null;
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, sy, img.width, h, 0, 0, img.width, h);
+      return { dataUrl: c.toDataURL('image/jpeg', 0.95), heightPx: bottom - top };
+    } catch {
+      return null;
+    }
+  };
+
   const stripCache = new Map<number, BandImage | null>();
   const sliceImages: (BandImage & { strip: BandImage | null })[] = [];
   let anyInk = false;
+  let page1Band: BandImage | null = null;
   for (const slice of slices) {
+    const band = await captureBand(slice.offset, slice.height);
+    if (!band) continue;
+    if (!band.blank) anyInk = true;
+    if (slice.offset === 0) page1Band = band;
+
     const stripHeader = stripFor(slice.offset);
     let strip: BandImage | null = null;
     if (stripHeader) {
       const key = Math.round(stripHeader.top);
       if (!stripCache.has(key)) {
-        stripCache.set(key, await captureBand(stripHeader.top, stripHeader.bottom - stripHeader.top));
+        const cropped = page1Band ? await cropFromBand(page1Band, stripHeader.top, stripHeader.bottom) : null;
+        stripCache.set(key, cropped ?? (await captureBand(stripHeader.top, stripHeader.bottom - stripHeader.top)));
       }
       strip = stripCache.get(key) ?? null;
     }
-    const band = await captureBand(slice.offset, slice.height);
-    if (!band) continue;
-    if (!band.blank) anyInk = true;
     sliceImages.push({ dataUrl: band.dataUrl, heightPx: band.heightPx, strip });
   }
 

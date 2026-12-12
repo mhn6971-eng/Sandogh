@@ -125,29 +125,29 @@ export function PdfButton({
 }
 
 /**
- * سربرگ خروجی (استاندارد چاپ A4): لوگو + نام صندوق + عنوان گزارش + تاریخ،
- * با خط تزئینی دو رنگ — در همهٔ خروجی‌های PDF تکرار می‌شود.
+ * سربرگ خروجی (استاندارد چاپ A4): لوگو کنار نام صندوق، عنوان گزارش و تاریخ
+ * (چیدمان جمع‌وجور راست‌چین — مثل نسخه‌های قبلی) + خط تزئینی دو رنگ زیر آن.
  */
 export function ExportHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}>
+    <View style={{ gap: 4, alignItems: 'flex-end' }}>
+      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
         <Image source={LOGO} style={styles.letterheadLogo} resizeMode="cover" />
-        <View style={{ flex: 1, gap: 2 }}>
-          <ThemedText style={{ fontSize: 18, fontWeight: '800' }}>{FUND_NAME}</ThemedText>
-          <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>{title}</ThemedText>
-          {subtitle ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              {subtitle}
-            </ThemedText>
-          ) : null}
-        </View>
-        <ThemedText type="small" themeColor="textSecondary">
-          تاریخ گزارش: {formatJalaliLong(todayISO())}
-        </ThemedText>
+        <ThemedText style={{ fontSize: 18, fontWeight: '800' }}>{FUND_NAME}</ThemedText>
       </View>
-      <View style={{ height: 3, backgroundColor: '#0F766E', borderRadius: 2 }} />
-      <View style={{ height: 1.5, backgroundColor: '#C9A227' }} />
+      <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>{title}</ThemedText>
+      {subtitle ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {subtitle}
+        </ThemedText>
+      ) : null}
+      <ThemedText type="small" themeColor="textSecondary">
+        تاریخ گزارش: {formatJalaliLong(todayISO())}
+      </ThemedText>
+      <View style={{ alignSelf: 'stretch', gap: 3, marginTop: 4 }}>
+        <View style={{ height: 3, backgroundColor: '#0F766E', borderRadius: 2 }} />
+        <View style={{ height: 1.5, backgroundColor: '#C9A227' }} />
+      </View>
     </View>
   );
 }
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     padding: Spacing.three,
   },
-  letterheadLogo: { width: 64, height: 64, borderRadius: 14 },
+  letterheadLogo: { width: 48, height: 48, borderRadius: 10 },
 });
 
 /**
