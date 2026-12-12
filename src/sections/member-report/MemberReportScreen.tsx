@@ -285,10 +285,44 @@ export default function MemberReportScreen() {
         ) : (
           <View style={{ gap: Spacing.three }}>
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 جمع‌بندی عضو — از ابتدا تا الان</SectionTitle>
-              <InfoRow label="کل واریزی‌ها" value=<Money value={report.totalContributions} /> />
-              <InfoRow label="سود کل" value=<Money value={report.totalProfitAll} /> />
+              <SectionTitle>📈 جمع‌بندی عضو و کیف پول — از ابتدا تا الان</SectionTitle>
+              <InfoRow label="کل واریزی‌ها (پایه + واریزهای تأییدشده)" value=<Money value={report.totalContributions} /> />
+              <InfoRow label="سود کل (قراردادی + تقسیمی)" value=<Money value={report.totalProfitAll} /> />
               <InfoRow label="موجودی کلی (واریزی + سود)" value=<Money value={report.combinedWithOnLoan} /> strong tone={theme.primary} />
+              {ledger ? (
+                <>
+                  <InfoRow label="جمع واریزهای تأییدشده (از آذر ۱۴۰۵)" value=<Money value={ledger.totals.deposits} /> />
+                  <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> tone={theme.warning} />
+                  <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
+                  <InfoRow label="وام دریافتی / اقساط پرداختی" value={`${formatRialOnly(ledger.totals.loanReceived)} / ${formatRialOnly(ledger.totals.loanInstallments)}`} />
+                  <ThemedText type="small" themeColor="textSecondary">
+                    وام بدهی است و روی «کل واریزی‌ها» اثر ندارد؛ واریزِ در انتظار و کسری‌ها جدا نشان داده می‌شوند.
+                  </ThemedText>
+                  <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
+                    <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
+                    <AppButton
+                      label="📊 خروجی اکسل"
+                      variant="ghost"
+                      onPress={() =>
+                        downloadExcel(`sandogh-ledger-${ledger.member.username}`, [
+                          {
+                            title: `تاریخچهٔ تراکنش‌ها — ${ledger.member.fullName}`,
+                            headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در مانده', 'مانده (ریال)', 'وضعیت'],
+                            rows: shownLedgerRows.map((r) => [
+                              r.dateLabel,
+                              r.label,
+                              String(r.amount),
+                              String(r.balanceDelta),
+                              String(r.balanceAfter),
+                              r.status,
+                            ]),
+                          },
+                        ])
+                      }
+                    />
+                  </View>
+                </>
+              ) : null}
             </Card>
 
             <AppButton
@@ -430,46 +464,6 @@ export default function MemberReportScreen() {
                 <ThemedText type="small" themeColor="textSecondary">
                   وام‌های تسویه‌شده/فسخ‌شده حذف نمی‌شوند و برای همیشه در سابقه می‌مانند.
                 </ThemedText>
-              </Card>
-            ) : null}
-
-            {/* کیف پول و تاریخچهٔ تراکنش‌ها — دسته‌ها جدا، بدون ادغام */}
-            {ledger ? (
-              <Card style={{ gap: Spacing.two }}>
-                <SectionTitle>👛 کیف پول و تاریخچهٔ تراکنش‌ها</SectionTitle>
-                <ThemedText type="small" themeColor="textSecondary">
-                  ماندهٔ تراکمی فقط از «واریزهای تأییدشده + ماندهٔ پایه» است؛ وام بدهی است و روی مانده اثر ندارد؛ سود و کسری جدا
-                  نشان داده می‌شوند.
-                </ThemedText>
-                <InfoRow label="ماندهٔ تراکمی (پایه + واریزهای تأییدشده)" value=<Money value={ledger.balance} /> strong />
-                <InfoRow label="جمع واریزهای تأییدشده" value=<Money value={ledger.totals.deposits} /> />
-                <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> />
-                <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
-                <InfoRow label="سود قراردادی تعلق‌گرفته" value=<Money value={ledger.totals.profit} /> />
-                <InfoRow label="وام دریافتی / اقساط پرداختی" value={`${formatRialOnly(ledger.totals.loanReceived)} / ${formatRialOnly(ledger.totals.loanInstallments)}`} />
-                <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
-                  <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
-                  <AppButton
-                    label="📊 خروجی اکسل"
-                    variant="ghost"
-                    onPress={() =>
-                      downloadExcel(`sandogh-ledger-${ledger.member.username}`, [
-                        {
-                          title: `تاریخچهٔ تراکنش‌ها — ${ledger.member.fullName}`,
-                          headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در مانده', 'مانده (ریال)', 'وضعیت'],
-                          rows: shownLedgerRows.map((r) => [
-                            r.dateLabel,
-                            r.label,
-                            String(r.amount),
-                            String(r.balanceDelta),
-                            String(r.balanceAfter),
-                            r.status,
-                          ]),
-                        },
-                      ])
-                    }
-                  />
-                </View>
               </Card>
             ) : null}
 
