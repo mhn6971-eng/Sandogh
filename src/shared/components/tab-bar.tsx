@@ -17,7 +17,7 @@ import type { UserRole } from '@/shared/domain/types';
 
 /** همهٔ گزینه‌ها در نوار پایین — اسکرول چپ‌و‌راست — هر نقش فقط گزینه‌های خودش را می‌بیند */
 const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; roles: UserRole[] }[] = [
-  // پرکاربردها جلو؛ «پیام‌ها» آخر (بعد از آن «اعضا» فقط برای مدیر/حسابدار)، «پروفایل» قبلِ پیام‌ها، «تنظیمات» قبلِ پروفایل
+  // پرکاربردها جلو؛ «پیام‌ها» بعد از «پروفایل»، «اساسنامه» بلافاصله بعد از «پیام‌ها» (بعد از آن «اعضا» فقط برای مدیر/حسابدار)، «تنظیمات» قبلِ پروفایل
   { name: 'payments', label: 'واریز ماهانه', icon: '💰', roles: ['accountant', 'manager', 'member'] },
   { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['accountant', 'manager', 'member'] },
   { name: 'member-report', label: 'گزارش عضو', icon: '📋', roles: ['accountant', 'manager', 'member'] },
@@ -32,6 +32,8 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   // «پروفایل» = یکی مانده به آخر، درست کنار «پیام‌ها» (درخواست صاحب صندوق)
   { name: 'profile', label: 'پروفایل', icon: '👤', roles: ['accountant', 'manager', 'member'] },
   { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true, roles: ['accountant', 'manager', 'member'] },
+  // «اساسنامه» بلافاصله بعد از «پیام‌ها» (درخواست صاحب صندوق)
+  { name: 'statute', label: 'اساسنامه', icon: '📜', roles: ['accountant', 'manager', 'member'] },
   { name: 'home', label: 'اعضا', icon: '👥', roles: ['accountant', 'manager'] },
 ];
 

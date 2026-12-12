@@ -5,6 +5,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import { AppTabBar } from '@/shared/components/tab-bar';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
+import { isStatuteApproved } from '@/sections/statute/statute-data';
 
 export default function TabsLayout() {
   const { user } = useAuth();
@@ -18,6 +19,11 @@ export default function TabsLayout() {
   // اولین ورود: تا تعریف رمز جدید، ورود به برنامه ممکن نیست.
   if (user.mustChangePassword) {
     return <Redirect href="/change-password" />;
+  }
+
+  // اولین باز شدن بعد از نصب: تا خواندن و تأیید اساسنامه، ورود به برنامه ممکن نیست.
+  if (!isStatuteApproved(user.username)) {
+    return <Redirect href="/statute-agree" />;
   }
 
   // اولین ورود عضو: تا تکمیل شماره تماس/کد ملی/نام پدر، ورود به برنامه ممکن نیست.
@@ -40,6 +46,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="payment-breakdown" />
         <Tabs.Screen name="loan-requests" />
         <Tabs.Screen name="messages" />
+        <Tabs.Screen name="statute" />
         <Tabs.Screen name="expenses" />
         <Tabs.Screen name="balance" />
         <Tabs.Screen name="cash" />
