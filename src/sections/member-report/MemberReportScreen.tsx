@@ -368,7 +368,6 @@ export default function MemberReportScreen() {
                   );
                 }
                 const today = todayISO();
-                let debtTotal = 0;
                 let overdueTotal = 0;
                 const items = loans.map((l) => {
                   const s = loanSchedule(l, year, month, today);
@@ -376,7 +375,6 @@ export default function MemberReportScreen() {
                   // مبلغ پرداختی اقساط = شمار اقساط پرداخت‌شده × مبلغ هر قسط
                   const paidAmount = Math.round(loanInstallment(l) * l.paidInstallments);
                   if (active) {
-                    debtTotal += s.remainingTotal;
                     overdueTotal += s.overdueAmount;
                   }
                   const statusLabel = active ? '● فعال' : l.status === 'settled' ? '● تسویه‌شده' : '● فسخ‌شده';
@@ -391,9 +389,9 @@ export default function MemberReportScreen() {
                           {l.closedAt ? ` · بایگانی ${formatJalaliShort(l.closedAt)}` : ''}
                         </ThemedText>
                       </View>
-                      <InfoRow label="اصل وام" value=<Money value={l.principal} /> />
-                      <InfoRow label="سود" value=<Money value={l.profit} /> />
-                      <InfoRow label="مبلغ پرداختی اقساط" value=<Money value={paidAmount} /> />
+                      <InfoRow label="اصل و سود (جمع)" value=<Money value={l.principal + l.profit} /> />
+                      <InfoRow label="مبلغ قسط" value=<Money value={Math.round(loanInstallment(l))} /> />
+                      <InfoRow label="مبلغ از وام پرداخت شده" value=<Money value={paidAmount} /> />
                       <InfoRow
                         label="اقساط پرداخت‌شده"
                         value={`${toFaDigits(l.paidInstallments)} از ${toFaDigits(l.installments)} قسط`}
@@ -413,7 +411,6 @@ export default function MemberReportScreen() {
                 return (
                   <>
                     {items}
-                    <InfoRow label="جمع بدهی وام‌ها (مانده)" value=<Money value={debtTotal} /> strong tone={theme.danger} />
                     {overdueTotal > 0 ? (
                       <InfoRow label="معوق تا امروز" value=<Money value={overdueTotal} /> tone={theme.danger} />
                     ) : null}

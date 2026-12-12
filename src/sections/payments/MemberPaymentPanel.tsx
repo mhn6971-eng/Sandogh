@@ -3,6 +3,7 @@
  */
 
 import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
@@ -20,6 +21,7 @@ import { PAYMENT_METHODS, isAnnounced, type Member, type PaymentMethod, type Pay
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { baleConfigured, sendBaleDocument, sendBaleText } from '@/shared/utils/bale';
 import { formatNumber, formatRial, parseAmount, toFaDigits } from '@/shared/utils/format';
+import { isPayLinkEnabled, payLinkParams } from '@/shared/utils/pay-link';
 import { JALALI_MONTHS, formatJalaliShort, todayISO, type ISODate } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -36,6 +38,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
   const { data, addPayment, updatePayment, deletePayment, setPaymentReview, syncData } = useApp();
   const { user } = useAuth();
   const theme = useTheme();
+  const router = useRouter();
 
   // نقش‌ها: حسابدار = همه‌چیز · مدیر = فقط تأیید واریز · عضو = ثبت واریز خودش
   const role = user?.role ?? 'member';
@@ -238,6 +241,15 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
         </View>
         <StatusPill status={monthStatus} />
       </View>
+
+      {/* لینک پرداخت کارت‌به‌کارت — آزمایشی: فقط برای عضو N017 (محسن نقی‌پور) */}
+      {isPayLinkEnabled(member.username) ? (
+        <AppButton
+          label="💳 لینک پرداخت کارت‌به‌کارت (آزمایشی)"
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/pay', params: payLinkParams(member.username, year, month) })}
+        />
+      ) : null}
 
       {/* قفل ماه — ثبت/ویرایش بسته است */}
       {canAdd && monthLocked ? (

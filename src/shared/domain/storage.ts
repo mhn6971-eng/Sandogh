@@ -317,6 +317,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       lockedMonths: Array.isArray(saved.lockedMonths)
         ? saved.lockedMonths.filter((x): x is string => typeof x === 'string')
         : [],
+      bankCardNumber: str(saved.bankCardNumber ?? ''),
+      bankAccountNumber: str(saved.bankAccountNumber ?? ''),
       statuteArticles,
     },
     members,
