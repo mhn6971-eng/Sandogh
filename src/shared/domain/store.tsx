@@ -10,6 +10,7 @@ import { todayISO } from '@/shared/utils/jalali';
 import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
 import { planSync, cloudGet, cloudPost } from '@/shared/utils/cloud';
+import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
 import type { AppData, Expense, InstallmentReceipt, Loan, Member, Payment, PaymentMethod, PaymentReview } from './types';
@@ -180,6 +181,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /** ارسال سریع تغییرات به سرور (با تأخیر کوتاه) — هیچ تغییری منتظر چرخهٔ ۵ دقیقه‌ای نمی‌ماند */
   const syncKickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const apiRef = useRef<AppApi | null>(null);
+  /** حساب‌هایی که رمز/پرچم «عوض رمز»‌شان در این نشست محلی تغییر کرده و هنوز ارسال نشده —
+   * «دریافت اول» نباید آن‌ها را بازنویسی کند (وگرنه رمز جدید از دست می‌رود و هر نصب دوباره «رمز جدید» می‌خواهد) */
+  const localAccountEditsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -520,6 +524,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       setAccountPassword: (username, passwordHash, mustChange) => {
+        localAccountEditsRef.current.add(username);
         setData((prev) => ({
           ...prev,
           accounts: prev.accounts.map((a) => (a.username === username ? { ...a, passwordHash, mustChangePassword: mustChange } : a)),
@@ -534,6 +539,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       resetAccountPassword: (username) => {
+        localAccountEditsRef.current.add(username);
         setData((prev) => ({
           ...prev,
           accounts: prev.accounts.map((a) =>
@@ -646,14 +652,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // دادهٔ واقعی سرور هرگز با نسخهٔ کهنهٔ یک دستگاه تازه بازنویسی نمی‌شود.
           const firstContact = cloudMetaRef.current.revision === 0 && got.snapshot.revision > 0 && got.snapshot.data;
           if (firstContact) {
-            const firstClean = sanitizeAppData(got.snapshot.data);
-            if (!firstClean) return 'دادهٔ سرور نامعتبر است؛ چیزی تغییر نکرد.';
+            const rawClean = sanitizeAppData(got.snapshot.data);
+            if (!rawClean) return 'دادهٔ سرور نامعتبر است؛ چیزی تغییر نکرد.';
             await saveConflictBackup(data).catch(() => {}); // نسخهٔ محلی همیشه نگه داشته می‌شود
+            // رمزهای عوض‌شده در این نشست که هنوز ارسال نشده‌اند، از دریافت اول جان سالم به در نبرند
+            const [firstClean, keptLocalPassword] = preserveEditedPasswords(rawClean, data, localAccountEditsRef.current);
             applyingRemoteRef.current = true;
             setData(firstClean);
-            cloudMetaRef.current = { revision: got.snapshot.revision, dirty: false };
+            cloudMetaRef.current = { revision: got.snapshot.revision, dirty: keptLocalPassword };
             await saveCloudMeta(cloudMetaRef.current);
-            return 'اطلاعات از سرور دریافت شد ✓';
+            return keptLocalPassword
+              ? 'اطلاعات از سرور دریافت شد ✓ — رمز جدیدِ این دستگاه به‌زودی ارسال می‌شود.'
+              : 'اطلاعات از سرور دریافت شد ✓';
           }
 
           // دادهٔ دست‌نخوردهٔ اولیه = هنوز کاری نشده؛ حتی اگر dirty باشد روی دادهٔ واقعی سرور نمی‌نویسیم
@@ -697,6 +707,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
           cloudMetaRef.current = { revision: posted.revision, dirty: false };
           await saveCloudMeta(cloudMetaRef.current);
+          // رمزهای این نشست به سرور رسید — دیگر لازم نیست در دریافت‌های بعدی حفظ شوند
+          localAccountEditsRef.current.clear();
           // همه چیز با موفقیت ارسال شد ← نشان «ارسال‌شده» برای واریزها (بدون کثیف کردن داده)
           if (data.payments.some((pay) => !pay.syncedAt)) {
             applyingRemoteRef.current = true;

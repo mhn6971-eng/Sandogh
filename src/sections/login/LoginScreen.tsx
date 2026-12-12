@@ -5,7 +5,7 @@
  */
 
 import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -22,12 +22,41 @@ const LOGO = require('@/assets/images/logo-truck-road.png');
 
 export default function LoginScreen() {
   const { user, login, bioUnlock } = useAuth();
-  const { data } = useApp();
+  const { data, syncData, hydrated } = useApp();
   const theme = useTheme();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // دریافت اطلاعات از سرور پیش از ورود — تا رمزِ واقعیِ حساب (و پرچم «عوض رمز») از سرور خوانده شود؛
+  // وگرنه دستگاهِ تازه با دادهٔ پیش‌فرض (۱۲۳۴) ورود می‌کند و هر بار «رمز جدید» می‌خواهد.
+  const [syncChecked, setSyncChecked] = useState(false);
+  const syncRef = useRef(syncData);
+  useEffect(() => {
+    syncRef.current = syncData;
+  });
+  useEffect(() => {
+    if (user || !hydrated) return;
+    let cancelled = false;
+    const done = () => {
+      if (!cancelled) setSyncChecked(true);
+    };
+    // حداکثر ۶ ثانیه صبر — اگر اینترنت قطع بود، با دادهٔ محلی ادامه می‌دهیم
+    const timeout = setTimeout(done, 6000);
+    void (async () => {
+      try {
+        await syncRef.current();
+      } catch {
+        // آفلاین — با دادهٔ محلی ورود می‌کنیم
+      }
+      clearTimeout(timeout);
+      done();
+    })();
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [user, hydrated]);
   // دو گزینهٔ ورود: «مدیر / حسابدار» یا «اعضا» — حساب فقط با گزینهٔ خودش باز می‌شود
   const [mode, setMode] = useState<'manager' | 'member' | null>(null);
   // ورود با اثر انگشت: اگر روی همین دستگاه فعال شده باشد، ورود فقط با اثر انگشت (رمز، راه جایگزین)
@@ -49,6 +78,10 @@ export default function LoginScreen() {
   });
 
   const handleBio = async () => {
+    if (!syncChecked) {
+      setError('چند لحظه صبر کنید — اطلاعات از سرور دریافت می‌شود.');
+      return;
+    }
     const result = await bioUnlock();
     if (!result.ok) setError(result.error);
   };
@@ -73,6 +106,10 @@ export default function LoginScreen() {
   }
 
   const handleLogin = () => {
+    if (!syncChecked) {
+      setError('چند لحظه صبر کنید — اطلاعات از سرور دریافت می‌شود تا رمز درست بررسی شود.');
+      return;
+    }
     if (!mode) {
       setError('ابتدا یکی از دو گزینهٔ «مدیر / حسابدار» یا «اعضا» را انتخاب کنید.');
       return;
@@ -194,7 +231,18 @@ export default function LoginScreen() {
             </ThemedText>
           ) : null}
 
-          <AppButton label="ورود" onPress={handleLogin} style={{ marginTop: Spacing.one }} />
+          {!syncChecked ? (
+            <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+              ⏳ دریافت اطلاعات از سرور…
+            </ThemedText>
+          ) : null}
+
+          <AppButton
+            label="ورود"
+            onPress={handleLogin}
+            disabled={!syncChecked}
+            style={{ marginTop: Spacing.one }}
+          />
 
           <AppButton label="فراموشی رمز عبور؟" variant="ghost" onPress={() => router.push('/forgot-password')} />
           {bioRecord ? <AppButton label="👆 بازگشت به ورود با اثر انگشت" variant="ghost" onPress={() => setUsePassword(false)} /> : null}
