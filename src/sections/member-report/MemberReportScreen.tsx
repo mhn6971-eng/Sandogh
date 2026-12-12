@@ -342,12 +342,6 @@ export default function MemberReportScreen() {
                 label="سود کلی قراردادی (نمایشی — شامل ماه‌های آینده)"
                 value=<Money value={report.totalProfitAll} />
               />
-              <InfoRow label="سودِ تا امروز (قابل پرداخت)" value=<Money value={st?.collectedProfit ?? 0} /> />
-              <InfoRow
-                label={`سهمتان از ماندهٔ بدهی بانک (${toFaDigits(st?.bankRemainingCount ?? 0)} قسط)`}
-                value=<Money value={st?.bankShare ?? 0} />
-                tone={theme.danger}
-              />
               <InfoRow label="➡ مبلغ قابل پرداخت نهایی" value=<Money value={st?.netPayout ?? 0} /> strong tone={theme.primary} />
             </Card>
             ) : null}
