@@ -4,8 +4,8 @@
  * ۴) مدیریت وام‌ها (چک و ویرایش مبلغ‌ها، درصد سود، اقساط) · ۵) بله (ارسال خروجی‌ها)
  */
 
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -29,7 +29,7 @@ import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/ba
 import { runBaleBackup } from '@/shared/utils/drive-backup';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
-import { JALALI_MONTHS, isoToJalali, todayISO } from '@/shared/utils/jalali';
+import { isoToJalali, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -584,7 +584,6 @@ function FundLoanCard() {
   const [startY, setStartY] = useState<number>(s.fundLoanStartYear);
   const [startM, setStartM] = useState<number>(s.fundLoanStartMonth);
   const [saved, setSaved] = useState(false);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const remaining = fundLoanRemainingTotal(s);
   const remainingCount = fundLoanRemainingCount(s);
@@ -641,10 +640,6 @@ function FundLoanCard() {
       <ThemedText type="smallBold">
         باقیماندهٔ بدهی وام صندوق: <Money value={remaining} /> ({toFaDigits(remainingCount)} قسط)
       </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        اقساط بانک کمی کم‌وزیاد است؟ مبالغ واقعی را ماه‌به‌ماه در «فهرست اقساط» ثبت کنید (مقدم بر مبلغ ثابت).
-      </ThemedText>
-      <AppButton label="📋 فهرست اقساط واقعی بانک" variant="ghost" onPress={() => setScheduleOpen(true)} />
       <AppButton
         label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ وام صندوق'}
         variant="primary"
@@ -674,96 +669,7 @@ function FundLoanCard() {
           setSaved(true);
         }}
       />
-      <FundLoanScheduleEditor visible={scheduleOpen} onClose={() => setScheduleOpen(false)} />
     </Card>
-  );
-}
-
-/** ویرایشگر فهرست اقساط واقعی بانک — ماه‌به‌ماه از ماه شروع (مبالغ کمی کم‌وزیاد) */
-function FundLoanScheduleEditor({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { data, updateSettings } = useApp();
-  const theme = useTheme();
-  const s = data.settings;
-  const [rows, setRows] = useState<{ amount: string; paid: boolean }[]>([]);
-
-  useEffect(() => {
-    if (!visible) return undefined;
-    const t = setTimeout(() => {
-      setRows((s.fundLoanInstallments ?? []).map((x) => ({ amount: String(x.amount), paid: x.paid })));
-    }, 0);
-    return () => clearTimeout(t);
-  }, [visible, s.fundLoanInstallments]);
-
-  const monthLabel = (k: number) => {
-    const total = s.fundLoanStartMonth - 1 + k;
-    const y = s.fundLoanStartYear + Math.floor(total / 12);
-    const m = (total % 12) + 1;
-    return `${JALALI_MONTHS[m - 1]} ${toFaDigits(y)}`;
-  };
-
-  const save = () => {
-    const parsed = rows.map((r) => parseAmount(r.amount));
-    if (parsed.some((x) => x === null)) {
-      alertDialog('مبلغ نامعتبر', 'مبلغ همهٔ اقساط باید عدد معتبر باشد.');
-      return;
-    }
-    updateSettings({
-      fundLoanInstallments: rows.map((r, i) => ({ amount: parsed[i] as number, paid: r.paid })),
-    });
-    onClose();
-  };
-
-  return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
-        <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six }}>
-          <SectionTitle>📋 فهرست اقساط واقعی بانک</SectionTitle>
-          <ThemedText type="small" themeColor="textSecondary">
-            مبلغ هر قسط را دقیق وارد کنید (کمی کم‌وزیاد اشکالی ندارد) و وضعیت پرداخت را علامت بزنید.
-            ماه‌های بدون ردیف، از «قسط ماهانه» استفاده می‌کنند.
-          </ThemedText>
-          {rows.map((r, k) => (
-            <View key={k} style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two }}>
-              <ThemedText type="smallBold" style={{ width: 104 }}>
-                قسط {toFaDigits(k + 1)} · {monthLabel(k)}
-              </ThemedText>
-              <View style={{ flex: 1 }}>
-                <AmountField
-                  label=""
-                  unit="count"
-                  value={r.amount}
-                  onChangeText={(t) => setRows((prev) => prev.map((x, i) => (i === k ? { ...x, amount: t } : x)))}
-                  keyboardType="numeric"
-                />
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setRows((prev) => prev.map((x, i) => (i === k ? { ...x, paid: !x.paid } : x)))}
-              >
-                <Pill label={r.paid ? '✓ پرداخت شد' : 'پرداخت نشده'} tone={r.paid ? 'success' : 'neutral'} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="حذف قسط"
-                hitSlop={8}
-                onPress={() => setRows((prev) => prev.filter((_, i) => i !== k))}
-              >
-                <ThemedText type="smallBold" style={{ color: '#C0392B' }}>✕</ThemedText>
-              </Pressable>
-            </View>
-          ))}
-          <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, marginTop: Spacing.two }}>
-            <AppButton
-              label="＋ افزودن قسط بعدی"
-              variant="ghost"
-              onPress={() => setRows((prev) => [...prev, { amount: '', paid: false }])}
-            />
-            <AppButton label="ذخیرهٔ فهرست" variant="primary" onPress={save} />
-            <AppButton label="بستن" variant="ghost" onPress={onClose} />
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </Modal>
   );
 }
 

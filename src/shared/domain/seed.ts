@@ -219,6 +219,7 @@ export function seedData(): AppData {
     loans: seedLoans(),
     expenses: [], // شیت «۰۸-ثبت هزینه‌ها» فعلاً خالی است
     installmentReceipts: [], // وصول فیش‌دار اقساط فعلاً ثبت نشده (شیت ۰۴: «ثبت نشده»)
+    loanChecks: [], // چک‌های اقساط وام (شماره صیادی/تاریخ/بنام/مبلغ/عکس سند)
     notifications: [], // پیام‌های «فیش جدید» — با ارسال فیش توسط اعضا ساخته می‌شود
     accounts: seedAccounts(members),
     messages: [], // پیام‌های انتقاد/پیشنهاد کاربران به مدیر/حسابدار

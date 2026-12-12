@@ -4,9 +4,10 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { MemberPicker } from '@/shared/components/member-picker';
@@ -22,9 +23,10 @@ import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useAuth } from '@/shared/domain/auth';
+import { LOAN_INSTALLMENT_PAY_LABELS, type LoanInstallmentPayType } from '@/shared/domain/types';
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
-import { confirmDialog } from '@/shared/utils/dialog';
+import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
 
@@ -41,6 +43,9 @@ const EMPTY_LOAN: LoanInput = {
   notes: '',
 };
 
+/** سقف طول دادهٔ عکس سند چک (base64) — جلوگیری از پرشدن حافظهٔ دستگاه */
+const MAX_IMAGE_CHARS = 1_500_000;
+
 function SummaryBox({ label, value, tone, wide }: { label: string; value: ReactNode; tone?: string; wide?: boolean }) {
   return (
     <View style={[styles.summaryBox, wide ? { flexBasis: '46%' } : null]}>
@@ -55,7 +60,7 @@ function SummaryBox({ label, value, tone, wide }: { label: string; value: ReactN
 }
 
 export default function LoansScreen() {
-  const { data, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, deleteInstallmentReceipt } = useApp();
+  const { data, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, deleteInstallmentReceipt, addLoanCheck, deleteLoanCheck } = useApp();
   const { user } = useAuth();
   const role = user?.role ?? 'member';
   /** فقط حسابدار وام ثبت/ویرایش/حذف می‌کند و فیش قسط می‌گذارد */
@@ -78,6 +83,15 @@ export default function LoansScreen() {
   const [receiptTracking, setReceiptTracking] = useState('');
   const [receiptNotes, setReceiptNotes] = useState('');
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  // ثبت چک اقساط (شماره صیادی / تاریخ / بنام / مبلغ / عکس سند)
+  const [checkOpen, setCheckOpen] = useState(false);
+  const [checkLoanId, setCheckLoanId] = useState<string | null>(null);
+  const [checkSadad, setCheckSadad] = useState('');
+  const [checkDate, setCheckDate] = useState<ISODate | null>(null);
+  const [checkPayee, setCheckPayee] = useState('');
+  const [checkAmount, setCheckAmount] = useState('');
+  const [checkImage, setCheckImage] = useState<string | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
 
   const report = useMemo(() => loanReport(data, year, month), [data, year, month]);
 
@@ -95,6 +109,12 @@ export default function LoansScreen() {
         (loan.memberUsername ?? '').toLowerCase().includes(q),
     );
   }, [report, loanQuery, role, user?.memberId]);
+
+  /** چک‌های اقساط قابل نمایش — عضو فقط چک‌های وام‌های خودش */
+  const visibleChecks = useMemo(() => {
+    if (role !== 'member') return data.loanChecks;
+    return data.loanChecks.filter((ck) => data.loans.find((l) => l.id === ck.loanId)?.memberUsername === user?.memberId);
+  }, [data.loanChecks, data.loans, role, user?.memberId]);
 
   /** اطلاع به عضو: جریمه و معوقِ وام‌های خودش */
   const myPenalty = useMemo(
@@ -137,6 +157,7 @@ export default function LoansScreen() {
       installments: l.installments,
       disbursedAt: l.disbursedAt,
       paidInstallments: l.paidInstallments,
+      installmentPayType: l.installmentPayType,
       notes: l.notes,
     });
     setPctText(l.principal > 0 ? String(Math.round((l.profit / l.principal) * 1000) / 10) : '0');
@@ -191,6 +212,48 @@ export default function LoansScreen() {
     setReceiptError(null);
   };
 
+  const pickCheckImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, base64: true });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      if (uri.length > MAX_IMAGE_CHARS) {
+        alertDialog('حجم عکس زیاد است', 'عکس سند چک حجم زیادی دارد؛ لطفاً عکس کوچک‌تری انتخاب کنید.');
+        return;
+      }
+      setCheckImage(uri);
+    } catch {
+      alertDialog('خطا', 'انتخاب عکس ممکن نشد.');
+    }
+  };
+
+  const handleSaveCheck = () => {
+    const amount = parseAmount(normalizeDigits(checkAmount));
+    if (!checkLoanId) return setCheckError('انتخاب وام لازم است.');
+    if (!checkSadad.trim()) return setCheckError('شماره صیادی چک لازم است.');
+    if (!checkPayee.trim()) return setCheckError('بنام چه کسی ثبت شده را وارد کنید.');
+    if (!amount || amount <= 0) return setCheckError('مبلغ چک را درست وارد کنید.');
+    const result = addLoanCheck({
+      loanId: checkLoanId,
+      sadadNumber: checkSadad.trim(),
+      issueDate: checkDate,
+      payee: checkPayee.trim(),
+      amount,
+      image: checkImage,
+      notes: '',
+    });
+    if (!result.ok) return setCheckError(result.error);
+    setCheckOpen(false);
+    setCheckLoanId(null);
+    setCheckSadad('');
+    setCheckDate(null);
+    setCheckPayee('');
+    setCheckAmount('');
+    setCheckImage(null);
+    setCheckError(null);
+  };
+
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -222,6 +285,22 @@ export default function LoansScreen() {
                       String(schedule.overdueAmount),
                     ]),
                   },
+                  ...(visibleChecks.length > 0
+                    ? [
+                        {
+                          title: 'چک‌های اقساط',
+                          headers: ['شماره وام', 'شماره صیادی', 'تاریخ چک', 'بنام', 'مبلغ (ریال)', 'سند'],
+                          rows: visibleChecks.map((ck) => [
+                            ck.loanId,
+                            ck.sadadNumber,
+                            ck.issueDate ? formatJalaliShort(ck.issueDate) : '',
+                            ck.payee,
+                            String(ck.amount),
+                            ck.image ? 'دارد' : '',
+                          ]),
+                        },
+                      ]
+                    : []),
                 ])
               }
             />
@@ -278,6 +357,14 @@ export default function LoansScreen() {
             onPress={() => {
               setReceiptOpen((v) => !v);
               setReceiptError(null);
+            }}
+          />
+          <AppButton
+            label="＋ ثبت چک اقساط"
+            variant="secondary"
+            onPress={() => {
+              setCheckOpen((v) => !v);
+              setCheckError(null);
             }}
           />
         </View>
@@ -344,6 +431,17 @@ export default function LoansScreen() {
               onChangeText={(t) => setForm({ ...form, installments: parsePositiveInt(normalizeDigits(t)) ?? 10 })}
               keyboardType="number-pad"
             />
+            <SelectField
+              label="نوع واریز اقساط"
+              value={form.installmentPayType ?? 'none'}
+              options={[
+                { key: 'none', label: '—' },
+                { key: 'paper-check', label: 'چک کاغذی' },
+                { key: 'e-check', label: 'چک الکترونیکی' },
+                { key: 'booklet', label: 'دفترچه اقساط' },
+              ]}
+              onSelect={(key) => setForm({ ...form, installmentPayType: key === 'none' ? undefined : (key as LoanInstallmentPayType) })}
+            />
             <JalaliDatePicker
               label="تاریخ واریز وام (شمسی)"
               value={form.disbursedAt}
@@ -396,6 +494,45 @@ export default function LoansScreen() {
           </Card>
         ) : null}
 
+        {checkOpen ? (
+          <Card style={{ gap: Spacing.two }}>
+            <SectionTitle>ثبت چک اقساط</SectionTitle>
+            <ThemedText type="small" themeColor="textSecondary">
+              شماره صیادی، تاریخ چک، بنام و مبلغ ثبت می‌شود؛ عکس سند چک در «ارشیو اقساط» نگهداری می‌شود.
+            </ThemedText>
+            <SelectField label="شماره وام" value={checkLoanId} options={loanOptions} onSelect={setCheckLoanId} />
+            <TextField label="شماره صیادی چک" value={checkSadad} onChangeText={setCheckSadad} placeholder="شمارهٔ صیادی ۱۶ رقمی" />
+            <JalaliDatePicker label="تاریخ چک (شمسی)" value={checkDate} onChange={setCheckDate} />
+            <TextField label="چک بنام چه کسی ثبت شده" value={checkPayee} onChangeText={setCheckPayee} />
+            <AmountField
+              label="مبلغ چک (ریال)"
+              value={checkAmount}
+              onChangeText={setCheckAmount}
+              keyboardType="number-pad"
+            />
+            <View style={{ gap: 6 }}>
+              <ThemedText type="small" themeColor="textSecondary">
+                عکس سند چک (اسکن)
+              </ThemedText>
+              <AppButton
+                label={checkImage ? '✓ عکس انتخاب شد — تعویض' : '📷 انتخاب عکس سند چک'}
+                variant="secondary"
+                onPress={pickCheckImage}
+              />
+              {checkImage ? <Image source={{ uri: checkImage }} style={styles.checkImagePreview} /> : null}
+            </View>
+            {checkError ? (
+              <ThemedText type="small" style={{ color: theme.danger }}>
+                {checkError}
+              </ThemedText>
+            ) : null}
+            <View style={styles.formActions}>
+              <AppButton label="ثبت چک" onPress={handleSaveCheck} style={{ flex: 1 }} />
+              <AppButton label="انصراف" variant="ghost" onPress={() => setCheckOpen(false)} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        ) : null}
+
         {data.loans.length === 0 ? (
           <EmptyState title="وامی ثبت نشده" message="با دکمهٔ «＋ ثبت وام» قرارداد جدید ثبت کنید." />
         ) : (
@@ -415,6 +552,7 @@ export default function LoansScreen() {
                     <ThemedText type="small" themeColor="textSecondary">
                       {loan.borrowerType === 'member' ? `عضو ${data.members.find((m) => m.username === loan.memberUsername)?.fullName ?? ''} — ${loan.memberUsername ?? ''}` : 'خارج از اعضا'} ·{' '}
                       {loan.disbursedAt ? formatJalaliShort(loan.disbursedAt) : 'تاریخ ندارد'}
+                      {loan.installmentPayType ? ` · ${LOAN_INSTALLMENT_PAY_LABELS[loan.installmentPayType]}` : ''}
                     </ThemedText>
                   </View>
                   <View style={styles.rowActions}>
@@ -523,6 +661,38 @@ export default function LoansScreen() {
           </Card>
         ) : null}
 
+        {visibleChecks.length > 0 ? (
+          <Card style={{ gap: Spacing.two }}>
+            <SectionTitle>چک‌های ثبت‌شدهٔ اقساط</SectionTitle>
+            {visibleChecks
+              .map((ck) => {
+                const loan = data.loans.find((l) => l.id === ck.loanId);
+                return (
+                  <View key={ck.id} style={styles.receiptRow}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <ThemedText type="smallBold">
+                        {ck.loanId} — {loan?.borrowerName ?? '؟'} · <Money value={ck.amount} />
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        صیادی: {ck.sadadNumber || '—'} · تاریخ: {ck.issueDate ? formatJalaliShort(ck.issueDate) : '—'} · بنام: {ck.payee || '—'}
+                      </ThemedText>
+                    </View>
+                    {ck.image ? <Image source={{ uri: ck.image }} style={styles.checkThumb} /> : null}
+                    {canEdit ? (
+                      <AppButton
+                        label="حذف"
+                        variant="ghost"
+                        onPress={() =>
+                          confirmDialog('حذف چک', 'این چک اقساط حذف شود؟', () => deleteLoanCheck(ck.id), { confirmLabel: 'حذف' })
+                        }
+                      />
+                    ) : null}
+                  </View>
+                );
+              })}
+          </Card>
+        ) : null}
+
         {/* ناحیهٔ خروجی PDF — جدول مرتب برای چاپ A4 */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader
@@ -559,6 +729,43 @@ export default function LoansScreen() {
               </ThemedText>
             </View>
           ))}
+          {visibleChecks.length > 0 ? (
+            <>
+              <ThemedText type="smallBold" style={{ marginTop: 12 }}>
+                چک‌های اقساط
+              </ThemedText>
+              <View style={styles.exportHeadRow}>
+                <ThemedText type="smallBold" style={{ width: '14%' }}>شماره وام</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '20%' }}>شماره صیادی</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '14%' }}>تاریخ چک</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '20%' }}>بنام</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>مبلغ (ریال)</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>سند</ThemedText>
+              </View>
+              {visibleChecks.map((ck, i) => (
+                <View key={`chk${ck.id}`} style={[styles.exportRow, i % 2 === 1 ? { backgroundColor: 'rgba(127,127,127,0.08)' } : null]}>
+                  <ThemedText type="small" style={{ width: '14%' }}>
+                    {ck.loanId}
+                  </ThemedText>
+                  <ThemedText type="small" style={{ width: '20%' }}>
+                    {ck.sadadNumber || '—'}
+                  </ThemedText>
+                  <ThemedText type="small" style={{ width: '14%' }}>
+                    {ck.issueDate ? formatJalaliShort(ck.issueDate) : '—'}
+                  </ThemedText>
+                  <ThemedText type="small" style={{ width: '20%' }} numberOfLines={1}>
+                    {ck.payee || '—'}
+                  </ThemedText>
+                  <ThemedText type="small" style={{ width: '16%' }}>
+                    {formatNumber(ck.amount)}
+                  </ThemedText>
+                  <ThemedText type="small" style={{ width: '16%' }}>
+                    {ck.image ? 'دارد' : '—'}
+                  </ThemedText>
+                </View>
+              ))}
+            </>
+          ) : null}
           <ThemedText type="small" themeColor="textSecondary">
             مبالغ به ریال · {formatNumber(visibleLoans.length)} وام
           </ThemedText>
@@ -622,6 +829,8 @@ const styles = StyleSheet.create({
   rowActions: { width: '100%', flexDirection: 'row', gap: Spacing.one, flexWrap: 'wrap' },
   rowButton: { paddingHorizontal: Spacing.two },
   receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
+  checkThumb: { width: 56, height: 56, borderRadius: 8, resizeMode: 'cover' },
+  checkImagePreview: { width: '100%', height: 200, borderRadius: 8, resizeMode: 'contain' },
   formActions: { width: '100%', flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
   exportArea: {
     position: 'absolute',

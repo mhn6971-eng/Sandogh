@@ -16,6 +16,7 @@ function makeData(): AppData {
     loans: seedLoans(),
     expenses: [],
     installmentReceipts: [],
+    loanChecks: [],
     notifications: [],
     accounts: seedAccounts(members),
     messages: [],
@@ -108,7 +109,7 @@ console.log('گزارش سالانه: ✓');
       { id: 'p1', memberId: 'M1', year: 1405, month: 9, amount: 50_000_000, depositDate: '2026-11-20', method: 'card' as const, trackingNumber: 'T1', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-11-20' },
       { id: 'p2', memberId: 'M1', year: 1405, month: 10, amount: 60_000_000, depositDate: '2026-12-05', method: 'card' as const, trackingNumber: 'T2', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-12-05' },
     ],
-    loans: [], expenses: [], installmentReceipts: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
+    loans: [], expenses: [], installmentReceipts: [], loanChecks: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
   };
   // سود سهم = round(1000M ÷ 2) = 500M → ماهانه = round(500M ÷ 10) = 50M → سود عضو = 2 × 50M = 100M
   // پایه = 2 سهم × 100M = 200M
@@ -154,7 +155,7 @@ console.log('گزارش سالانه: ✓');
       { id: 'p1', memberId: 'M1', year: 1405, month: 9, amount: 5_000_000, depositDate: '2026-11-20', method: 'card' as const, trackingNumber: 'T1', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-11-20' },
       { id: 'p2', memberId: 'M1', year: 1405, month: 10, amount: 60_000_000, depositDate: '2026-12-05', method: 'card' as const, trackingNumber: 'T2', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-12-05' },
     ],
-    loans: [], expenses: [], installmentReceipts: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
+    loans: [], expenses: [], installmentReceipts: [], loanChecks: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
   };
   const pts = memberGrowthSeries(d, 'M1', 1405, 10, '2026-12-22');
   assert.strictEqual(pts[0].profit, 0, 'سود خالص آذر = صفر (ماه صفرشده)');
@@ -229,7 +230,7 @@ console.log('هندسهٔ نمودار (تیک‌ها + هموارسازی): ✓
       { id: 'p1', memberId: 'M1', year: 1405, month: 9, amount: 50_000_000, depositDate: '2026-11-20', method: 'card' as const, trackingNumber: 'T1', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-11-20' },
       { id: 'p2', memberId: 'M1', year: 1405, month: 10, amount: 60_000_000, depositDate: '2026-12-05', method: 'card' as const, trackingNumber: 'T2', receiptImage: null, notes: '', review: 'confirmed' as const, reviewedAt: '2026-12-05' },
     ],
-    loans: [], expenses: [], installmentReceipts: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
+    loans: [], expenses: [], installmentReceipts: [], loanChecks: [], notifications: [], accounts: [], messages: [], loanRequests: [], balanceReviews: [],
   };
   // سود ماهانه = 2×50M = 100M؛ دورهٔ تقسیم = ۱۰ ماه ← «از ابتدا» = ۱۴۰۵/۰۱؛ پایه = 200M
   const pts = memberTrendSeries(d, 'M1', 1405, 10, '2026-12-22');

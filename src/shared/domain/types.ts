@@ -71,6 +71,15 @@ export interface Payment {
  * اصل و سود جدا؛ قسط = (اصل + سود) ÷ تعداد اقساط.
  * سررسید قسط اول = یک ماه شمسی پس از تاریخ واریز وام.
  */
+/** نوع واریز اقساط وام — هنگام تعریف وام جدید انتخاب می‌شود */
+export type LoanInstallmentPayType = 'paper-check' | 'e-check' | 'booklet';
+
+export const LOAN_INSTALLMENT_PAY_LABELS: Record<LoanInstallmentPayType, string> = {
+  'paper-check': 'چک کاغذی',
+  'e-check': 'چک الکترونیکی',
+  booklet: 'دفترچه اقساط',
+};
+
 export interface Loan {
   id: string; // شماره وام، مثل «وام-01»
   borrowerName: string; // نام وام‌گیرنده
@@ -83,6 +92,8 @@ export interface Loan {
   disbursedAt: string | null; // تاریخ واریز وام (شمسی YYYY/MM/DD — فقط با سند)
   /** اقساط پرداخت‌شدهٔ اعلامی (طبق شمار) — وصول واقعی فقط با فیش تاریخ‌دار جدا ثبت می‌شود */
   paidInstallments: number;
+  /** نوع واریز اقساط (چک کاغذی / چک الکترونیکی / دفترچه اقساط) — هنگام تعریف وام انتخاب می‌شود */
+  installmentPayType?: LoanInstallmentPayType;
   notes: string;
   /** وضعیت وام — «تسویه‌شده/فسخ‌شده» از لیست فعال حذف نمی‌شوند؛ در «سابقهٔ وام‌ها» می‌مانند */
   status?: 'active' | 'settled' | 'cancelled';
@@ -114,6 +125,23 @@ export interface InstallmentReceipt {
   date: ISODate | null;
   amount: number;
   trackingNumber: string | null;
+  notes: string;
+}
+
+/** چک ثبت‌شده برای اقساط وام — با شماره صیادی، تاریخ، بنام و عکس سند (در ارشیو اقساط) */
+export interface LoanCheck {
+  id: string;
+  loanId: string;
+  /** شماره صیادی چک */
+  sadadNumber: string;
+  /** تاریخ چک (شمسی) */
+  issueDate: ISODate | null;
+  /** چک بنام چه کسی ثبت شده */
+  payee: string;
+  /** مبلغ چک (ریال) */
+  amount: number;
+  /** عکس/اسکن سند چک */
+  image: string | null;
   notes: string;
 }
 
@@ -282,6 +310,8 @@ export interface AppData {
   loans: Loan[];
   expenses: Expense[];
   installmentReceipts: InstallmentReceipt[];
+  /** چک‌های ثبت‌شدهٔ اقساط وام (شماره صیادی/تاریخ/بنام/مبلغ/عکس سند) */
+  loanChecks: LoanCheck[];
   notifications: AppNotification[];
   accounts: AppAccount[];
   messages: UserMessage[];

@@ -16,6 +16,7 @@ function makeData(): AppData {
     loans: seedLoans(),
     expenses: [],
     installmentReceipts: [],
+    loanChecks: [],
     notifications: [],
     accounts: seedAccounts(members),
     messages: [],

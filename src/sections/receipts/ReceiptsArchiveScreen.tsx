@@ -4,7 +4,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 
@@ -65,7 +65,7 @@ function ReceiptsPrintAllModal({ rows, onClose }: { rows: ReceiptRow[] | null; o
           <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
             <ExportHeader
               title="آرشیو رسیدهای صندوق قرض‌الحسنه شب‌زنده‌داران"
-              subtitle={`${toFaDigits(rows.length)} رسید — واریز ماهانه و اقساط وام`}
+              subtitle={`${toFaDigits(rows.length)} رسید — واریز ماهانه، قسط و چک`}
             />
             <TableHead
               cells={['ردیف', 'نوع رسید', 'عضو', 'شرح', 'مبلغ (ریال)', 'شمارهٔ پیگیری', 'وضعیت']}
@@ -134,28 +134,53 @@ function ReceiptPrintModal({ row, onClose }: { row: ReceiptRow | null; onClose: 
 
           <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
             <ExportHeader
-              title={row.kind === 'deposit' ? 'رسید واریز ماهانه' : 'رسید پرداخت قسط وام'}
+              title={
+                row.kind === 'deposit'
+                  ? 'رسید واریز ماهانه'
+                  : row.kind === 'check'
+                    ? 'سند چک اقساط'
+                    : 'رسید پرداخت قسط وام'
+              }
               subtitle={`شناسهٔ رسید: ${row.id}`}
             />
             <View style={{ marginTop: Spacing.two }}>
               <SummaryTable
                 headers={['شرح', 'مقدار']}
                 widths={[2, 3]}
-                rows={[
-                  { label: 'نام عضو', value: row.memberName, strong: true },
-                  { label: 'بابت', value: receiptLabel(row) },
-                  { label: 'مبلغ', value: <Money value={row.amount} />, strong: true },
-                  { label: 'تاریخ واریز', value: row.date ? formatJalaliShort(row.date) : '—' },
-                  {
-                    label: 'روش واریز',
-                    value: row.method ? (row.method === 'card' ? 'کارت به کارت' : row.method === 'sheba' ? 'شبا' : 'حساب به حساب') : '—',
-                  },
-                  { label: 'شمارهٔ پیگیری', value: row.trackingNumber ?? '—' },
-                  { label: 'وضعیت', value: REVIEW_LABEL[row.review].label },
-                  { label: 'توضیحات', value: row.notes || '—' },
-                ]}
+                rows={
+                  row.kind === 'check'
+                    ? [
+                        { label: 'نام عضو', value: row.memberName, strong: true },
+                        { label: 'بابت', value: receiptLabel(row) },
+                        { label: 'شماره صیادی', value: row.trackingNumber ?? '—' },
+                        { label: 'تاریخ چک', value: row.date ? formatJalaliShort(row.date) : '—' },
+                        { label: 'بنام', value: row.payee ?? '—', strong: true },
+                        { label: 'مبلغ', value: <Money value={row.amount} />, strong: true },
+                        { label: 'وضعیت', value: REVIEW_LABEL[row.review].label },
+                        { label: 'توضیحات', value: row.notes || '—' },
+                      ]
+                    : [
+                        { label: 'نام عضو', value: row.memberName, strong: true },
+                        { label: 'بابت', value: receiptLabel(row) },
+                        { label: 'مبلغ', value: <Money value={row.amount} />, strong: true },
+                        { label: 'تاریخ واریز', value: row.date ? formatJalaliShort(row.date) : '—' },
+                        {
+                          label: 'روش واریز',
+                          value: row.method ? (row.method === 'card' ? 'کارت به کارت' : row.method === 'sheba' ? 'شبا' : 'حساب به حساب') : '—',
+                        },
+                        { label: 'شمارهٔ پیگیری', value: row.trackingNumber ?? '—' },
+                        { label: 'وضعیت', value: REVIEW_LABEL[row.review].label },
+                        { label: 'توضیحات', value: row.notes || '—' },
+                      ]
+                }
               />
             </View>
+            {row.kind === 'check' && row.image ? (
+              <View style={{ marginTop: Spacing.two, gap: 6 }}>
+                <ThemedText type="smallBold">عکس سند چک</ThemedText>
+                <Image source={{ uri: row.image }} style={styles.checkDocImage} />
+              </View>
+            ) : null}
             <View style={styles.signatureRow}>
               <ThemedText type="small" themeColor="textSecondary">
                 امضای صندوق‌دار: ………………
@@ -177,7 +202,7 @@ export default function ReceiptsArchiveScreen() {
   const { data } = useApp();
   const params = useLocalSearchParams<{ kind?: string }>();
   const [kindFilter, setKindFilter] = useState(
-    params.kind === 'deposit' || params.kind === 'installment' ? params.kind : 'all',
+    params.kind === 'deposit' || params.kind === 'installment' || params.kind === 'check' ? params.kind : 'all',
   );
   const [monthFilter, setMonthFilter] = useState('all');
   const [memberFilter, setMemberFilter] = useState('all');
@@ -223,6 +248,7 @@ export default function ReceiptsArchiveScreen() {
                   { key: 'all', label: 'همه' },
                   { key: 'deposit', label: 'واریز ماهانه' },
                   { key: 'installment', label: 'قسط وام' },
+                  { key: 'check', label: 'چک' },
                 ]}
               />
             </View>
@@ -288,6 +314,9 @@ export default function ReceiptsArchiveScreen() {
                   <ThemedText type="small" themeColor="textSecondary">
                     {cap.sentence}
                   </ThemedText>
+                  {r.kind === 'check' && r.image ? (
+                    <Image source={{ uri: r.image }} style={styles.checkListThumb} />
+                  ) : null}
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, flexWrap: 'wrap' }}>
                     <ThemedText type="small">
                       {r.memberName} · <Money value={r.amount} /> · شناسه: {toFaDigits(r.id)}
@@ -324,6 +353,8 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.six,
   },
   filterGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
+  checkListThumb: { width: 72, height: 72, borderRadius: 8, resizeMode: 'cover', alignSelf: 'flex-start' },
+  checkDocImage: { width: '100%', height: 320, borderRadius: 8, resizeMode: 'contain' },
   filterCol: { flexBasis: '30%', minWidth: 180, flexGrow: 1 },
   summaryGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
   summaryBox: {

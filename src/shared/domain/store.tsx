@@ -13,7 +13,7 @@ import { planSync, cloudGet, cloudPost } from '@/shared/utils/cloud';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
-import type { AppData, Expense, InstallmentReceipt, Loan, Member, Payment, PaymentMethod, PaymentReview } from './types';
+import type { AppData, Expense, InstallmentReceipt, Loan, LoanCheck, LoanInstallmentPayType, Member, Payment, PaymentMethod, PaymentReview } from './types';
 
 export interface MemberInput {
   username: string;
@@ -53,6 +53,18 @@ export interface LoanInput {
   installments: number;
   disbursedAt: ISODate | null;
   paidInstallments: number;
+  /** نوع واریز اقساط (چک کاغذی/الکترونیکی/دفترچه) — اختیاری */
+  installmentPayType?: LoanInstallmentPayType;
+  notes: string;
+}
+
+export interface LoanCheckInput {
+  loanId: string;
+  sadadNumber: string;
+  issueDate: ISODate | null;
+  payee: string;
+  amount: number;
+  image: string | null;
   notes: string;
 }
 
@@ -102,6 +114,9 @@ export interface AppApi {
   deleteExpense: (id: string) => void;
   addInstallmentReceipt: (input: InstallmentReceiptInput) => { ok: true } | { ok: false; error: string };
   deleteInstallmentReceipt: (id: string) => void;
+  /** ثبت چک اقساط وام (شماره صیادی / تاریخ چک / بنام / مبلغ / عکس سند) */
+  addLoanCheck: (input: LoanCheckInput) => { ok: true } | { ok: false; error: string };
+  deleteLoanCheck: (id: string) => void;
   /** ویرایش ماندهٔ اعلامی حساب‌ها (شیت ۰۵) */
   setAnnouncedBalance: (amount: number) => void;
   /** ویرایش هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) */
@@ -444,6 +459,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...prev,
           loans: prev.loans.filter((l) => l.id !== id),
           installmentReceipts: prev.installmentReceipts.filter((rc) => rc.loanId !== id),
+          loanChecks: prev.loanChecks.filter((c) => c.loanId !== id),
         }));
       },
       closeLoan: (id, status) => {
@@ -486,6 +502,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       deleteInstallmentReceipt: (id) => {
         setData((prev) => ({ ...prev, installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id) }));
+      },
+
+      addLoanCheck: (input) => {
+        if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
+        if (!(input.amount > 0)) return { ok: false, error: 'مبلغ چک را درست وارد کنید.' };
+        const check: LoanCheck = {
+          id: `chk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+          ...input,
+        };
+        setData((prev) => ({ ...prev, loanChecks: [...prev.loanChecks, check] }));
+        return { ok: true };
+      },
+
+      deleteLoanCheck: (id) => {
+        setData((prev) => ({ ...prev, loanChecks: prev.loanChecks.filter((c) => c.id !== id) }));
       },
 
       setAnnouncedBalance: (amount) => {

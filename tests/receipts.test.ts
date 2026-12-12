@@ -70,6 +70,7 @@ const source = {
   loans: [loan({})],
   payments: [],
   installmentReceipts: [],
+  loanChecks: [],
 };
 
 // --- آرشیو رسیدها ---
@@ -78,6 +79,7 @@ const source = {
     ...source,
     payments: [payment({ id: 'P-9', amount: 5_000_000 }), payment({ id: 'P-8', memberId: 'N002', year: 1405, month: 8 })],
     installmentReceipts: [receipt({})],
+    loanChecks: [],
   });
   assert.equal(rows.length, 3);
 
@@ -110,6 +112,7 @@ const source = {
     ...source,
     loans: [loan({ id: 'وام-02', borrowerName: 'بیرونی', memberUsername: null, borrowerType: 'other' })],
     installmentReceipts: [receipt({ id: 'R-2', loanId: 'وام-02', date: null })],
+    loanChecks: [],
   });
   assert.equal(rows[0].memberName, 'بیرونی');
   assert.equal(rows[0].memberId, null);
@@ -126,6 +129,7 @@ const source = {
       payment({ id: 'P-3', year: 1405, month: 9, depositDate: '2026-11-20' }),
     ],
     installmentReceipts: [receipt({ id: 'R-1', date: '2026-11-25' })],
+    loanChecks: [],
   });
   const months = receiptMonths(rows);
   // ماه‌ها: آذر ۱۴۰۵ (از ماه واریز + تاریخ قسط) و آبان ۱۴۰۵ — جدیدترین اول، یکتا

@@ -19,6 +19,7 @@ function makeData(accounts: AppAccount[], reviewers: { manager: string; accounta
     loans: [],
     expenses: [],
     installmentReceipts: [],
+    loanChecks: [],
     notifications: [],
     accounts,
     messages: [],

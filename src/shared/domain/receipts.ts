@@ -8,7 +8,7 @@ import { toFaDigits } from '@/shared/utils/format';
 
 import type { AppData, PaymentMethod, PaymentReview } from './types';
 
-export type ReceiptKind = 'deposit' | 'installment';
+export type ReceiptKind = 'deposit' | 'installment' | 'check';
 
 export interface ReceiptRow {
   kind: ReceiptKind;
@@ -27,9 +27,13 @@ export interface ReceiptRow {
   review: PaymentReview;
   loanId: string | null;
   notes: string;
+  /** فقط چک: چک بنام چه کسی ثبت شده */
+  payee: string | null;
+  /** فقط چک: عکس/اسکن سند چک */
+  image: string | null;
 }
 
-type ReceiptSource = Pick<AppData, 'payments' | 'installmentReceipts' | 'members' | 'loans'>;
+type ReceiptSource = Pick<AppData, 'payments' | 'installmentReceipts' | 'loanChecks' | 'members' | 'loans'>;
 
 /** ردیف‌های یکپارچهٔ آرشیو — جدیدترین تاریخ اول (بدون تاریخ در انتها) */
 export function receiptArchive(data: ReceiptSource): ReceiptRow[] {
@@ -52,6 +56,8 @@ export function receiptArchive(data: ReceiptSource): ReceiptRow[] {
       review: p.review,
       loanId: null,
       notes: p.notes,
+      payee: null,
+      image: null,
     });
   }
 
@@ -73,6 +79,32 @@ export function receiptArchive(data: ReceiptSource): ReceiptRow[] {
       review: 'confirmed',
       loanId: r.loanId,
       notes: r.notes,
+      payee: null,
+      image: null,
+    });
+  }
+
+  for (const c of data.loanChecks) {
+    const loan = data.loans.find((l) => l.id === c.loanId);
+    const member = loan?.memberUsername ? data.members.find((m) => m.id === loan.memberUsername) : null;
+    const jm = c.issueDate ? isoToJalali(c.issueDate) : null;
+    rows.push({
+      kind: 'check',
+      id: c.id,
+      memberId: member?.id ?? null,
+      memberName: member?.fullName ?? loan?.borrowerName ?? '—',
+      year: jm ? jm.jy : null,
+      month: jm ? jm.jm : null,
+      amount: c.amount,
+      date: c.issueDate,
+      // شماره صیادی در ستون «شمارهٔ پیگیری» نمایش داده می‌شود
+      trackingNumber: c.sadadNumber || null,
+      method: null,
+      review: 'confirmed',
+      loanId: c.loanId,
+      notes: c.notes,
+      payee: c.payee,
+      image: c.image,
     });
   }
 
@@ -99,6 +131,17 @@ export function receiptCaption(row: ReceiptRow): { title: string; sentence: stri
         : `این فیش مربوط به واریزی ${period} است (تاریخ ثبت نشده).`,
     };
   }
+  if (row.kind === 'check') {
+    const loan = row.loanId ?? 'وام';
+    const sadad = row.trackingNumber ? `به شماره صیادی ${toFaDigits(row.trackingNumber)}` : 'بدون شماره صیادی';
+    const payee = row.payee ? ` بنام ${row.payee}` : '';
+    return {
+      title: `چک قسط ${loan}`,
+      sentence: jdate
+        ? `این چک برای قسط ${loan} در تاریخ ${jdate} ${sadad}${payee} صادر شده است.`
+        : `این چک برای قسط ${loan} ${sadad}${payee} است (تاریخ ثبت نشده).`,
+    };
+  }
   const loan = row.loanId ?? 'وام';
   return {
     title: `فیش قسط ${loan}`,
@@ -112,6 +155,7 @@ export function receiptLabel(row: ReceiptRow): string {
   if (row.kind === 'deposit') {
     return row.year && row.month ? `واریز ماهانه ${toFaDigits(row.year)}/${toFaDigits(row.month)}` : 'واریز ماهانه';
   }
+  if (row.kind === 'check') return `چک قسط ${row.loanId ?? 'وام'}`;
   return `قسط ${row.loanId ?? 'وام'}`;
 }
 

@@ -6,7 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { seedAccounts, seedData, seedLoans, SETTINGS } from './seed';
-import type { AppAccount, AppData, AppNotification, BalanceReview, Expense, InstallmentReceipt, Loan, LoanRequest, Member, Payment, StatuteArticle, UserMessage } from './types';
+import type { AppAccount, AppData, AppNotification, BalanceReview, Expense, InstallmentReceipt, Loan, LoanCheck, LoanRequest, Member, Payment, StatuteArticle, UserMessage } from './types';
 
 const STORAGE_KEY = 'sandogh-shab:data:v1';
 
@@ -134,6 +134,26 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
         amount,
         trackingNumber: typeof rc.trackingNumber === 'string' && rc.trackingNumber ? rc.trackingNumber : null,
         notes: str(rc.notes),
+      });
+    }
+  }
+
+  const loanChecks: LoanCheck[] = [];
+  if (Array.isArray(parsed.loanChecks)) {
+    for (const ck of parsed.loanChecks) {
+      if (!isRecord(ck)) continue;
+      if (typeof ck.id !== 'string' || typeof ck.loanId !== 'string') continue;
+      const amount = Number(ck.amount);
+      if (!(amount > 0)) continue;
+      loanChecks.push({
+        id: ck.id,
+        loanId: ck.loanId,
+        sadadNumber: str(ck.sadadNumber),
+        issueDate: typeof ck.issueDate === 'string' && ck.issueDate ? ck.issueDate : null,
+        payee: str(ck.payee),
+        amount,
+        image: typeof ck.image === 'string' && ck.image ? ck.image : null,
+        notes: str(ck.notes),
       });
     }
   }
@@ -324,6 +344,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     loans,
     expenses,
     installmentReceipts,
+    loanChecks,
     notifications,
     accounts,
     messages,
