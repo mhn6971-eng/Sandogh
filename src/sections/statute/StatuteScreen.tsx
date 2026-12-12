@@ -1,10 +1,12 @@
 /**
- * «اساسنامه و آیین‌نامه‌های صندوق» — ۱۹ ماده + جدول تعهد اعضا (نام همهٔ اعضا)
+ * «اساسنامه و آیین‌نامه‌های صندوق» — متن ماده‌ها + جدول تعهد (نام خودِ شخص)
  * + دکمهٔ پایان متن: «قبول دارم — مورد تأیید است».
  *
- * دو کاربرد:
- * - `gate` (دروازهٔ اولین باز شدن بعد از نصب): بدون نوار تب؛ فقط با تأیید بسته می‌شود.
- * - تب «اساسنامه» بعد از «پیام‌ها»: مرور آزاد؛ تأیید دوباره بی‌اثر است.
+ * کاربردها:
+ * - `gate` (دروازهٔ اولین باز شدن بعد از نصب — فقط اعضا): بدون نوار تب؛ فقط با تأیید بسته می‌شود.
+ * - تب «اساسنامه» (فقط اعضا): مرور آزاد؛ تأیید دوباره بی‌اثر است.
+ * - حسابدار: از «تنظیمات» ← «📜 اساسنامه» با دکمهٔ «✏️ ویرایش» متن را عوض می‌کند
+ *   (ذخیره در دادهٔ برنامه → با همگام‌سازی روی همهٔ دستگاه‌ها می‌نشیند).
  */
 
 import { useState } from 'react';
@@ -14,16 +16,19 @@ import { router } from 'expo-router';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AppButton, Card, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
+import { AppButton, Card, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import {
-  STATUTE_ARTICLES,
   STATUTE_COMMITMENT,
   STATUTE_SUBTITLE,
   STATUTE_TITLE,
   approveStatute,
+  getStatuteArticles,
   isStatuteApproved,
+  statuteFromDraft,
+  statuteToDraft,
+  type StatuteDraft,
 } from '@/sections/statute/statute-data';
 import { toFaDigits } from '@/shared/utils/format';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -32,12 +37,32 @@ import { useTheme } from '@/theme/use-theme';
 export default function StatuteScreen({ gate = false }: { gate?: boolean }) {
   const theme = useTheme();
   const { user } = useAuth();
-  const { data } = useApp();
+  const { data, updateSettings } = useApp();
   const [approved, setApproved] = useState(() => (user ? isStatuteApproved(user.username) : false));
   const [savedFlash, setSavedFlash] = useState(false);
 
+  // ویرایش متن: فقط حسابدار (نه در حالت دروازه)
+  const canEdit = !gate && user?.role === 'accountant';
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<StatuteDraft[]>([]);
+
+  const articles = getStatuteArticles(data.settings);
+
   // فقط نام خودِ شخص در جدول تعهد — هر حساب نام خودش را می‌بیند (نه همهٔ اعضا)
   const me = user?.memberId ? data.members.find((m) => m.id === user.memberId) ?? null : null;
+
+  const startEdit = () => {
+    setDraft(statuteToDraft(articles));
+    setEditing(true);
+  };
+  const saveEdit = () => {
+    updateSettings({ statuteArticles: statuteFromDraft(draft) });
+    setEditing(false);
+    setSavedFlash(true);
+  };
+  const patchDraft = (index: number, patch: Partial<StatuteDraft>) => {
+    setDraft((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
+  };
 
   const onAccept = () => {
     if (!user) return;
@@ -60,25 +85,58 @@ export default function StatuteScreen({ gate = false }: { gate?: boolean }) {
             gate
               ? `${STATUTE_SUBTITLE} — پیش از ورود به برنامه، متن را بخوانید و تأیید کنید`
               : STATUTE_SUBTITLE
-          }
-        />
+          }>
+          {canEdit ? (
+            editing ? (
+              <>
+                <AppButton label="💾 ذخیره" onPress={saveEdit} />
+                <AppButton label="انصراف" variant="ghost" onPress={() => setEditing(false)} />
+              </>
+            ) : (
+              <AppButton label="✏️ ویرایش اساسنامه" variant="secondary" onPress={startEdit} />
+            )
+          ) : null}
+        </ScreenHeader>
 
-        {STATUTE_ARTICLES.map((a) => (
-          <Card key={a.n}>
-            <ThemedText type="smallBold" style={{ color: theme.primary, marginBottom: Spacing.one }}>
-              {`مادهٔ ${toFaDigits(a.n)} | ${a.title}`}
-            </ThemedText>
-            {a.body.map((p, i) => (
-              <ThemedText
-                key={i}
-                style={{ lineHeight: 30, textAlign: 'justify', marginBottom: Spacing.one }}>
-                {p}
+        {editing ? (
+          draft.map((d, i) => (
+            <Card key={i} style={{ gap: Spacing.two }}>
+              <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                {`مادهٔ ${toFaDigits(d.n)}`}
               </ThemedText>
-            ))}
-          </Card>
-        ))}
+              <TextField
+                label="عنوان ماده"
+                value={d.title}
+                onChangeText={(t) => patchDraft(i, { title: t })}
+              />
+              <TextField
+                label="متن ماده (هر پاراگراف یک خط)"
+                value={d.bodyText}
+                onChangeText={(t) => patchDraft(i, { bodyText: t })}
+                multiline
+                numberOfLines={6}
+              />
+            </Card>
+          ))
+        ) : (
+          articles.map((a) => (
+            <Card key={a.n}>
+              <ThemedText type="smallBold" style={{ color: theme.primary, marginBottom: Spacing.one }}>
+                {`مادهٔ ${toFaDigits(a.n)} | ${a.title}`}
+              </ThemedText>
+              {a.body.map((p, i) => (
+                <ThemedText
+                  key={i}
+                  style={{ lineHeight: 30, textAlign: 'justify', marginBottom: Spacing.one }}>
+                  {p}
+                </ThemedText>
+              ))}
+            </Card>
+          ))
+        )}
 
-        {/* جدول تعهد و امضای عضو — فقط نام خودِ شخص (هر حساب نام خودش را می‌بیند) */}
+        {/* جدول تعهد و امضای عضو — فقط نام خودِ شخص (هر حساب نام خودش را می‌بیند)؛ در حالت ویرایش پنهان */}
+        {!editing ? (
         <Card>
           <SectionTitle>تعهد و امضای عضو</SectionTitle>
           <ThemedText style={{ lineHeight: 30, textAlign: 'justify', marginBottom: Spacing.two }}>
@@ -97,16 +155,19 @@ export default function StatuteScreen({ gate = false }: { gate?: boolean }) {
             </View>
           </ZebraRow>
         </Card>
+        ) : null}
 
         {/* پایان متن: تأیید عضو */}
-        <View style={styles.acceptBox}>
-          <AppButton label="قبول دارم — مورد تأیید است" onPress={onAccept} />
-          {approved ? (
-            <ThemedText type="small" themeColor="success" style={{ textAlign: 'center' }}>
-              {savedFlash ? '✓ ذخیره شد — مورد تأیید شماست' : '✓ قبلاً این اساسنامه را تأیید کرده‌اید'}
-            </ThemedText>
-          ) : null}
-        </View>
+        {!editing ? (
+          <View style={styles.acceptBox}>
+            <AppButton label="قبول دارم — مورد تأیید است" onPress={onAccept} />
+            {approved ? (
+              <ThemedText type="small" themeColor="success" style={{ textAlign: 'center' }}>
+                {savedFlash ? '✓ ذخیره شد — مورد تأیید شماست' : '✓ قبلاً این اساسنامه را تأیید کرده‌اید'}
+              </ThemedText>
+            ) : null}
+          </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

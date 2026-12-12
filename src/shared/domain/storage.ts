@@ -6,7 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { seedAccounts, seedData, seedLoans, SETTINGS } from './seed';
-import type { AppAccount, AppData, AppNotification, BalanceReview, Expense, InstallmentReceipt, Loan, LoanRequest, Member, Payment, UserMessage } from './types';
+import type { AppAccount, AppData, AppNotification, BalanceReview, Expense, InstallmentReceipt, Loan, LoanRequest, Member, Payment, StatuteArticle, UserMessage } from './types';
 
 const STORAGE_KEY = 'sandogh-shab:data:v1';
 
@@ -245,6 +245,18 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
   const saved = isRecord(parsed.settings) ? parsed.settings : {};
   const num = (v: unknown, fallback: number): number => (Number(v) >= 0 ? Number(v) : fallback);
 
+  // متن اساسنامهٔ ویرایش‌شدهٔ حسابدار — فقط آرایهٔ معتبر (عنوان/بند متنی) پذیرفته می‌شود
+  const statuteArticles: StatuteArticle[] | undefined = Array.isArray(saved.statuteArticles)
+    ? saved.statuteArticles
+        .filter(isRecord)
+        .map((a, i) => ({
+          n: i + 1,
+          title: str(a.title),
+          body: Array.isArray(a.body) ? a.body.filter((p): p is string => typeof p === 'string') : [],
+        }))
+        .filter((a) => a.title.length > 0 || a.body.length > 0)
+    : undefined;
+
   return {
     version: 1,
     settings: {
@@ -305,6 +317,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       lockedMonths: Array.isArray(saved.lockedMonths)
         ? saved.lockedMonths.filter((x): x is string => typeof x === 'string')
         : [],
+      statuteArticles,
     },
     members,
     payments,

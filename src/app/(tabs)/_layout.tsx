@@ -21,8 +21,9 @@ export default function TabsLayout() {
     return <Redirect href="/change-password" />;
   }
 
-  // اولین باز شدن بعد از نصب: تا خواندن و تأیید اساسنامه، ورود به برنامه ممکن نیست.
-  if (!isStatuteApproved(user.username)) {
+  // اولین باز شدن بعد از نصب (فقط اعضا): تا خواندن و تأیید اساسنامه، ورود به برنامه ممکن نیست.
+  // حسابدار/مدیر اساسنامه نمی‌بینند — حسابدار از «تنظیمات» متن را ویرایش می‌کند.
+  if (user.role === 'member' && !isStatuteApproved(user.username)) {
     return <Redirect href="/statute-agree" />;
   }
 

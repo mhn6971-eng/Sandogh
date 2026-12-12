@@ -32,8 +32,8 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   // «پروفایل» = یکی مانده به آخر، درست کنار «پیام‌ها» (درخواست صاحب صندوق)
   { name: 'profile', label: 'پروفایل', icon: '👤', roles: ['accountant', 'manager', 'member'] },
   { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true, roles: ['accountant', 'manager', 'member'] },
-  // «اساسنامه» بلافاصله بعد از «پیام‌ها» (درخواست صاحب صندوق)
-  { name: 'statute', label: 'اساسنامه', icon: '📜', roles: ['accountant', 'manager', 'member'] },
+  // «اساسنامه» بلافاصله بعد از «پیام‌ها» — فقط برای اعضا (حسابدار از «تنظیمات» ویرایش می‌کند؛ مدیر اساسنامه نمی‌بیند)
+  { name: 'statute', label: 'اساسنامه', icon: '📜', roles: ['member'] },
   { name: 'home', label: 'اعضا', icon: '👥', roles: ['accountant', 'manager'] },
 ];
 

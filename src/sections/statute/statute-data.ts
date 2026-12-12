@@ -5,13 +5,9 @@
  * (مشکالت→مشکلات، انحالل→انحلال، پرانتزهای جابه‌جا و …).
  */
 
-export interface StatuteArticle {
-  /** شمارهٔ ماده (۱ تا ۱۹) */
-  n: number;
-  title: string;
-  /** بند/پاراگراف‌های ماده */
-  body: string[];
-}
+import type { StatuteArticle } from '@/shared/domain/types';
+
+export type { StatuteArticle };
 
 export const STATUTE_TITLE = 'اساسنامه و آیین‌نامه‌های صندوق';
 
@@ -166,6 +162,39 @@ export const STATUTE_ARTICLES: StatuteArticle[] = [
 /** جملهٔ تعهد عضو (زیر جدول اعضا نمایش داده می‌شود) */
 export const STATUTE_COMMITMENT =
   'اینجانب، با مطالعهٔ کامل مفاد این اساسنامه، آن را پذیرفته و متعهد به رعایت مفاد آن هستم.';
+
+/** متن اساسنامه: ویرایش‌شدهٔ حسابدار اگر باشد، وگرنه متن پیش‌فرض برنامه */
+export function getStatuteArticles(settings: { statuteArticles?: StatuteArticle[] } | null | undefined): StatuteArticle[] {
+  const custom = settings?.statuteArticles;
+  if (Array.isArray(custom) && custom.length > 0) return custom;
+  return STATUTE_ARTICLES;
+}
+
+export interface StatuteDraft {
+  n: number;
+  title: string;
+  /** بدنهٔ ماده به‌صورت چندخطی — هر پاراگراف یک خط */
+  bodyText: string;
+}
+
+/** تبدیل متن به حالت پیش‌نویس ویرایش */
+export function statuteToDraft(articles: StatuteArticle[]): StatuteDraft[] {
+  return articles.map((a) => ({ n: a.n, title: a.title, bodyText: a.body.join('\n') }));
+}
+
+/** تبدیل پیش‌نویس ویرایش‌شده به مقاله‌ها (خط‌های خالی حذف، شماره از روی ترتیب) */
+export function statuteFromDraft(draft: { title: string; bodyText: string }[]): StatuteArticle[] {
+  return draft
+    .filter((d) => d.title.trim().length > 0 || d.bodyText.trim().length > 0)
+    .map((d, i) => ({
+      n: i + 1,
+      title: d.title.trim(),
+      body: d.bodyText
+        .split('\n')
+        .map((p) => p.trim())
+        .filter(Boolean),
+    }));
+}
 
 /* ------------------------------------------------------------- تأیید عضو */
 

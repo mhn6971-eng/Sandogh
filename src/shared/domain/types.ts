@@ -119,6 +119,13 @@ export interface InstallmentReceipt {
 
 /** روش محاسبهٔ مبلغ تسویهٔ زودهنگام وام */
 
+/** یک ماده از متن اساسنامه — توسط حسابدار ویرایش و در settings ذخیره/همگام می‌شود */
+export interface StatuteArticle {
+  n: number;
+  title: string;
+  body: string[];
+}
+
 export interface FundSettings {
   fundName: string;
   /** اندازهٔ متن برنامه: نرمال | درشت (برای چشم‌های ضعیف) */
@@ -180,6 +187,8 @@ export interface FundSettings {
   autoDriveBackup: boolean;
   /** ماه‌های قفل‌شده (مثل '1405-09') — ثبت/ویرایش واریز و یادآور آن ماه بسته است */
   lockedMonths: string[];
+  /** متن اساسنامه (ویرایش‌شده توسط حسابدار) — نبودن/خالی بودن = متن پیش‌فرض برنامه */
+  statuteArticles?: StatuteArticle[];
 }
 
 /** پیام داخلی (مثلاً «فیش جدید» از طرف عضو) — نشان «پیغام جدید» برای حسابدار */
