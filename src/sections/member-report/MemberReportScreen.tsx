@@ -334,8 +334,7 @@ export default function MemberReportScreen() {
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>💰 اگر این ماه تسویه کنید</SectionTitle>
               <ThemedText type="small" themeColor="textSecondary">
-                مبلغی که این ماه به شما پرداخت می‌شود: واریزی‌ها + سودِ تا امروز (فقط ماه‌های سپری‌شده — ماه‌های آینده
-                نه) − سهمتان از ماندهٔ بدهی بانک.
+                مبلغی که این ماه به شما پرداخت می‌شود: واریزی‌ها + سودِ تا امروز (فقط ماه‌های سپری‌شده — ماه‌های آینده نه).
               </ThemedText>
               <InfoRow label="واریزی‌های انجام‌شده" value=<Money value={st?.contributions ?? 0} /> />
               <InfoRow

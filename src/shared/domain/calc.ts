@@ -811,7 +811,7 @@ export interface MemberSettlementReport {
   contributions: number;
   /** سهم عضو (به نسبت سهم‌ها) از ماندهٔ بدهی بانک */
   bankShare: number;
-  /** «قابل پرداخت نهایی» = واریزی‌ها + سودِ تا امروز − سهم بدهی بانک (کف صفر) */
+  /** «قابل پرداخت نهایی» = واریزی‌ها + سودِ تا امروز (بدون کسر بدهی بانک — فعلاً طبق دستور صاحب صندوق) */
   netPayout: number;
   /** «سودِ وام‌هایی که تا امروز دریافت کردیم» = سودِ تقسیم‌شده تا امروز (سهم عضو از استخر ماه‌ها) */
   collectedProfit: number;
@@ -854,7 +854,8 @@ export function memberSettlement(
     bankRemaining,
     bankRemainingCount: fundLoanRemainingCount(data.settings),
     bankShare,
-    netPayout: Math.max(0, contributions + collectedProfit - bankShare),
+    // فعلاً بدهی بانک از قابل پرداخت کم نمی‌شود (دستور صاحب صندوق) — سهم بدهی فقط گزارشی می‌ماند
+    netPayout: Math.max(0, contributions + collectedProfit),
   };
 }
 

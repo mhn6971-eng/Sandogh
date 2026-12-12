@@ -841,7 +841,7 @@ function MembersManager() {
     const st = memberSettlement(data, m.id, t.jy, t.jm);
     confirmDialog(
       'اتمام عضویت و تسویه',
-      `${m.fullName} تسویه می‌شود و از ماه بعد مقرر ماهانه ندارد.\n\n💰 مبلغ قابل پرداخت (این ماه):\n• واریزی‌های انجام‌شده: ${formatRial(st?.contributions ?? 0)}\n• سودِ تا امروز (ماه‌های سپری‌شده — ماه‌های آینده نه): ${formatRial(st?.collectedProfit ?? 0)}\n• سهم او از ماندهٔ بدهی بانک: ${formatRial(st?.bankShare ?? 0)}\n• ➡ قابل پرداخت نهایی: ${formatRial(st?.netPayout ?? 0)}\n\nسود قراردادیِ ماه‌های آینده پرداخت نمی‌شود؛ ماندهٔ بدهی بانک (${toFaDigits(st?.bankRemainingCount ?? 0)} قسط) از سهم او کم شد.${openLoans.length ? `\n⚠️ ${toFaDigits(openLoans.length)} وام باز دارد (${openLoans.map((l) => l.id).join('، ')}).` : ''}`,
+      `${m.fullName} تسویه می‌شود و از ماه بعد مقرر ماهانه ندارد.\n\n💰 مبلغ قابل پرداخت (این ماه):\n• واریزی‌های انجام‌شده: ${formatRial(st?.contributions ?? 0)}\n• سودِ تا امروز (ماه‌های سپری‌شده — ماه‌های آینده نه): ${formatRial(st?.collectedProfit ?? 0)}\n• ➡ قابل پرداخت نهایی: ${formatRial(st?.netPayout ?? 0)}\n\nسود قراردادیِ ماه‌های آینده پرداخت نمی‌شود.${openLoans.length ? `\n⚠️ ${toFaDigits(openLoans.length)} وام باز دارد (${openLoans.map((l) => l.id).join('، ')}).` : ''}`,
       () => setMemberStatus(m.id, 'closed'),
       { confirmLabel: 'تسویه شد', destructive: true },
     );
