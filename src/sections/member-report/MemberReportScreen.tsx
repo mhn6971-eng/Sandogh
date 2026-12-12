@@ -25,7 +25,7 @@ import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/do
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { formatRial, formatRialOnly, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRial, formatRialOnly, toFaDigits } from '@/shared/utils/format';
 import { alertDialog } from '@/shared/utils/dialog';
 import { formatJalaliShort, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
@@ -389,7 +389,9 @@ export default function MemberReportScreen() {
                           {l.closedAt ? ` · بایگانی ${formatJalaliShort(l.closedAt)}` : ''}
                         </ThemedText>
                       </View>
-                      <InfoRow label="اصل و سود (جمع)" value=<Money value={l.principal + l.profit} /> />
+                      {/* طبق نمونهٔ حسابدار: دو عدد با «+» روی ردیف، و زیرش «مجموع» */}
+                      <InfoRow label="اصل + سود" value={`${formatNumber(l.principal)} + ${formatNumber(l.profit)}`} />
+                      <InfoRow label="مجموع" value=<Money value={l.principal + l.profit} /> />
                       <InfoRow label="مبلغ قسط" value=<Money value={Math.round(loanInstallment(l))} /> />
                       <InfoRow label="مبلغ از وام پرداخت شده" value=<Money value={paidAmount} /> />
                       <InfoRow
