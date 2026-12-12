@@ -200,11 +200,6 @@ export default function MemberReportScreen() {
                   <View style={{ alignItems: 'flex-start' }}>
                     <StatusPill status={report.selectedStatus} />
                   </View>
-                  <InfoRow
-                    label="سود این ماه (سهم از استخر)"
-                    value=<Money value={report.monthProfit} />
-                    tone={theme.primary}
-                  />
                   <InfoRow label="کل واریزی‌ها تا امروز" value=<Money value={report.totalContributions} /> />
                   <InfoRow label="سودِ تا امروز" value=<Money value={report.distributedProfit} /> />
                   <InfoRow label="سود کلی (نمایشی)" value=<Money value={report.totalProfitAll} /> />
@@ -234,7 +229,6 @@ export default function MemberReportScreen() {
                       `مقرر ماه: ${formatRial(report.selectedDue)}\n` +
                       `واریزی تأییدشده: ${formatRial(report.selectedPaid)}\n` +
                       `وضعیت: ${DUE_STATUS_LABELS[report.selectedStatus]}\n` +
-                      `سود این ماه: ${formatRial(report.monthProfit)}\n` +
                       `کل واریزی‌ها تا امروز: ${formatRial(report.totalContributions)}\n` +
                       `سودِ تا امروز: ${formatRial(report.distributedProfit)}\n` +
                       `موجودی کلی: ${formatRial(report.combinedWithOnLoan)}`;
@@ -472,7 +466,6 @@ export default function MemberReportScreen() {
                   { label: 'در انتظار تأیید', value: <Money value={report.selectedPending} /> },
                   { label: 'کسری ماهِ سررسیدشده', value: <Money value={report.selectedShortage} /> },
                   { label: 'وضعیت', value: DUE_STATUS_LABELS[report.selectedStatus] },
-                  { label: 'سود این ماه (سهم از استخر)', value: <Money value={report.monthProfit} /> },
                   { label: 'کل واریزی‌ها تا امروز', value: <Money value={report.totalContributions} />, strong: true },
                   { label: 'سودِ تا امروز', value: <Money value={report.distributedProfit} /> },
                   { label: 'سود کلی (نمایشی)', value: <Money value={report.totalProfitAll} /> },

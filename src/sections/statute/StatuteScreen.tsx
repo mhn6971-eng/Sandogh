@@ -36,11 +36,8 @@ export default function StatuteScreen({ gate = false }: { gate?: boolean }) {
   const [approved, setApproved] = useState(() => (user ? isStatuteApproved(user.username) : false));
   const [savedFlash, setSavedFlash] = useState(false);
 
-  // اعضای فعلی صندوق — نامشان داخل جدول تعهد اساسنامه فهرست می‌شود
-  const active = data.members.filter((m) => m.status === 'active');
-  const members = (active.length > 0 ? active : data.members)
-    .slice()
-    .sort((a, b) => a.code.localeCompare(b.code));
+  // فقط نام خودِ شخص در جدول تعهد — هر حساب نام خودش را می‌بیند (نه همهٔ اعضا)
+  const me = user?.memberId ? data.members.find((m) => m.id === user.memberId) ?? null : null;
 
   const onAccept = () => {
     if (!user) return;
@@ -81,26 +78,24 @@ export default function StatuteScreen({ gate = false }: { gate?: boolean }) {
           </Card>
         ))}
 
-        {/* جدول تعهد و امضای اعضا — نام همهٔ اعضا داخل متن اساسنامه */}
+        {/* جدول تعهد و امضای عضو — فقط نام خودِ شخص (هر حساب نام خودش را می‌بیند) */}
         <Card>
-          <SectionTitle>تعهد و امضای اعضا</SectionTitle>
+          <SectionTitle>تعهد و امضای عضو</SectionTitle>
           <ThemedText style={{ lineHeight: 30, textAlign: 'justify', marginBottom: Spacing.two }}>
             {STATUTE_COMMITMENT}
           </ThemedText>
           <TableHead cells={['ردیف', 'نام و نام خانوادگی', 'کد عضو']} widths={[1, 3, 1]} />
-          {members.map((m, i) => (
-            <ZebraRow key={m.id} index={i}>
-              <View style={{ flex: 1 }}>
-                <ThemedText type="small">{toFaDigits(i + 1)}</ThemedText>
-              </View>
-              <View style={{ flex: 3 }}>
-                <ThemedText type="small">{m.fullName}</ThemedText>
-              </View>
-              <View style={{ flex: 1 }}>
-                <ThemedText type="small">{m.code}</ThemedText>
-              </View>
-            </ZebraRow>
-          ))}
+          <ZebraRow index={0}>
+            <View style={{ flex: 1 }}>
+              <ThemedText type="small">{toFaDigits(1)}</ThemedText>
+            </View>
+            <View style={{ flex: 3 }}>
+              <ThemedText type="small">{me?.fullName ?? user?.username ?? '—'}</ThemedText>
+            </View>
+            <View style={{ flex: 1 }}>
+              <ThemedText type="small">{me?.code ?? '—'}</ThemedText>
+            </View>
+          </ZebraRow>
         </Card>
 
         {/* پایان متن: تأیید عضو */}
