@@ -6,7 +6,7 @@
  */
 
 import { useRef, useState, type ElementRef, type ReactNode, type RefObject } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/shared/components/themed-text';
@@ -22,6 +22,9 @@ import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 type ViewElement = ElementRef<typeof View>;
+
+/** لوگوی صندوق — در سربرگ همهٔ خروجی‌های PDF چاپ می‌شود */
+const LOGO = require('@/assets/images/logo-truck-road.png');
 
 export function useExportRef(): RefObject<ViewElement | null> {
   return useRef<ViewElement>(null);
@@ -121,20 +124,30 @@ export function PdfButton({
   );
 }
 
-/** سربرگ خروجی: نام صندوق، عنوان گزارش و تاریخ */
+/**
+ * سربرگ خروجی (استاندارد چاپ A4): لوگو + نام صندوق + عنوان گزارش + تاریخ،
+ * با خط تزئینی دو رنگ — در همهٔ خروجی‌های PDF تکرار می‌شود.
+ */
 export function ExportHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
-    <View style={{ gap: 4, alignItems: 'flex-end' }}>
-      <ThemedText style={{ fontSize: 18, fontWeight: '700' }}>{FUND_NAME}</ThemedText>
-      <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>{title}</ThemedText>
-      {subtitle ? (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 12 }}>
+        <Image source={LOGO} style={styles.letterheadLogo} resizeMode="cover" />
+        <View style={{ flex: 1, gap: 2 }}>
+          <ThemedText style={{ fontSize: 18, fontWeight: '800' }}>{FUND_NAME}</ThemedText>
+          <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>{title}</ThemedText>
+          {subtitle ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {subtitle}
+            </ThemedText>
+          ) : null}
+        </View>
         <ThemedText type="small" themeColor="textSecondary">
-          {subtitle}
+          تاریخ گزارش: {formatJalaliLong(todayISO())}
         </ThemedText>
-      ) : null}
-      <ThemedText type="small" themeColor="textSecondary">
-        تاریخ گزارش: {formatJalaliLong(todayISO())}
-      </ThemedText>
+      </View>
+      <View style={{ height: 3, backgroundColor: '#0F766E', borderRadius: 2 }} />
+      <View style={{ height: 1.5, backgroundColor: '#C9A227' }} />
     </View>
   );
 }
@@ -193,6 +206,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     padding: Spacing.three,
   },
+  letterheadLogo: { width: 64, height: 64, borderRadius: 14 },
 });
 
 /**
