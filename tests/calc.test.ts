@@ -209,8 +209,8 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 
 // «روز بررسی» اکسل ۳۰ آذر بود → امروز = ۱۴۰۵/۰۹/۳۰ (2026-12-21)
 const loans = loanReport(data, 1405, 9, '2026-12-21');
-check('اصل وام‌های پرداختی (شامل وامِ داده‌شدهٔ ۵۰۰M)', loans.principalTotal, 50_440_000_000);
-check('جمع قراردادها (اصل + سود — شامل وامِ داده‌شده)', loans.contractsTotal, 60_878_000_000);
+check('اصل وام‌های پرداختی (بدون وامِ داده‌شدهٔ صندوق — همان وام ۱۹)', loans.principalTotal, 45_440_000_000);
+check('جمع قراردادها (اصل + سود — بدون وامِ داده‌شده)', loans.contractsTotal, 54_878_000_000);
 check('مانده تا پایان اقساط (بدون وامِ داده‌شده — همان وام ۱۹)', loans.remainingTotal, 42_082_400_000 - onLoanStatus(data.settings, '2026-12-21').remaining);
 check('قسط مقرر این ماه (آذر)', loans.dueInMonthTotal, 5_523_800_000);
 check('معوق تا روز بررسی (۳۰ آذر)', loans.overdueTotal, 3_759_000_000);
@@ -220,7 +220,7 @@ if (!okCollected) failures += 1;
 
 const bal = fundBalanceReport(data, 1405, 9, '2026-12-21');
 check('پول در حساب‌ها (اعلامی)', bal.announcedBalance, 6_770_439_000);
-check('سود کل قراردادهای وام (شامل سودِ کامل وامِ داده‌شده)', bal.totalProfitContracts, 10_438_000_000);
+check('سود کل قراردادهای وام (بدون وامِ داده‌شده)', bal.totalProfitContracts, 9_438_000_000);
 check('سود متناظر اقساط پرداخت‌شدهٔ اعلامی', bal.paidProfitPortionTotal, 3_257_600_000);
 check('اصل طلبِ هنوز بازپرداخت‌نشده', bal.unpaidPrincipalTotal, 29_902_000_000);
 check('حساب + اصل طلب − هزینهٔ جدید', bal.balancePlusReceivables, 36_672_439_000);

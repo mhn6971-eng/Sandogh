@@ -134,8 +134,8 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 console.log('شیت ۰۴ «گزارش وام‌ها» — جمع‌ها');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 const loans = loanReport(data, 1405, 9, '2026-12-21');
-check('B4: اصل وام‌های پرداختی (شامل وامِ داده‌شده)', loans.principalTotal, 50_440_000_000);
-check('D4: اصل + سود قرارداد (شامل وامِ داده‌شده)', loans.contractsTotal, 60_878_000_000);
+check('B4: اصل وام‌های پرداختی (بدون وامِ داده‌شده — همان وام ۱۹)', loans.principalTotal, 45_440_000_000);
+check('D4: اصل + سود قرارداد (بدون وامِ داده‌شده)', loans.contractsTotal, 54_878_000_000);
 check('F4: مانده تا پایان اقساط (بدون وامِ داده‌شده — همان وام ۱۹)', loans.remainingTotal, 42_082_400_000 - onLoanStatus(data.settings, '2026-12-21').remaining);
 check('B5: قسط مقرر این ماه = SUM(F)', loans.dueInMonthTotal, 5_523_800_000);
 check('F5: معوق تا روز بررسی = SUM(O)', loans.overdueTotal, 3_759_000_000);
@@ -148,7 +148,7 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 const bal = fundBalanceReport(data, 1405, 9, '2026-12-21');
 check('B5: پول در حساب‌ها (اعلامی)', bal.announcedBalance, 6_770_439_000);
 check('D5: اقساط باقی‌مانده نزد مردم (بدون وامِ داده‌شده — همان وام ۱۹)', bal.remainingInstallmentsTotal, 42_082_400_000 - onLoanStatus(data.settings, '2026-12-21').remaining);
-check('D6: سود کل قراردادهای وام (شامل وامِ داده‌شده)', bal.totalProfitContracts, 10_438_000_000);
+check('D6: سود کل قراردادهای وام (بدون وامِ داده‌شده)', bal.totalProfitContracts, 9_438_000_000);
 check('F6: سود متناظر اقساط پرداخت‌شده', bal.paidProfitPortionTotal, 3_257_600_000);
 check('F7: جمع هزینه‌ها', bal.expensesTotal, 0);
 check('F5: حساب + اصل طلب بازپرداخت‌نشده − هزینه', bal.balancePlusReceivables, 36_672_439_000);

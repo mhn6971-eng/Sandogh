@@ -445,7 +445,7 @@ export default function LoansScreen() {
             />
           </View>
           <ThemedText type="small" themeColor="textSecondary">
-            ☝ «وامِ داده‌شده» در همین جمع‌ها حساب می‌شود.
+            ☝ وامِ داده‌شدهٔ صندوق همان وام ۱۹ است و فقط یک‌بار شمرده می‌شود.
           </ThemedText>
         </Card>
         )}
@@ -716,7 +716,7 @@ export default function LoansScreen() {
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader
             title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`اصل وام‌ها: ${formatNumber(report.principalTotal)} ریال (شامل وامِ داده‌شده) · سود قراردادها: ${formatNumber(report.contractsTotal)} ریال · مانده: ${formatNumber(report.remainingTotal)} ریال · معوق: ${formatNumber(report.overdueTotal)} ریال`}
+            subtitle={`اصل وام‌ها: ${formatNumber(report.principalTotal)} ریال · سود قراردادها: ${formatNumber(report.contractsTotal)} ریال · مانده: ${formatNumber(report.remainingTotal)} ریال · معوق: ${formatNumber(report.overdueTotal)} ریال`}
           />
           <View {...pdfHeadMarker} style={styles.exportHeadRow}>
             <ThemedText type="smallBold" style={{ width: '12%' }}>شماره</ThemedText>

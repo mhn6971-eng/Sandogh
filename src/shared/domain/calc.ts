@@ -574,17 +574,13 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
     .filter((rc) => rc.date && inJalaliMonth(rc.date, year, month))
     .reduce((s, rc) => s + rc.amount, 0);
 
-  // «وامِ داده‌شده» (۵۰۰ میلیون): جزءِ «کل وام‌ها» و (طبق قرار دستهٔ ۵۴) جزءِ «موجودی صندوق» (ناخالص) است
-  const onLoan = onLoanStatus(data.settings, today);
-  const onLoanDueThisMonth = onLoanDueInMonth(data.settings, year, month);
-
+  // وامِ داده‌شدهٔ صندوق جدا جمع نمی‌شود: همان وام ۱۹ است و خودش در ردیف‌های وام‌ها شمرده شده (جلوگیری از دوبارهٔ شمارش)
   return {
     rows,
-    principalTotal: sum((r) => r.loan.principal) + data.settings.onLoanPrincipal,
-    contractsTotal: sum((r) => r.loan.principal + r.loan.profit) + onLoan.contract,
-    // وامِ داده‌شده جدا جمع نمی‌شود: همان وام ۱۹ است و در اقساط وام‌ها شمرده شده (جلوگیری از دوبارهٔ شمارش)
+    principalTotal: sum((r) => r.loan.principal),
+    contractsTotal: sum((r) => r.loan.principal + r.loan.profit),
     remainingTotal: sum((r) => r.schedule.remainingTotal),
-    dueInMonthTotal: sum((r) => r.schedule.dueInMonth) + onLoanDueThisMonth,
+    dueInMonthTotal: sum((r) => r.schedule.dueInMonth),
     overdueTotal: sum((r) => r.schedule.overdueAmount),
     penaltyTotal: sum((r) => r.penalty),
     collectedThisMonth: collectedThisMonth > 0 ? collectedThisMonth : null,
@@ -962,10 +958,8 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
   return {
     announcedBalance,
     remainingInstallmentsTotal: loans.remainingTotal,
-    // «سودهای کلی» شامل سودِ کاملِ وامِ داده‌شده (حتی اقساط بعدی) است — طبق قرار دستهٔ ۵۴
-    totalProfitContracts:
-      data.loans.reduce((s, l) => s + l.profit, 0) +
-      Math.max(0, onLoanStatus(data.settings, today).contract - data.settings.onLoanPrincipal),
+    // سود کل قراردادهای وام‌ها (وامِ داده‌شدهٔ صندوق جدا حساب نمی‌شود — همان وام ۱۹ است)
+    totalProfitContracts: data.loans.reduce((s, l) => s + l.profit, 0),
     paidProfitPortionTotal,
     unpaidPrincipalTotal,
     expensesTotal,
