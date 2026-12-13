@@ -79,8 +79,14 @@ export default function PaymentBreakdownScreen() {
   const listRows = useMemo(() => {
     return data.payments
       .filter((p) => p.year === listYear && (listMonth === 0 || p.month === listMonth))
-      .sort((a, b) => (a.month === b.month ? a.memberId.localeCompare(b.memberId) : a.month - b.month));
-  }, [data.payments, listYear, listMonth]);
+      // مرتب‌سازی: ماه، سپس کد عضو (N001، N002 …)
+      .sort((a, b) => {
+        if (a.month !== b.month) return a.month - b.month;
+        const codeA = data.members.find((m) => m.id === a.memberId)?.code ?? '';
+        const codeB = data.members.find((m) => m.id === b.memberId)?.code ?? '';
+        return codeA.localeCompare(codeB, undefined, { numeric: true });
+      });
+  }, [data.payments, data.members, listYear, listMonth]);
 
   const listTotal = listRows.reduce((s, p) => s + p.amount, 0);
   const memberName = (id: string) => data.members.find((m) => m.id === id)?.fullName ?? '—';
