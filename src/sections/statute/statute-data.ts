@@ -186,15 +186,16 @@ export interface StatuteDraft {
   title: string;
   /** بدنهٔ ماده به‌صورت چندخطی — هر پاراگراف یک خط */
   bodyText: string;
+  highlight?: boolean;
 }
 
 /** تبدیل متن به حالت پیش‌نویس ویرایش */
 export function statuteToDraft(articles: StatuteArticle[]): StatuteDraft[] {
-  return articles.map((a) => ({ n: a.n, title: a.title, bodyText: a.body.join('\n') }));
+  return articles.map((a) => ({ n: a.n, title: a.title, bodyText: a.body.join('\n'), ...(a.highlight ? { highlight: true } : {}) }));
 }
 
 /** تبدیل پیش‌نویس ویرایش‌شده به مقاله‌ها (خط‌های خالی حذف، شماره از روی ترتیب) */
-export function statuteFromDraft(draft: { title: string; bodyText: string }[]): StatuteArticle[] {
+export function statuteFromDraft(draft: { title: string; bodyText: string; highlight?: boolean }[]): StatuteArticle[] {
   return draft
     .filter((d) => d.title.trim().length > 0 || d.bodyText.trim().length > 0)
     .map((d, i) => ({
@@ -204,6 +205,7 @@ export function statuteFromDraft(draft: { title: string; bodyText: string }[]): 
         .split('\n')
         .map((p) => p.trim())
         .filter(Boolean),
+      ...(d.highlight ? { highlight: true } : {}),
     }));
 }
 
