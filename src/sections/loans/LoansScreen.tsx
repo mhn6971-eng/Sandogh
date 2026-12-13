@@ -716,7 +716,12 @@ export default function LoansScreen() {
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader
             title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`اصل وام‌ها: ${formatNumber(report.principalTotal)} ریال · سود قراردادها: ${formatNumber(report.contractsTotal)} ریال · مانده: ${formatNumber(report.remainingTotal)} ریال · معوق: ${formatNumber(report.overdueTotal)} ریال`}
+            facts={[
+              { label: 'اصل وام‌ها', value: report.principalTotal },
+              { label: 'سود قراردادها', value: report.contractsTotal },
+              { label: 'مانده', value: report.remainingTotal },
+              { label: 'معوق', value: report.overdueTotal },
+            ]}
           />
           <View {...pdfHeadMarker} style={styles.exportHeadRow}>
             <ThemedText type="smallBold" style={{ width: '12%' }}>شماره</ThemedText>

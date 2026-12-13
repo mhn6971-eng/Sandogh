@@ -17,6 +17,7 @@ import { useApp } from '@/shared/domain/store';
 import { alertDialog } from '@/shared/utils/dialog';
 import { baleConfigured, baleSendOutcome, sendBaleDocument } from '@/shared/utils/bale';
 import { exportElementToPdf, type PdfResult } from '@/shared/utils/pdf';
+import { formatRialOnly, formatTomanHuman } from '@/shared/utils/format';
 import { formatJalaliLong, todayISO } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -173,7 +174,39 @@ function HeaderFacts({ text }: { text: string }) {
   );
 }
 
-export function ExportHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+/** کارت خلاصهٔ سربرگ: برچسب + مبلغ ریال + معادل تومان (مثل کارت‌های اصلی برنامه) */
+export type ExportFact = { label: string; value: number };
+
+function ExportFacts({ facts }: { facts: ExportFact[] }) {
+  return (
+    <View style={{ alignSelf: 'stretch', flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+      {facts.map((f, i) => (
+        <View
+          key={`ef${i}`}
+          style={{
+            width: '48%',
+            borderWidth: 1,
+            borderColor: '#d1d5db',
+            borderRadius: 6,
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            gap: 1,
+            alignItems: 'flex-end',
+          }}>
+          <ThemedText type="small" themeColor="textSecondary">
+            {f.label}
+          </ThemedText>
+          <ThemedText type="smallBold">{formatRialOnly(f.value)}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {formatTomanHuman(f.value)}
+          </ThemedText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ExportHeader({ title, subtitle, facts }: { title: string; subtitle?: string; facts?: ExportFact[] }) {
   return (
     <View style={{ gap: 4, alignItems: 'flex-end' }}>
       <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
@@ -182,6 +215,7 @@ export function ExportHeader({ title, subtitle }: { title: string; subtitle?: st
       </View>
       <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>{title}</ThemedText>
       {subtitle ? <HeaderFacts text={subtitle} /> : null}
+      {facts && facts.length > 0 ? <ExportFacts facts={facts} /> : null}
       <ThemedText type="small" themeColor="textSecondary">
         تاریخ گزارش: {formatJalaliLong(todayISO())}
       </ThemedText>
