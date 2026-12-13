@@ -30,7 +30,7 @@ import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { formatRial, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRial, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
 import { alertDialog } from '@/shared/utils/dialog';
 import { formatJalaliShort, isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
@@ -90,7 +90,13 @@ export default function BalanceScreen() {
   const monthsSinceAzar = Math.max(0, t.jy * 12 + t.jm - (ERA_START.year * 12 + ERA_START.month));
   const perShareBase = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare;
   const perShareContrib = perShareBase + data.settings.monthlyRatePerShare * monthsSinceAzar;
-  const perShareProfit = totalShares > 0 ? Math.round(report.totalProfitContracts / totalShares) : 0;
+  // ارزش هر سهم = (موجودی حساب + طلب اقساط باقی‌مانده) ÷ تعداد سهم — بدون کسر هزینه‌ها
+  const perShareValue = totalShares > 0 ? Math.round((report.announcedBalance + report.remainingInstallmentsTotal) / totalShares) : 0;
+  // سود هر سهم = ارزش هر سهم − کل واریزی هر سهم
+  const perShareNetProfit = perShareValue - perShareContrib;
+  const activeMembers = data.members.filter((m) => m.status === 'active').length;
+  /** ریال → نمایش به تومان (با جداکنندهٔ هزارگان) */
+  const toman = (rial: number) => `${formatNumber(Math.round(rial / 10))} تومان`;
   // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
   const loansGiven = report.remainingInstallmentsTotal;
   const fundTotal = report.announcedBalance + loansGiven;
@@ -167,10 +173,10 @@ export default function BalanceScreen() {
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
-          <InfoRow label="کل واریزیِ هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
-          <InfoRow label="پایهٔ هر سهم" value=<Money value={perShareBase} /> />
-          <InfoRow label="ماهانهٔ هر سهم" value=<Money value={data.settings.monthlyRatePerShare} /> />
-          <InfoRow label="سود هر سهم" value=<Money value={perShareProfit} /> />
+          <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)`} />
+          <InfoRow label="واریزی هر سهم" value={toman(perShareContrib)} strong tone={theme.primary} />
+          <InfoRow label="ارزش هر سهم" value={toman(perShareValue)} />
+          <InfoRow label="سود هر سهم" value={toman(perShareNetProfit)} strong tone={theme.primary} />
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
