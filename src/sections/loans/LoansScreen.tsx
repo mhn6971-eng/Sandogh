@@ -100,8 +100,18 @@ export default function LoansScreen() {
   // جستجو در فهرست وام‌ها (نام، شماره وام، کد عضو) — عضو فقط وام‌های خودش را می‌بیند
   const [loanQuery, setLoanQuery] = useState('');
   const [scheduleLoanId, setScheduleLoanId] = useState<string | null>(null);
+  // عضو فقط وام‌ها، چک‌ها و رسیدهای خودش را می‌بیند (با نام کاربری عضو مقایسه می‌شود)
+  const myUsername = useMemo(
+    () => (role === 'member' ? (data.members.find((m) => m.id === user?.memberId)?.username ?? null) : null),
+    [role, data.members, user?.memberId],
+  );
+  const ownsLoan = (loanId: string | undefined) => {
+    if (role !== 'member') return true;
+    const loan = data.loans.find((l) => l.id === loanId);
+    return !!loan && !!myUsername && loan.memberUsername === myUsername;
+  };
   const visibleLoans = useMemo(() => {
-    const base = role === 'member' ? report.rows.filter(({ loan }) => loan.memberUsername === user?.memberId) : report.rows;
+    const base = role === 'member' ? report.rows.filter(({ loan }) => ownsLoan(loan.id)) : report.rows;
     const q = loanQuery.trim().toLowerCase();
     if (!q) return base;
     return base.filter(
@@ -110,13 +120,22 @@ export default function LoansScreen() {
         loan.borrowerName.toLowerCase().includes(q) ||
         (loan.memberUsername ?? '').toLowerCase().includes(q),
     );
-  }, [report, loanQuery, role, user?.memberId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report, loanQuery, role, myUsername, data.loans]);
 
   /** چک‌های اقساط قابل نمایش — عضو فقط چک‌های وام‌های خودش */
   const visibleChecks = useMemo(() => {
     if (role !== 'member') return data.loanChecks;
-    return data.loanChecks.filter((ck) => data.loans.find((l) => l.id === ck.loanId)?.memberUsername === user?.memberId);
-  }, [data.loanChecks, data.loans, role, user?.memberId]);
+    return data.loanChecks.filter((ck) => ownsLoan(ck.loanId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.loanChecks, data.loans, role, myUsername]);
+
+  /** رسیدهای قسط قابل نمایش — عضو فقط رسید وام‌های خودش */
+  const visibleReceipts = useMemo(
+    () => (role === 'member' ? data.installmentReceipts.filter((rc) => ownsLoan(rc.loanId)) : data.installmentReceipts),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.installmentReceipts, data.loans, role, myUsername],
+  );
 
   /** اطلاع به عضو: جریمه و معوقِ وام‌های خودش */
   const myPenalty = useMemo(
@@ -649,10 +668,10 @@ export default function LoansScreen() {
           </View>
         )}
 
-        {data.installmentReceipts.length > 0 ? (
+        {visibleReceipts.length > 0 ? (
           <Card style={{ gap: Spacing.two }}>
             <SectionTitle>رسیدهای قسط ثبت‌شده</SectionTitle>
-            {data.installmentReceipts.map((rc) => {
+            {visibleReceipts.map((rc) => {
               const loan = data.loans.find((l) => l.id === rc.loanId);
               return (
                 <View key={rc.id} style={styles.receiptRow}>
