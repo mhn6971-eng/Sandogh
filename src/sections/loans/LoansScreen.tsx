@@ -15,7 +15,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { SelectField } from '@/shared/components/select-field';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AmountField, AmountText, AppButton, Card, EmptyState, Money, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountField, AmountText, AppButton, Card, EmptyState, Money, pdfHeadMarker, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { downloadExcel } from '@/shared/utils/excel';
@@ -718,7 +718,7 @@ export default function LoansScreen() {
             title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
             subtitle={`اصل وام‌ها: ${formatNumber(report.principalTotal)} ریال (شامل وامِ داده‌شده) · سود قراردادها: ${formatNumber(report.contractsTotal)} ریال · مانده: ${formatNumber(report.remainingTotal)} ریال · معوق: ${formatNumber(report.overdueTotal)} ریال`}
           />
-          <View style={styles.exportHeadRow}>
+          <View {...pdfHeadMarker} style={styles.exportHeadRow}>
             <ThemedText type="smallBold" style={{ width: '12%' }}>شماره</ThemedText>
             <ThemedText type="smallBold" style={{ width: '26%' }}>نام وام‌گیرنده</ThemedText>
             <ThemedText type="smallBold" style={{ width: '15%' }}>اصل (ریال)</ThemedText>
@@ -748,12 +748,34 @@ export default function LoansScreen() {
               </ThemedText>
             </View>
           ))}
+          {(() => {
+            // جمع هر ستون جدول وام‌ها (ریال)
+            const t = visibleLoans.reduce(
+              (acc, { loan, schedule }) => ({
+                principal: acc.principal + loan.principal,
+                profit: acc.profit + loan.profit,
+                remaining: acc.remaining + schedule.remainingTotal,
+                overdue: acc.overdue + schedule.overdueAmount,
+              }),
+              { principal: 0, profit: 0, remaining: 0, overdue: 0 },
+            );
+            return (
+              <View style={styles.exportTotalRow}>
+                <ThemedText type="smallBold" style={{ width: '12%' }}>جمع</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '26%' }}>{formatNumber(visibleLoans.length)} وام</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '15%' }}>{formatNumber(t.principal)}</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '15%' }}>{formatNumber(t.profit)}</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>{formatNumber(t.remaining)}</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>{formatNumber(t.overdue)}</ThemedText>
+              </View>
+            );
+          })()}
           {visibleChecks.length > 0 ? (
             <>
               <ThemedText type="smallBold" style={{ marginTop: 12 }}>
                 چک‌های اقساط
               </ThemedText>
-              <View style={styles.exportHeadRow}>
+              <View {...pdfHeadMarker} style={styles.exportHeadRow}>
                 <ThemedText type="smallBold" style={{ width: '14%' }}>شماره وام</ThemedText>
                 <ThemedText type="smallBold" style={{ width: '20%' }}>شماره صیادی</ThemedText>
                 <ThemedText type="smallBold" style={{ width: '14%' }}>تاریخ چک</ThemedText>
@@ -783,6 +805,16 @@ export default function LoansScreen() {
                   </ThemedText>
                 </View>
               ))}
+              <View style={styles.exportTotalRow}>
+                <ThemedText type="smallBold" style={{ width: '14%' }}>جمع</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '20%' }}>{formatNumber(visibleChecks.length)} چک</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '14%' }}>—</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '20%' }}>—</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>
+                  {formatNumber(visibleChecks.reduce((s, ck) => s + ck.amount, 0))}
+                </ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>—</ThemedText>
+              </View>
             </>
           ) : null}
           <ThemedText type="small" themeColor="textSecondary">
@@ -873,6 +905,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.5,
     borderBottomColor: '#444',
     paddingBottom: 4,
+  },
+  exportTotalRow: {
+    flexDirection: 'row-reverse',
+    gap: 4,
+    borderTopWidth: 1.5,
+    borderTopColor: '#444',
+    paddingVertical: 6,
+    marginTop: 2,
   },
   exportRow: {
     flexDirection: 'row-reverse',
