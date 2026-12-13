@@ -822,24 +822,9 @@ export default function LoansScreen() {
               </View>
             </>
           ) : null}
-          <View style={styles.exportNotes}>
-            <ThemedText type="smallBold">توضیحات</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">• همهٔ مبالغ به ریال است؛ برای تومان یک صفر را حذف کنید (۱۰ ریال = ۱ تومان).</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">• شماره وام: کد یکتای هر وام در سیستم. نام وام‌گیرنده: نام عضوی که وام به او پرداخت شده است.</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">• اصل: مبلغ وامی که پرداخت شده است. سود: سود قراردادی همان وام.</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">• مانده: جمع اقساط هنوز پرداخت‌نشدهٔ وام (اصل و سود) تا پایان قرارداد.</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">• معوق: اقساطی که تا امروز سررسیده‌اند و هنوز پرداخت نشده‌اند.</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">• جمع: مجموع ستون‌های همین جدول برای وام‌های نمایش‌داده‌شده.</ThemedText>
-            {visibleChecks.length > 0 ? (
-              <>
-                <ThemedText type="small" themeColor="textSecondary">• شماره صیادی: شناسهٔ صیاد چک اقساط.</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">• سند «دارد»: تصویر چک در برنامه بارگذاری شده است.</ThemedText>
-              </>
-            ) : null}
-            <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: 4 }}>
+          <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: 8 }}>
               تعداد وام‌های این گزارش: {formatNumber(visibleLoans.length)}
             </ThemedText>
-          </View>
         </View>
         {(() => {
           const archived = data.loans.filter((l) => (l.status ?? 'active') !== 'active');
@@ -925,13 +910,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.5,
     borderBottomColor: '#444',
     paddingBottom: 4,
-  },
-  exportNotes: {
-    marginTop: 12,
-    gap: 3,
-    borderTopWidth: 1,
-    borderTopColor: '#d1d5db',
-    paddingTop: 8,
   },
   exportTotalRow: {
     flexDirection: 'row-reverse',

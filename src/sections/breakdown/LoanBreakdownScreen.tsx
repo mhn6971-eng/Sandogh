@@ -22,6 +22,39 @@ import { useTheme } from '@/theme/use-theme';
 
 const STATES: LoanState[] = ['active', 'overdue', 'settled'];
 
+/** جدول خلاصهٔ همهٔ وام‌ها: جاری · عقب‌افتاده · تسویه‌شده · کلی (برای صفحه و خروجی PDF) */
+function SummaryAllTable({ rows }: { rows: { label: string; count: number; remaining: number; overdue: number }[] }) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: 2 }}>
+      <TableHead cells={['وضعیت', 'تعداد', 'جمع مانده', 'جمع معوق']} widths={[1.3, 0.8, 2, 2]} />
+      {rows.map((r, i) => {
+        const isTotal = r.label === 'کلی';
+        return (
+          <ZebraRow key={`sa-${r.label}`} index={i}>
+            <View style={{ flex: 1.3 }}>
+              <ThemedText type={isTotal ? 'smallBold' : 'small'}>{r.label}</ThemedText>
+            </View>
+            <View style={{ flex: 0.8 }}>
+              <ThemedText type={isTotal ? 'smallBold' : 'small'}>{formatNumber(r.count)}</ThemedText>
+            </View>
+            <View style={{ flex: 2 }}>
+              <ThemedText type={isTotal ? 'smallBold' : 'small'}>
+                <Money value={r.remaining} />
+              </ThemedText>
+            </View>
+            <View style={{ flex: 2 }}>
+              <ThemedText type={isTotal ? 'smallBold' : 'small'} style={{ color: r.overdue > 0 ? theme.danger : undefined }}>
+                <Money value={r.overdue} />
+              </ThemedText>
+            </View>
+          </ZebraRow>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function LoanBreakdownScreen() {
   const { data } = useApp();
   const theme = useTheme();
@@ -44,6 +77,28 @@ export default function LoanBreakdownScreen() {
   }, [data.loans, year, month, state]);
 
   const countByState = (s: LoanState) => data.loans.filter((l) => loanStateFor(l, year, month) === s).length;
+  // خلاصهٔ همهٔ وام‌ها به تفکیک وضعیت + جمع کلی (مستقل از تب انتخاب‌شده)
+  const summaryRows = useMemo(() => {
+    const per = (st: LoanState) => {
+      const list = data.loans
+        .map((loan) => ({ loan, schedule: loanSchedule(loan, year, month), state: loanStateFor(loan, year, month) }))
+        .filter((r) => r.state === st);
+      return {
+        label: LOAN_STATE_LABELS[st],
+        count: list.length,
+        remaining: list.reduce((s, r) => s + r.schedule.remainingTotal, 0),
+        overdue: list.reduce((s, r) => s + r.schedule.overdueAmount, 0),
+      };
+    };
+    const parts = (['active', 'overdue', 'settled'] as LoanState[]).map(per);
+    const total = {
+      label: 'کلی',
+      count: parts.reduce((s, p) => s + p.count, 0),
+      remaining: parts.reduce((s, p) => s + p.remaining, 0),
+      overdue: parts.reduce((s, p) => s + p.overdue, 0),
+    };
+    return [...parts, total];
+  }, [data.loans, year, month]);
   const totalRemaining = rows.reduce((s, r) => s + r.schedule.remainingTotal, 0);
   const totalOverdue = rows.reduce((s, r) => s + r.schedule.overdueAmount, 0);
   const title = `وام‌های ${LOAN_STATE_LABELS[state]}`;
@@ -86,6 +141,11 @@ export default function LoanBreakdownScreen() {
             </Pressable>
           ))}
         </View>
+
+        <Card style={{ gap: Spacing.two }}>
+          <ThemedText type="smallBold">خلاصهٔ همهٔ وام‌ها — {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</ThemedText>
+          <SummaryAllTable rows={summaryRows} />
+        </Card>
 
         <Card style={{ gap: Spacing.two }}>
           <ThemedText type="smallBold">
@@ -138,6 +198,9 @@ export default function LoanBreakdownScreen() {
             title={`${title} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
             subtitle={`تعداد: ${formatNumber(rows.length)}\nجمع مانده: ${formatRial(totalRemaining)}\nجمع معوق: ${formatRial(totalOverdue)}`}
           />
+          <View style={{ marginTop: 12 }}>
+            <SummaryAllTable rows={summaryRows} />
+          </View>
           <TableHead cells={['شماره وام', 'وام‌گیرنده', 'اصل', 'مانده', 'قسط', 'معوق', 'اقساط']} widths={[1.2, 2, 1.6, 1.6, 1.4, 1.4, 1]} />
           {rows.map(({ loan, schedule }, i) => (
             <ZebraRow key={`x${loan.id}`} index={i}>
