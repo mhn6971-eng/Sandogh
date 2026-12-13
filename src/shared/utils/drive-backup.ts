@@ -14,6 +14,19 @@ import { baleConfigured, baleSendOutcome, sendBaleDocument } from '@/shared/util
 import { toFaDigits } from '@/shared/utils/format';
 
 export const BACKUP_FILE_NAME = 'sandogh-backup-latest.json';
+/** نام پوشهٔ اختصاصی صندوق در گوگل‌درایو (جدا از بقیهٔ فایل‌ها) */
+export const BACKUP_FOLDER_NAME = 'صندوق شب زنده‌داران - پشتیبان';
+const LAST_HASH_PREFIX = 'sandogh-shab:drive-last-hash:';
+
+/** اثرانگشت ساده (FNV-1a) برای تشخیص تغییر داده — بدون ارسال مجدد اگر چیزی عوض نشده */
+export function contentFingerprint(content: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < content.length; i++) {
+    h ^= content.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16) + ':' + content.length;
+}
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 /** نام فایل پشتیبان با تاریخ (برای نسخه‌های جدا) */
@@ -35,6 +48,11 @@ export function needsMonthlyArchive(existingNames: string[], jy: number, jm: num
 export function buildFindQuery(folderId: string, name: string): string {
   const safe = name.replace(/'/g, "\\'");
   return `name='${safe}' and '${folderId}' in parents and trashed=false`;
+}
+
+/** بخش ثابت متن پشتیبان (بدون زمان خروجی) — برای تشخیص تغییر واقعی داده */
+function exportableOnly(content: string): string {
+  return content.replace(/"exportedAt": "[^"]*",?/, '');
 }
 
 export function buildBackupContent(data: AppData): string {
@@ -140,10 +158,49 @@ export async function runBaleBackup(
   return { ok: result.ok, message: `${outcome.title} — ${outcome.message}` };
 }
 
+/** ساخت پوشهٔ اختصاصی صندوق در درایو (توسط خود برنامه — با مجوز drive.file قابل نوشتن است) */
+export async function createBackupFolder(clientId: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  let token: string | null = null;
+  try {
+    token = await requestDriveToken(clientId.trim());
+  } catch {
+    token = null;
+  }
+  if (!token) return { ok: false, error: 'ورود به گوگل انجام نشد؛ دوباره تلاش کنید.' };
+  try {
+    const res = await driveFetch(
+      'https://www.googleapis.com/drive/v3/files?fields=id',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: BACKUP_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' }),
+      },
+      token,
+    );
+    if (!res.ok) return { ok: false, error: `ساخت پوشه ناموفق بود (${res.status}).` };
+    const body = (await res.json()) as { id?: string };
+    if (!body.id) return { ok: false, error: 'شناسهٔ پوشه دریافت نشد.' };
+    return { ok: true, id: body.id };
+  } catch {
+    return { ok: false, error: 'اتصال به گوگل‌درایو برقرار نشد.' };
+  }
+}
+
 export async function runDriveBackup(settings: AppData['settings'], data: AppData): Promise<string> {
   const clientId = settings.driveClientId?.trim();
   const folderId = settings.driveFolderId?.trim();
   if (!clientId || !folderId) return 'پشتیبان درایو پیکربندی نشده است (تنظیمات ← گوگل‌درایو).';
+  // فقط وقتی داده عوض شده فایل ارسال می‌شود (هر ۵ دقیقه، ولی بدون ارسال تکراری)
+  const content0 = buildBackupContent(data);
+  const hashKey = LAST_HASH_PREFIX + folderId;
+  const fingerprint = contentFingerprint(exportableOnly(content0));
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(hashKey) === fingerprint) {
+      return 'درایو: تغییری نبود — چیزی ارسال نشد ✓';
+    }
+  } catch {
+    /* حالت خصوصی مرورگر */
+  }
   let token: string | null = null;
   try {
     token = await requestDriveToken(clientId);
@@ -170,6 +227,11 @@ export async function runDriveBackup(settings: AppData['settings'], data: AppDat
     } else {
       const created = await createDriveFile(token, folderId, BACKUP_FILE_NAME, content);
       if (!created) return 'درایو: بارگذاری ناموفق بود.';
+    }
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(hashKey, fingerprint);
+    } catch {
+      /* ignore */
     }
 
     // بایگانی ماهانهٔ تاریخ‌دار — فقط یک بار در هر ماه شمسی

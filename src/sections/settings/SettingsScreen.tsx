@@ -26,7 +26,7 @@ import { useApp } from '@/shared/domain/store';
 import type { Loan, Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
-import { runBaleBackup } from '@/shared/utils/drive-backup';
+import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -258,14 +258,36 @@ function DriveBackupCard() {
   const [clientId, setClientId] = useState(data.settings.driveClientId ?? '');
   const [folderId, setFolderId] = useState(data.settings.driveFolderId ?? '');
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  // ساخت پوشهٔ اختصاصی صندوق در درایو و ذخیرهٔ خودکار شناسه‌اش
+  const makeFolder = async () => {
+    if (!clientId.trim()) {
+      setNote('ابتدا «شناسهٔ کلاینت گوگل» را وارد و ذخیره کنید.');
+      return;
+    }
+    setBusy(true);
+    setNote(null);
+    const res = await createBackupFolder(clientId);
+    setBusy(false);
+    if (!res.ok) {
+      setNote(res.error);
+      return;
+    }
+    setFolderId(res.id);
+    updateSettings({ driveClientId: clientId.trim(), driveFolderId: res.id });
+    setSaved(true);
+    setNote('پوشهٔ صندوق در گوگل‌درایو ساخته شد ✓ (فقط همین پوشه استفاده می‌شود)');
+  };
 
   return (
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>☁ پشتیبان خودکار گوگل‌درایو</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        با فعال‌سازی، هر ۵ دقیقه آخرین داده‌ها در یک فایل «sandogh-backup-latest.json» داخل پوشهٔ
-        درایو به‌روز می‌شود (فایل تکراری ساخته نمی‌شود). «شناسهٔ کلاینت گوگل» (Client ID) را یک‌بار در Google Cloud Console
-        می‌سازید و «شناسهٔ پوشه» (Folder ID) را از آدرس پوشهٔ گوگل‌درایو برمی‌دارید.
+        با فعال‌سازی، هر ۵ دقیقه بررسی می‌شود و فقط وقتی داده تغییر کرده باشد، فایل «sandogh-backup-latest.json» داخل
+        پوشهٔ مخصوص صندوق به‌روز می‌شود. برنامه پوشهٔ اختصاصی «صندوق شب زنده‌داران - پشتیبان» را خودش می‌سازد و
+        به فایل‌های دیگر درایوتان دسترسی ندارد. «شناسهٔ کلاینت گوگل» را یک‌بار در Google Cloud Console می‌سازید.
       </ThemedText>
       <TextField
         label="شناسهٔ کلاینت گوگل (Client ID)"
@@ -278,7 +300,7 @@ function DriveBackupCard() {
         autoCorrect={false}
       />
       <TextField
-        label="شناسهٔ پوشهٔ درایو (Folder ID)"
+        label="شناسهٔ پوشهٔ صندوق (خودکار پر می‌شود)"
         value={folderId}
         onChangeText={(t) => {
           setFolderId(t);
@@ -287,6 +309,17 @@ function DriveBackupCard() {
         autoCapitalize="none"
         autoCorrect={false}
       />
+      <AppButton
+        label={busy ? 'در حال ساختن…' : '📁 ساخت پوشهٔ صندوق در گوگل‌درایو'}
+        variant="secondary"
+        disabled={busy}
+        onPress={makeFolder}
+      />
+      {note ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {note}
+        </ThemedText>
+      ) : null}
       <View style={styles.row}>
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیره'}
