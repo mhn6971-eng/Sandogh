@@ -25,7 +25,7 @@ import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/do
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { formatNumber, formatRial, formatRialOnly, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRial, formatRialOnly, formatTomanHuman, toFaDigits } from '@/shared/utils/format';
 import { alertDialog } from '@/shared/utils/dialog';
 import { formatJalaliShort, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
@@ -111,6 +111,17 @@ export default function MemberReportScreen() {
 
   // هر سهم تا ماه انتخابی — همان منطق کارت «هر سهم» صفحهٔ موجودی
   const perShare = useMemo(() => perSharePosition(data, year, month), [data, year, month]);
+  // برای عددهای بلند: خط اول تومان با کلمات (خوانا)، خط دوم ریال
+  const moneyBoth = (v: number, strong = false) => (
+    <View style={{ alignItems: 'flex-end' }}>
+      <ThemedText type={strong ? 'smallBold' : 'small'} style={strong ? { color: theme.primary } : undefined}>
+        {formatTomanHuman(v)}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {formatRialOnly(v)}
+      </ThemedText>
+    </View>
+  );
   const ledger: LedgerReport | null = useMemo(
     () => (report ? memberLedger(data, report.member, todayISO()) : null),
     [data, report],
@@ -273,17 +284,22 @@ export default function MemberReportScreen() {
           <EmptyState title="عضوی انتخاب نشده" message="یک عضو را انتخاب کنید تا گزارش دقیق او نمایش داده شود." />
         ) : (
           <View style={{ gap: Spacing.three }}>
-            <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
-              <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)`} />
-              <InfoRow label="واریزی هر سهم" value=<Money value={perShare.contrib} /> strong tone={theme.primary} />
-              <InfoRow label="سود هر سهم" value=<Money value={perShare.netProfit} /> strong tone={theme.primary} />
-              <InfoRow label="ارزش هر سهم" value=<Money value={perShare.value} /> />
-              <SectionTitle>سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
-              <InfoRow label="واریزی سهم‌های عضو" value=<Money value={perShare.contrib * report.member.shares} /> />
-              <InfoRow label="سود سهم‌های عضو" value=<Money value={perShare.netProfit * report.member.shares} /> />
-              <InfoRow label="ارزش سهم‌های عضو" value=<Money value={perShare.value * report.member.shares} /> />
-            </Card>
+            {report.member.shares > 1 ? (
+              <Card style={{ gap: Spacing.two }}>
+                <SectionTitle>👤 سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
+                <InfoRow label="واریزی سهم‌های عضو" value={moneyBoth(perShare.contrib * report.member.shares, true)} />
+                <InfoRow label="سود سهم‌های عضو" value={moneyBoth(perShare.netProfit * report.member.shares, true)} />
+                <InfoRow label="ارزش سهم‌های عضو" value={moneyBoth(perShare.value * report.member.shares)} />
+              </Card>
+            ) : (
+              <Card style={{ gap: Spacing.two }}>
+                <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
+                <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)`} />
+                <InfoRow label="واریزی هر سهم" value={moneyBoth(perShare.contrib, true)} />
+                <InfoRow label="سود هر سهم" value={moneyBoth(perShare.netProfit, true)} />
+                <InfoRow label="ارزش هر سهم" value={moneyBoth(perShare.value)} />
+              </Card>
+            )}
 
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>📖 تراکنش‌ها و وضعیت عضو</SectionTitle>
@@ -451,23 +467,30 @@ export default function MemberReportScreen() {
                   { label: 'کل واریزی + سود قراردادی', value: <Money value={report.combinedCalc} />, strong: true },
                 ]}
               />
-              <SectionTitle>هر سهم تا این ماه</SectionTitle>
-              <SummaryTable
-                rows={[
-                  { label: 'تعداد سهم فعال صندوق', value: `${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)` },
-                  { label: 'واریزی هر سهم', value: <Money value={perShare.contrib} /> },
-                  { label: 'سود هر سهم', value: <Money value={perShare.netProfit} /> },
-                  { label: 'ارزش هر سهم', value: <Money value={perShare.value} /> },
-                ]}
-              />
-              <SectionTitle>سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
-              <SummaryTable
-                rows={[
-                  { label: 'واریزی سهم‌های عضو', value: <Money value={perShare.contrib * report.member.shares} /> },
-                  { label: 'سود سهم‌های عضو', value: <Money value={perShare.netProfit * report.member.shares} /> },
-                  { label: 'ارزش سهم‌های عضو', value: <Money value={perShare.value * report.member.shares} />, strong: true },
-                ]}
-              />
+              {report.member.shares > 1 ? (
+                <>
+                  <SectionTitle>سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
+                  <SummaryTable
+                    rows={[
+                      { label: 'واریزی سهم‌های عضو', value: moneyBoth(perShare.contrib * report.member.shares, true) },
+                      { label: 'سود سهم‌های عضو', value: moneyBoth(perShare.netProfit * report.member.shares, true) },
+                      { label: 'ارزش سهم‌های عضو', value: moneyBoth(perShare.value * report.member.shares) },
+                    ]}
+                  />
+                </>
+              ) : (
+                <>
+                  <SectionTitle>هر سهم تا این ماه</SectionTitle>
+                  <SummaryTable
+                    rows={[
+                      { label: 'تعداد سهم فعال صندوق', value: `${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)` },
+                      { label: 'واریزی هر سهم', value: moneyBoth(perShare.contrib, true) },
+                      { label: 'سود هر سهم', value: moneyBoth(perShare.netProfit, true) },
+                      { label: 'ارزش هر سهم', value: moneyBoth(perShare.value) },
+                    ]}
+                  />
+                </>
+              )}
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
               <RowsTable rows={report.rows} />
             </View>
