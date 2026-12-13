@@ -152,6 +152,8 @@ export interface StatuteArticle {
   n: number;
   title: string;
   body: string[];
+  /** ماده‌های مهم (مثلاً خروج عضو) با رنگ قرمز نمایش داده می‌شوند */
+  highlight?: boolean;
 }
 
 export interface FundSettings {
