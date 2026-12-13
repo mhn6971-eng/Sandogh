@@ -593,7 +593,7 @@ function inJalaliMonth(iso: ISODate, year: number, month: number): boolean {
   return d.jy === year && d.jm === month;
 }
 
-function monthReceipts(receipts: InstallmentReceipt[], loanId: string, year: number, month: number) {
+export function monthReceipts(receipts: InstallmentReceipt[], loanId: string, year: number, month: number) {
   const list = receipts.filter((rc) => rc.loanId === loanId && rc.date && inJalaliMonth(rc.date, year, month));
   return { total: list.reduce((s, rc) => s + rc.amount, 0), dates: list.map((rc) => rc.date) };
 }
