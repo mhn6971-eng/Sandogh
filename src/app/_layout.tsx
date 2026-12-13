@@ -14,7 +14,6 @@ import { SyncStatusBanner } from '@/shared/components/sync-status';
 import { DialogHost } from '@/shared/components/dialog-host';
 import { ExitGuard } from '@/shared/components/exit-guard';
 import { InstallPrompt } from '@/shared/components/install-prompt';
-import { BioPrompt } from '@/shared/components/bio-prompt';
 import { LockScreen } from '@/shared/components/lock-screen';
 import { NewMessageModal } from '@/shared/components/new-message-modal';
 import { ReminderRunner } from '@/shared/components/reminder-runner';
@@ -53,7 +52,6 @@ function RootNavigator() {
       <AutoSyncRunner />
       <ReminderRunner />
       <OnboardingTour />
-      <BioPrompt />
       <LockScreen />
     </View>
   );
