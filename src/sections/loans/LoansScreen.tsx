@@ -137,6 +137,26 @@ export default function LoansScreen() {
     [data.installmentReceipts, data.loans, role, myUsername],
   );
 
+  /** گزارش خروجی: عضو فقط جمع وام‌های خودش را می‌بیند؛ مدیر/حسابدار جمع کل صندوق */
+  const exportReport = useMemo(
+    () =>
+      role === 'member'
+        ? loanReport(
+            {
+              ...data,
+              loans: data.loans.filter((l) => ownsLoan(l.id)),
+              installmentReceipts: data.installmentReceipts.filter((rc) => ownsLoan(rc.loanId)),
+            },
+            year,
+            month,
+            today,
+          )
+        : report,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [role, data, report, myUsername, year, month, today],
+  );
+  const exportMemberName = role === 'member' ? (data.members.find((m) => m.id === user?.memberId)?.fullName ?? '') : '';
+
   /** اطلاع به عضو: جریمه و معوقِ وام‌های خودش */
   const myPenalty = useMemo(
     () =>
@@ -733,13 +753,17 @@ export default function LoansScreen() {
         {/* ناحیهٔ خروجی PDF — جدول مرتب برای چاپ A4 */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader
-            title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+            title={
+              role === 'member'
+                ? `گزارش وام‌های من — ${exportMemberName} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`
+                : `گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`
+            }
             facts={[
-              { label: 'جمع قراردادها (اصل + سود)', value: report.contractsTotal, wide: true },
-              { label: 'اصل وام‌های پرداختی', value: report.principalTotal },
-              { label: 'قسط مقرر این ماه', value: report.dueInMonthTotal },
-              { label: 'معوق تا امروز', value: report.overdueTotal },
-              { label: 'وصول با فیش تاریخ‌دار', value: report.collectedThisMonth ?? 0 },
+              { label: 'جمع قراردادها (اصل + سود)', value: exportReport.contractsTotal, wide: true },
+              { label: 'اصل وام‌های پرداختی', value: exportReport.principalTotal },
+              { label: 'قسط مقرر این ماه', value: exportReport.dueInMonthTotal },
+              { label: 'معوق تا امروز', value: exportReport.overdueTotal },
+              { label: 'وصول با فیش تاریخ‌دار', value: exportReport.collectedThisMonth ?? 0 },
             ]}
           />
           <View {...pdfHeadMarker} style={styles.exportHeadRow}>
