@@ -160,9 +160,6 @@ export default function BalanceScreen() {
           <InfoRow label="سود قابل تقسیم بین اعضا" value=<Money value={monthPool} /> strong tone={theme.primary} />
           <InfoRow label="قسط بانک (خروجی)" value=<Money value={monthBankDue} /> tone={theme.danger} />
           {riskTotal > report.announcedBalance ? (
-            <InfoRow label="⚠️ لازم برای تسویهٔ هم‌زمان اعضا" value=<Money value={riskTotal} /> tone={theme.warning} />
-          ) : null}
-          {riskTotal > report.announcedBalance ? (
             <InfoRow label="کسری تا ماندهٔ اعلامی" value=<Money value={riskTotal - report.announcedBalance} /> tone={theme.danger} />
           ) : null}
           <AppButton label="🔄 تطبیق حساب (مغایرت‌گیری)" variant="ghost" onPress={showReconciliation} />
