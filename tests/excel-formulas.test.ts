@@ -16,6 +16,7 @@ import {
   memberLoans,
   memberReport,
   monthlyReport,
+  onLoanStatus,
 } from '../src/shared/domain/calc';
 import { seedData } from '../src/shared/domain/seed';
 import type { Payment } from '../src/shared/domain/types';
@@ -135,7 +136,7 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 const loans = loanReport(data, 1405, 9, '2026-12-21');
 check('B4: اصل وام‌های پرداختی (شامل وامِ داده‌شده)', loans.principalTotal, 50_440_000_000);
 check('D4: اصل + سود قرارداد (شامل وامِ داده‌شده)', loans.contractsTotal, 60_878_000_000);
-check('F4: مانده تا پایان اقساط (شامل وامِ داده‌شده)', loans.remainingTotal, 42_082_400_000);
+check('F4: مانده تا پایان اقساط (بدون وامِ داده‌شده — همان وام ۱۹)', loans.remainingTotal, 42_082_400_000 - onLoanStatus(data.settings, '2026-12-21').remaining);
 check('B5: قسط مقرر این ماه = SUM(F)', loans.dueInMonthTotal, 5_523_800_000);
 check('F5: معوق تا روز بررسی = SUM(O)', loans.overdueTotal, 3_759_000_000);
 checkStr('D5: وصول تاریخ‌دار ماه', loans.collectedThisMonth === null ? 'ثبت نشده' : String(loans.collectedThisMonth), 'ثبت نشده');
@@ -146,7 +147,7 @@ console.log('شیت ۰۵ «موجودی ماه بعد»');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 const bal = fundBalanceReport(data, 1405, 9, '2026-12-21');
 check('B5: پول در حساب‌ها (اعلامی)', bal.announcedBalance, 6_770_439_000);
-check('D5: اقساط باقی‌مانده نزد مردم (شامل وامِ داده‌شده)', bal.remainingInstallmentsTotal, 42_082_400_000);
+check('D5: اقساط باقی‌مانده نزد مردم (بدون وامِ داده‌شده — همان وام ۱۹)', bal.remainingInstallmentsTotal, 42_082_400_000 - onLoanStatus(data.settings, '2026-12-21').remaining);
 check('D6: سود کل قراردادهای وام (شامل وامِ داده‌شده)', bal.totalProfitContracts, 10_438_000_000);
 check('F6: سود متناظر اقساط پرداخت‌شده', bal.paidProfitPortionTotal, 3_257_600_000);
 check('F7: جمع هزینه‌ها', bal.expensesTotal, 0);
@@ -168,8 +169,8 @@ check('D6: اقساط سررسید همین ماه = SUM(K شیت ۰۹)', cash.i
 check('F6: هزینه‌های ثبت‌شدهٔ خارج از مانده', cash.expensesTotal, 0);
 check('D9: اصل طلبِ هنوز بازپرداخت‌نشده', cash.unpaidPrincipalTotal, 29_902_000_000);
 check('F9: حساب + اصل طلب − هزینه جدید', cash.balancePlusReceivables, 36_672_439_000);
-check('B10: کل اقساط باقی‌مانده تا پایان قراردادها (شامل وامِ داده‌شده)', cash.remainingInstallmentsTotal, 42_082_400_000);
-check('D10: حساب احتمالی اگر همه اقساط مانده برسند (شامل وامِ داده‌شده)', cash.accountIfAllRemainingArrive, 48_852_839_000);
+check('B10: کل اقساط باقی‌مانده تا پایان قراردادها (بدون وامِ داده‌شده)', cash.remainingInstallmentsTotal, 42_082_400_000 - onLoanStatus(data.settings, '2026-12-21').remaining);
+check('D10: حساب احتمالی اگر همه اقساط مانده برسند (بدون وامِ داده‌شده)', cash.accountIfAllRemainingArrive, 48_852_839_000 - onLoanStatus(data.settings, '2026-12-21').remaining);
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');

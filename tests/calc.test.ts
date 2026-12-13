@@ -8,7 +8,7 @@
  * اجرا: npx tsx tests/calc.test.ts
  */
 
-import { DUE_STATUS_LABELS, cashReconciliation, cashThisMonthReport, fundBalanceReport, fundLoanRemainingCount, loanReport, memberLoans, memberReport, memberSettlement, monthlyReport } from '../src/shared/domain/calc';
+import { DUE_STATUS_LABELS, cashReconciliation, cashThisMonthReport, fundBalanceReport, fundLoanRemainingCount, loanReport, memberLoans, memberReport, memberSettlement, monthlyReport, onLoanStatus } from '../src/shared/domain/calc';
 import { seedData } from '../src/shared/domain/seed';
 import type { Payment } from '../src/shared/domain/types';
 
@@ -211,7 +211,7 @@ console.log('━━━━━━━━━━━━━━━━━━━━━━�
 const loans = loanReport(data, 1405, 9, '2026-12-21');
 check('اصل وام‌های پرداختی (شامل وامِ داده‌شدهٔ ۵۰۰M)', loans.principalTotal, 50_440_000_000);
 check('جمع قراردادها (اصل + سود — شامل وامِ داده‌شده)', loans.contractsTotal, 60_878_000_000);
-check('مانده تا پایان اقساط (شامل وامِ داده‌شده)', loans.remainingTotal, 42_082_400_000);
+check('مانده تا پایان اقساط (بدون وامِ داده‌شده — همان وام ۱۹)', loans.remainingTotal, 42_082_400_000 - onLoanStatus(data.settings, '2026-12-21').remaining);
 check('قسط مقرر این ماه (آذر)', loans.dueInMonthTotal, 5_523_800_000);
 check('معوق تا روز بررسی (۳۰ آذر)', loans.overdueTotal, 3_759_000_000);
 const okCollected = loans.collectedThisMonth === null;
@@ -224,7 +224,7 @@ check('سود کل قراردادهای وام (شامل سودِ کامل وا�
 check('سود متناظر اقساط پرداخت‌شدهٔ اعلامی', bal.paidProfitPortionTotal, 3_257_600_000);
 check('اصل طلبِ هنوز بازپرداخت‌نشده', bal.unpaidPrincipalTotal, 29_902_000_000);
 check('حساب + اصل طلب − هزینهٔ جدید', bal.balancePlusReceivables, 36_672_439_000);
-check('حساب احتمالی اگر همهٔ اقساط مانده برسند', bal.accountIfAllRemainingArrive, 48_852_839_000);
+check('حساب احتمالی اگر همهٔ اقساط مانده برسند (بدون وامِ داده‌شده)', bal.accountIfAllRemainingArrive, 48_852_839_000 - 6_000_000_000);
 check('برنامهٔ ماه بعد: واریز اعضا (انتظار)', bal.nextMonthDepositsExpected, 880_000_000);
 check('برنامهٔ ماه بعد: اقساط سررسید دی', bal.nextMonthInstallmentsDue, 5_019_800_000);
 check('پول احتمالیِ آخر ماه بعد', bal.nextMonthExpectedEnd, 12_670_239_000);

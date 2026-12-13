@@ -544,7 +544,7 @@ export interface LoanReport {
   principalTotal: number;
   /** جمع قراردادها (اصل + سود) */
   contractsTotal: number;
-  /** مانده تا پایان اقساط */
+  /** مانده تا پایان اقساط (وام‌های فعال؛ بدون وامِ داده‌شده) */
   remainingTotal: number;
   /** قسط مقرر این ماه */
   dueInMonthTotal: number;
@@ -582,7 +582,8 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
     rows,
     principalTotal: sum((r) => r.loan.principal) + data.settings.onLoanPrincipal,
     contractsTotal: sum((r) => r.loan.principal + r.loan.profit) + onLoan.contract,
-    remainingTotal: sum((r) => r.schedule.remainingTotal) + onLoan.remaining,
+    // وامِ داده‌شده جدا جمع نمی‌شود: همان وام ۱۹ است و در اقساط وام‌ها شمرده شده (جلوگیری از دوبارهٔ شمارش)
+    remainingTotal: sum((r) => r.schedule.remainingTotal),
     dueInMonthTotal: sum((r) => r.schedule.dueInMonth) + onLoanDueThisMonth,
     overdueTotal: sum((r) => r.schedule.overdueAmount),
     penaltyTotal: sum((r) => r.penalty),
