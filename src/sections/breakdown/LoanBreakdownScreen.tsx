@@ -15,6 +15,7 @@ import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef }
 import { SyncButton } from '@/shared/components/sync-button';
 import { ERA_START, LOAN_STATE_LABELS, loanSchedule, loanStateFor, type LoanState } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
+import { useToday } from '@/shared/utils/clock';
 import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, isoToJalali, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -57,6 +58,7 @@ function SummaryAllTable({ rows }: { rows: { label: string; count: number; remai
 
 export default function LoanBreakdownScreen() {
   const { data } = useApp();
+  const today = useToday();
   const theme = useTheme();
   const exportRef = useExportRef();
 
@@ -71,17 +73,17 @@ export default function LoanBreakdownScreen() {
 
   const rows = useMemo(() => {
     return data.loans
-      .map((loan) => ({ loan, schedule: loanSchedule(loan, year, month), state: loanStateFor(loan, year, month) }))
+      .map((loan) => ({ loan, schedule: loanSchedule(loan, year, month, today), state: loanStateFor(loan, year, month, today) }))
       .filter((r) => r.state === state)
       .sort((a, b) => a.loan.id.localeCompare(b.loan.id));
-  }, [data.loans, year, month, state]);
+  }, [data.loans, year, month, state, today]);
 
-  const countByState = (s: LoanState) => data.loans.filter((l) => loanStateFor(l, year, month) === s).length;
+  const countByState = (s: LoanState) => data.loans.filter((l) => loanStateFor(l, year, month, today) === s).length;
   // خلاصهٔ همهٔ وام‌ها به تفکیک وضعیت + جمع کلی (مستقل از تب انتخاب‌شده)
   const summaryRows = useMemo(() => {
     const per = (st: LoanState) => {
       const list = data.loans
-        .map((loan) => ({ loan, schedule: loanSchedule(loan, year, month), state: loanStateFor(loan, year, month) }))
+        .map((loan) => ({ loan, schedule: loanSchedule(loan, year, month, today), state: loanStateFor(loan, year, month, today) }))
         .filter((r) => r.state === st);
       return {
         label: LOAN_STATE_LABELS[st],
@@ -98,7 +100,7 @@ export default function LoanBreakdownScreen() {
       overdue: parts.reduce((s, p) => s + p.overdue, 0),
     };
     return [...parts, total];
-  }, [data.loans, year, month]);
+  }, [data.loans, year, month, today]);
   const totalRemaining = rows.reduce((s, r) => s + r.schedule.remainingTotal, 0);
   const totalOverdue = rows.reduce((s, r) => s + r.schedule.overdueAmount, 0);
   const title = `وام‌های ${LOAN_STATE_LABELS[state]}`;

@@ -509,7 +509,8 @@ export function loanSchedule(loan: Loan, year: number, month: number, today: ISO
     lastDue = due;
     const dueCmp = compareYearMonth(due.jy, due.jm, year, month);
     if (dueCmp === 0) dueInMonth += installment;
-    if (dueCmp < 0 || (dueCmp === 0 && reviewDay > 0 && due.jd <= reviewDay)) {
+    // قاعده: قسطی که امروز سررسید شده، تا فردا معوق نیست؛ از روز بعد معوق است
+    if (dueCmp < 0 || (dueCmp === 0 && (cmp < 0 || (cmp === 0 && due.jd < reviewDay)))) {
       dueCountUpToReview += 1;
     }
   }

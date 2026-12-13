@@ -24,11 +24,12 @@ import {
 import { annualReport } from '@/shared/domain/charts';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
+import { useToday } from '@/shared/utils/clock';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatRial, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
 import { alertDialog } from '@/shared/utils/dialog';
-import { formatJalaliShort, isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
+import { formatJalaliShort, isoToJalali, JALALI_MONTHS } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
@@ -56,7 +57,7 @@ export default function BalanceScreen() {
   const [plannedText, setPlannedText] = useState('');
   const report = useMemo(() => fundBalanceReport(data, ERA_START.year, ERA_START.month), [data]);
   // «داشبورد ماه» — ماه واقعی امروز
-  const todayStr = todayISO();
+  const todayStr = useToday();
   const t = isoToJalali(todayStr);
   const month = useMemo(() => monthlyReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
   // هر سهم تا این ماه — منبع واحد: perSharePosition (همان عددهای گزارش اعضا)
@@ -255,7 +256,7 @@ export default function BalanceScreen() {
 
         {/* گزارش سالانهٔ گردش صندوق */}
         {(() => {
-          const jy = isoToJalali(todayISO()).jy;
+          const jy = isoToJalali(todayStr).jy;
           const annual = annualReport(data, jy);
           const monthsWithDeposit = annual.depositsByMonth.filter((d) => d.value > 0);
           return (

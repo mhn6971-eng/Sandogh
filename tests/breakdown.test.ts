@@ -19,6 +19,8 @@ import { toFaDigits, formatRial } from '../src/shared/utils/format';
 
 // روز بررسی ۳۰ آذر ۱۴۰۵ = 2026-12-21
 const TODAY = '2026-12-21';
+// پایان آذر (قاعدهٔ «معوق از روز بعد سررسید»): امروز ۱ دی
+const LOAN_REVIEW = '2026-12-22';
 
 const data = seedData();
 const loans = data.loans;
@@ -33,7 +35,7 @@ const byId = (id: string) => {
 // عقب‌افتاده: معوق روز بررسی > 0
 // جاری: باقی
 {
-  const count = (s: LoanState) => loans.filter((l) => loanStateFor(l, ERA_START.year, ERA_START.month, TODAY) === s).length;
+  const count = (s: LoanState) => loans.filter((l) => loanStateFor(l, ERA_START.year, ERA_START.month, LOAN_REVIEW) === s).length;
   // معوق صفر: وام-09..12،14،15 → جاری ۶؛ بقیه عقب‌افتاده ۱۲؛ تسویه‌شده ۰
   assert.equal(count('settled'), 0, 'no settled loans yet');
   assert.equal(count('active'), 6, 'active loans = 09..12,14,15');
@@ -41,12 +43,12 @@ const byId = (id: string) => {
   assert.equal(LOAN_STATE_LABELS.settled, 'تسویه‌شده');
 
   // وام جاری نمونه: وام-09 (پرداخت ۳ از ۱۰، معوق صفر)
-  assert.equal(loanStateFor(byId('وام-09'), ERA_START.year, ERA_START.month, TODAY), 'active');
+  assert.equal(loanStateFor(byId('وام-09'), ERA_START.year, ERA_START.month, LOAN_REVIEW), 'active');
   // وام عقب‌افتاده نمونه: وام-01 (معوق ۳۶۰م)
-  assert.equal(loanStateFor(byId('وام-01'), ERA_START.year, ERA_START.month, TODAY), 'overdue');
-  assert.equal(loanSchedule(byId('وام-01'), ERA_START.year, ERA_START.month, TODAY).overdueAmount, 360_000_000);
+  assert.equal(loanStateFor(byId('وام-01'), ERA_START.year, ERA_START.month, LOAN_REVIEW), 'overdue');
+  assert.equal(loanSchedule(byId('وام-01'), ERA_START.year, ERA_START.month, LOAN_REVIEW).overdueAmount, 360_000_000);
   // اگر وام-09 همهٔ اقساط را بدهد → تسویه‌شده
-  assert.equal(loanStateFor({ ...byId('وام-09'), paidInstallments: 10 }, ERA_START.year, ERA_START.month, TODAY), 'settled');
+  assert.equal(loanStateFor({ ...byId('وام-09'), paidInstallments: 10 }, ERA_START.year, ERA_START.month, LOAN_REVIEW), 'settled');
   // ماندهٔ وام-09 بعد از ۳ قسط: ۷×۳۶۰م = ۲٬۵۲۰م
   assert.equal(loanSchedule(byId('وام-09'), ERA_START.year, ERA_START.month).remainingTotal, 7 * 360_000_000);
 }

@@ -77,7 +77,8 @@ if (!safavi) {
 }
 const safaviLoans = memberLoans(data, 'N014');
 check('D5: تعداد وام‌های عضو', safaviLoans.length, 4);
-const s9 = '2026-12-21';
+// پایان آذر = امروز ۱ دی (قاعدهٔ «معوق از روز بعد سررسید»)
+const s9 = '2026-12-22';
 const debt = safaviLoans.reduce((s, l) => s + loanSchedule(l, 1405, 9, s9).remainingTotal, 0);
 const overdue = safaviLoans.reduce((s, l) => s + loanSchedule(l, 1405, 9, s9).overdueAmount, 0);
 const future = safaviLoans.reduce((s, l) => s + Math.max(0, loanSchedule(l, 1405, 9, s9).remainingTotal - loanSchedule(l, 1405, 9, s9).overdueAmount), 0);
@@ -119,7 +120,7 @@ for (const [id, ghest, sudPaid, principalPaid, principalLeft, deyDue, overdueAza
     failures += 1;
     continue;
   }
-  const s = loanSchedule(loan, 1405, 9, '2026-12-21');
+  const s = loanSchedule(loan, 1405, 9, '2026-12-22');
   const sDey = loanSchedule(loan, 1405, 10, '2026-12-21');
   check(`${id} — قسط = (اصل+سود)÷اقساط`, loanInstallment(loan), ghest);
   check(`${id} — سود متناظر اقساط پرداخت‌شده (O)`, s.paidProfitPortion, sudPaid);
@@ -133,7 +134,7 @@ console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 console.log('شیت ۰۴ «گزارش وام‌ها» — جمع‌ها');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-const loans = loanReport(data, 1405, 9, '2026-12-21');
+const loans = loanReport(data, 1405, 9, '2026-12-22');
 check('B4: اصل وام‌های پرداختی (بدون وامِ داده‌شده — همان وام ۱۹)', loans.principalTotal, 45_440_000_000);
 check('D4: اصل + سود قرارداد (بدون وامِ داده‌شده)', loans.contractsTotal, 54_878_000_000);
 check('F4: مانده تا پایان اقساط (بدون وامِ داده‌شده — همان وام ۱۹)', loans.remainingTotal, 42_082_400_000 - onLoanStatus(data.settings, '2026-12-21').remaining);

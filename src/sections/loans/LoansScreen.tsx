@@ -22,13 +22,14 @@ import { downloadExcel } from '@/shared/utils/excel';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
+import { useToday } from '@/shared/utils/clock';
 import { useAuth } from '@/shared/domain/auth';
 import { LOAN_INSTALLMENT_PAY_LABELS, type LoanInstallmentPayType } from '@/shared/domain/types';
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
-import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
+import { formatJalaliShort, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
 
 const EMPTY_LOAN: LoanInput = {
   id: '',
@@ -93,7 +94,8 @@ export default function LoansScreen() {
   const [checkImage, setCheckImage] = useState<string | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
-  const report = useMemo(() => loanReport(data, year, month), [data, year, month]);
+  const today = useToday();
+  const report = useMemo(() => loanReport(data, year, month, today), [data, year, month, today]);
 
   // جستجو در فهرست وام‌ها (نام، شماره وام، کد عضو) — عضو فقط وام‌های خودش را می‌بیند
   const [loanQuery, setLoanQuery] = useState('');
@@ -121,11 +123,11 @@ export default function LoansScreen() {
     () =>
       role === 'member'
         ? visibleLoans.reduce(
-            (s, { loan }) => s + loanPenalty(loan, data.settings.latePenaltyRialPerMonth, todayISO(), data.installmentReceipts),
+            (s, { loan }) => s + loanPenalty(loan, data.settings.latePenaltyRialPerMonth, today, data.installmentReceipts),
             0,
           )
         : 0,
-    [visibleLoans, data, role],
+    [visibleLoans, data, role, today],
   );
   const myOverdue = useMemo(
     () => (role === 'member' ? visibleLoans.reduce((s, { schedule }) => s + schedule.overdueAmount, 0) : 0),
