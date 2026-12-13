@@ -128,6 +128,51 @@ export function PdfButton({
  * سربرگ خروجی (استاندارد چاپ A4): لوگو کنار نام صندوق، عنوان گزارش و تاریخ
  * (چیدمان جمع‌وجور راست‌چین — مثل نسخه‌های قبلی) + خط تزئینی دو رنگ زیر آن.
  */
+/**
+ * خلاصهٔ سربرگ به‌صورت جدول مرتب: هر «برچسب: مقدار» داخل کادر کوچک (دو ستونه)،
+ * بقیهٔ متن‌ها تمام‌عرض. جدا کننده‌ها: خط جدید یا «·».
+ */
+function HeaderFacts({ text }: { text: string }) {
+  const parts = text
+    .split(/\n| · /)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return (
+    <View style={{ alignSelf: 'stretch', flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+      {parts.map((part, i) => {
+        const colon = part.indexOf(':');
+        if (colon < 0) {
+          return (
+            <ThemedText key={`hf${i}`} type="small" themeColor="textSecondary" style={{ width: '100%' }}>
+              {part}
+            </ThemedText>
+          );
+        }
+        return (
+          <View
+            key={`hf${i}`}
+            style={{
+              width: '48%',
+              borderWidth: 1,
+              borderColor: '#d1d5db',
+              borderRadius: 6,
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              gap: 1,
+            }}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {part.slice(0, colon).trim()}
+            </ThemedText>
+            <ThemedText type="smallBold" style={{ flexShrink: 1 }}>
+              {part.slice(colon + 1).trim()}
+            </ThemedText>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 export function ExportHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={{ gap: 4, alignItems: 'flex-end' }}>
@@ -136,11 +181,7 @@ export function ExportHeader({ title, subtitle }: { title: string; subtitle?: st
         <ThemedText style={{ fontSize: 18, fontWeight: '800' }}>{FUND_NAME}</ThemedText>
       </View>
       <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>{title}</ThemedText>
-      {subtitle ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          {subtitle}
-        </ThemedText>
-      ) : null}
+      {subtitle ? <HeaderFacts text={subtitle} /> : null}
       <ThemedText type="small" themeColor="textSecondary">
         تاریخ گزارش: {formatJalaliLong(todayISO())}
       </ThemedText>
