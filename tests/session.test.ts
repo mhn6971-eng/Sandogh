@@ -1,16 +1,16 @@
 /**
- * آزمون نشست: ۲ ساعت از ورود (بدون «مرا به خاطر بسپار») + ۵ دقیقه خروج از برنامه.
+ * آزمون نشست: ۲ ساعت بی‌فعالیتی (بدون «مرا به خاطر بسپار») + ۵ دقیقه خروج از برنامه.
  * اجرا: npx tsx tests/session.test.ts
  */
 
 import assert from 'node:assert/strict';
 
-import { BG_LOCK_MS, SESSION_MAX_MS, isBackgroundLocked, isSessionExpired } from '../src/shared/utils/session';
+import { BG_LOCK_MS, SESSION_IDLE_MS, isBackgroundLocked, isSessionExpired } from '../src/shared/utils/session';
 
-assert.equal(SESSION_MAX_MS, 2 * 60 * 60 * 1000);
+assert.equal(SESSION_IDLE_MS, 2 * 60 * 60 * 1000);
 
 const t0 = 1_000_000;
-assert.equal(isSessionExpired(t0, t0 + 60 * 60 * 1000), false); // ۱ ساعت → هنوز وارد
+assert.equal(isSessionExpired(t0, t0 + 60 * 60 * 1000), false); // ۱ ساعت بی‌فعالیتی → هنوز وارد
 assert.equal(isSessionExpired(t0, t0 + 2 * 60 * 60 * 1000 - 1), false); // یک ثانیه مانده
 assert.equal(isSessionExpired(t0, t0 + 2 * 60 * 60 * 1000), true); // دقیقاً ۲ ساعت → خروج
 assert.equal(isSessionExpired(t0, t0 + 5 * 60 * 60 * 1000), true); // بیشتر → خروج

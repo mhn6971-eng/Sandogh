@@ -2,11 +2,11 @@
  * احراز هویت — حسابدار (Admin) · مدیر (modir1/modir2) · عضو (N00x).
  * - رمز اولیهٔ مدیر/عضو: ۱۲۳۴ → با اولین ورود، تغییر رمز اجباری (۴ تا ۸ رقم).
  * - رمزها هش‌شده ذخیره می‌شوند؛ رمز خام نگه داشته نمی‌شود.
- * - بدون «مرا به خاطر بسپار»: ۲ ساعت از ورود → خروج از حساب؛ ۵ دقیقه خروج از برنامه → قفل با رمز.
+ * - بدون «مرا به خاطر بسپار»: ۲ ساعت بی‌فعالیتی → خروج از حساب؛ ۵ دقیقه خروج از برنامه → قفل با رمز.
  * - با «مرا به خاطر بسپار»: هیچ خروج یا قفل خودکاری نیست؛ فقط دکمهٔ «خروج از حساب».
  */
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { setStoreReadOnly, useApp } from './store';
@@ -30,8 +30,8 @@ export interface AuthUser {
   mustChangePassword: boolean;
   /** «مرا به خاطر بسپار» روشن است — بدون خروج یا قفل خودکار */
   remember: boolean;
-  /** لحظهٔ ورود (میلی‌ثانیه) — مبنای مهلت ۲ ساعته */
-  loggedInAt: number;
+  /** آخرین فعالیت (میلی‌ثانیه) — مبنای مهلت ۲ ساعت بی‌فعالیتی */
+  lastActiveAt: number;
 }
 
 export type LoginResult = { ok: true } | { ok: false; error: string };
@@ -58,11 +58,19 @@ function saveSession(user: AuthUser) {
   AsyncStorage.setItem(AUTH_KEY, JSON.stringify(user)).catch(() => {});
 }
 
+/** ذخیرهٔ زمان فعالیت: حداکثر هر ۶۰ ثانیه یک‌بار (تا با هر لمس، حافظه نوشته نشود) */
+const ACTIVITY_SAVE_MS = 60_000;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { data, setAccountPassword } = useApp();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [locked, setLocked] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const userRef = useRef<AuthUser | null>(null);
+  const lastSavedRef = useRef(0);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   // مدیر فقط‌خواندنی است: نوشتن‌های داده برای او در store مسدود می‌شود
   useEffect(() => {
@@ -79,22 +87,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const parsed = JSON.parse(raw) as Partial<AuthUser> | null;
           if (parsed && typeof parsed.username === 'string' && typeof parsed.role === 'string') {
             const remember = parsed.remember === true;
-            // نشست‌های قدیمی (بدون زمان ورود) از همین لحظه شمرده می‌شوند
-            const loggedInAt = typeof parsed.loggedInAt === 'number' ? parsed.loggedInAt : Date.now();
+            const storedActive = typeof parsed.lastActiveAt === 'number' ? parsed.lastActiveAt : 0;
             const restored: AuthUser = {
               username: parsed.username,
               role: (parsed.role === 'accountant' || parsed.role === 'manager' ? parsed.role : 'member') as UserRole,
               memberId: typeof parsed.memberId === 'string' ? parsed.memberId : null,
               mustChangePassword: parsed.mustChangePassword === true,
               remember,
-              loggedInAt,
+              // باز کردن برنامه خودش فعالیت است
+              lastActiveAt: Date.now(),
             };
-            if (!remember && isSessionExpired(loggedInAt, Date.now())) {
-              // ۲ ساعت از ورود گذشته و «مرا به خاطر بسپار» روشن نبوده → خروج کامل
+            if (!remember && storedActive > 0 && isSessionExpired(storedActive, Date.now())) {
+              // ۲ ساعت بی‌فعالیتی گذشته و «مرا به خاطر بسپار» روشن نبوده → خروج کامل
               AsyncStorage.removeItem(AUTH_KEY).catch(() => {});
             } else {
               setUser(restored);
               saveSession(restored);
+              lastSavedRef.current = Date.now();
               // اگر برنامه بیش از ۵ دقیقه بسته بوده، بازگشت با قفل (رمز) همراه است (فقط بدون «مرا به خاطر بسپار»).
               try {
                 const hiddenAt = Number(localStorage.getItem(HIDDEN_AT_KEY) ?? '0');
@@ -116,22 +125,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // خروج خودکار ۲ ساعت بعد از ورود (فقط بدون «مرا به خاطر بسپار»)
+  // ۲ ساعت بی‌فعالیتی (فقط بدون «مرا به خاطر بسپار»): هر لمس/کلید/اسکرول، زمان فعالیت را تازه می‌کند
   useEffect(() => {
     if (!user || user.remember || typeof window === 'undefined') return;
+    const bump = () => {
+      const current = userRef.current;
+      if (!current) return;
+      const now = Date.now();
+      current.lastActiveAt = now;
+      if (now - lastSavedRef.current >= ACTIVITY_SAVE_MS) {
+        lastSavedRef.current = now;
+        saveSession(current);
+      }
+    };
     const check = () => {
-      if (isSessionExpired(user.loggedInAt, Date.now())) {
+      const current = userRef.current;
+      if (current && !current.remember && isSessionExpired(current.lastActiveAt, Date.now())) {
         setUser(null);
         setLocked(false);
         AsyncStorage.removeItem(AUTH_KEY).catch(() => {});
       }
     };
-    check();
-    const timer = setInterval(check, 30_000);
+    const events = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll'] as const;
+    for (const e of events) window.addEventListener(e, bump, { passive: true });
     document.addEventListener('visibilitychange', check);
+    const timer = setInterval(check, 30_000);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
+      for (const e of events) window.removeEventListener(e, bump);
     };
   }, [user]);
 
@@ -204,11 +226,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           memberId: account.memberId,
           mustChangePassword: account.mustChangePassword,
           remember,
-          loggedInAt: Date.now(),
+          lastActiveAt: Date.now(),
         };
         setUser(next);
         setLocked(false);
         saveSession(next);
+        lastSavedRef.current = Date.now();
         return { ok: true };
       },
 
