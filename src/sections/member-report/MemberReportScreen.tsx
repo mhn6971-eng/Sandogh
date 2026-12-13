@@ -458,14 +458,6 @@ export default function MemberReportScreen() {
           />
           {report ? (
             <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
-              <SectionTitle>خلاصهٔ عضو</SectionTitle>
-              <SummaryTable
-                rows={[
-                  { label: 'کل واریزی‌های عضو', value: <Money value={report.totalContributions} />, strong: true },
-                  { label: 'سود قراردادی (جدا)', value: <Money value={report.memberProfit} /> },
-                  { label: 'کل واریزی + سود قراردادی', value: <Money value={report.combinedCalc} />, strong: true },
-                ]}
-              />
               {report.member.shares > 1 ? (
                 <>
                   <SectionTitle>سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
