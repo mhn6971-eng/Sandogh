@@ -939,6 +939,23 @@ export interface FundBalanceReport {
   nextMonthExpectedEnd: number;
 }
 
+/**
+ * وضعیت «هر سهم» تا ماه انتخابی — منبع واحد برای کارت موجودی و گزارش اعضا.
+ * - واریزی هر سهم = پایه + ماهانه × (۱ + ماه‌های پس از آذر)  (آذر = صفر)
+ * - ارزش هر سهم = (موجودی حساب + طلب اقساط باقی‌مانده) ÷ کل سهم‌ها — بدون کسر هزینه‌ها
+ * - سود هر سهم = ارزش هر سهم − واریزی هر سهم
+ */
+export function perSharePosition(data: AppData, year: number, month: number, today: ISODate = todayISO()) {
+  const report = fundBalanceReport(data, ERA_START.year, ERA_START.month, today);
+  const totalShares = data.members.reduce((s, m) => s + m.shares, 0);
+  const activeMembers = data.members.filter((m) => m.status === 'active').length;
+  const monthsSinceAzar = Math.max(0, year * 12 + month - (ERA_START.year * 12 + ERA_START.month));
+  const contrib = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare * (1 + monthsSinceAzar);
+  const value = totalShares > 0 ? Math.round((report.announcedBalance + report.remainingInstallmentsTotal) / totalShares) : 0;
+  const netProfit = value - contrib;
+  return { totalShares, activeMembers, contrib, value, netProfit };
+}
+
 export function fundBalanceReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): FundBalanceReport {
   const loans = loanReport(data, year, month, today);
   const announcedBalance = data.settings.announcedAccountBalance;

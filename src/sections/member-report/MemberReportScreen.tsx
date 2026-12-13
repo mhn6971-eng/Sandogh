@@ -20,7 +20,7 @@ import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, perSharePosition, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
 import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -109,6 +109,8 @@ export default function MemberReportScreen() {
     [data, selectedId, year, month],
   );
 
+  // هر سهم تا ماه انتخابی — همان منطق کارت «هر سهم» صفحهٔ موجودی
+  const perShare = useMemo(() => perSharePosition(data, year, month), [data, year, month]);
   const ledger: LedgerReport | null = useMemo(
     () => (report ? memberLedger(data, report.member, todayISO()) : null),
     [data, report],
@@ -271,6 +273,14 @@ export default function MemberReportScreen() {
           <EmptyState title="عضوی انتخاب نشده" message="یک عضو را انتخاب کنید تا گزارش دقیق او نمایش داده شود." />
         ) : (
           <View style={{ gap: Spacing.three }}>
+            <Card style={{ gap: Spacing.two }}>
+              <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
+              <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)`} />
+              <InfoRow label="واریزی هر سهم" value=<Money value={perShare.contrib} /> strong tone={theme.primary} />
+              <InfoRow label="سود هر سهم" value=<Money value={perShare.netProfit} /> strong tone={theme.primary} />
+              <InfoRow label="ارزش هر سهم" value=<Money value={perShare.value} /> />
+            </Card>
+
             <Card style={{ gap: Spacing.two }}>
               <SectionTitle>📈 جمع‌بندی عضو و کیف پول — از ابتدا تا الان</SectionTitle>
               <InfoRow label="کل واریزی‌ها (پایه + واریزهای تأییدشده)" value=<Money value={report.totalContributions} /> />
@@ -439,6 +449,9 @@ export default function MemberReportScreen() {
                   { label: 'کل واریزی‌های عضو', value: <Money value={report.totalContributions} />, strong: true },
                   { label: 'سود قراردادی (جدا)', value: <Money value={report.memberProfit} /> },
                   { label: 'کل واریزی + سود قراردادی', value: <Money value={report.combinedCalc} />, strong: true },
+                  { label: 'هر سهم: واریزی', value: <Money value={perShare.contrib} /> },
+                  { label: 'هر سهم: سود', value: <Money value={perShare.netProfit} /> },
+                  { label: 'هر سهم: ارزش', value: <Money value={perShare.value} /> },
                 ]}
               />
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>

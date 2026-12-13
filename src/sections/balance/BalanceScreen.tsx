@@ -16,6 +16,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import {
   ERA_START,
+  perSharePosition,
   cashReconciliation,
   fundBalanceReport,
   monthlyReport,
@@ -84,16 +85,11 @@ export default function BalanceScreen() {
   }, [fundTx, selRows, txYear, txMonth]);
   const t = isoToJalali(todayStr);
   const month = useMemo(() => monthlyReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
-  const totalShares = data.members.reduce((s2, m) => s2 + m.shares, 0);
-  // کل واریزیِ هر سهم تا این ماه = پایه (۹۵٬۵۰۰) + ماهانه (۴٬۰۰۰) × ماه‌های پس از آذر (آذر = صفر) — طبق قاعدهٔ صندوق
-  const monthsSinceAzar = Math.max(0, t.jy * 12 + t.jm - (ERA_START.year * 12 + ERA_START.month));
-  const perShareBase = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare;
-  const perShareContrib = perShareBase + data.settings.monthlyRatePerShare * monthsSinceAzar;
-  // ارزش هر سهم = (موجودی حساب + طلب اقساط باقی‌مانده) ÷ تعداد سهم — بدون کسر هزینه‌ها
-  const perShareValue = totalShares > 0 ? Math.round((report.announcedBalance + report.remainingInstallmentsTotal) / totalShares) : 0;
-  // سود هر سهم = ارزش هر سهم − کل واریزی هر سهم
-  const perShareNetProfit = perShareValue - perShareContrib;
-  const activeMembers = data.members.filter((m) => m.status === 'active').length;
+  // هر سهم تا این ماه — منبع واحد: perSharePosition (همان عددهای گزارش اعضا)
+  const { totalShares, activeMembers, contrib: perShareContrib, value: perShareValue, netProfit: perShareNetProfit } = useMemo(
+    () => perSharePosition(data, t.jy, t.jm, todayStr),
+    [data, t.jy, t.jm, todayStr],
+  );
   // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
   const loansGiven = report.remainingInstallmentsTotal;
   const fundTotal = report.announcedBalance + loansGiven;
@@ -167,8 +163,8 @@ export default function BalanceScreen() {
           <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
           <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)`} />
           <InfoRow label="واریزی هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
-          <InfoRow label="ارزش هر سهم" value=<Money value={perShareValue} /> />
           <InfoRow label="سود هر سهم" value=<Money value={perShareNetProfit} /> strong tone={theme.primary} />
+          <InfoRow label="ارزش هر سهم" value=<Money value={perShareValue} /> />
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
