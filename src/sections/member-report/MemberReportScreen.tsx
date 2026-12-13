@@ -26,7 +26,7 @@ import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/do
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { formatNumber, formatRial, formatRialOnly, formatTomanHuman, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRial, formatRialOnly, toFaDigits } from '@/shared/utils/format';
 import { alertDialog } from '@/shared/utils/dialog';
 import { formatJalaliShort, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
@@ -115,15 +115,9 @@ export default function MemberReportScreen() {
   const perShare = useMemo(() => perSharePosition(data, year, month), [data, year, month]);
   // برای عددهای بلند: خط اول تومان با کلمات (خوانا)، خط دوم ریال
   // ترتیب مثل بقیهٔ برنامه: اول ریال (درشت)، زیرش تومان
+  // همان قالب Money بقیهٔ برنامه (ریال درشت + تومان ریز و کم‌رنگ) — یکسان با کارت «هر سهم» صفحهٔ موجودی
   const moneyBoth = (v: number, strong = false) => (
-    <View style={{ alignItems: 'flex-end' }}>
-      <ThemedText type={strong ? 'smallBold' : 'small'} style={strong ? { color: theme.primary } : undefined}>
-        {formatRialOnly(v)}
-      </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {formatTomanHuman(v)}
-      </ThemedText>
-    </View>
+    <Money value={v} style={strong ? { color: theme.primary } : undefined} />
   );
   const ledger: LedgerReport | null = useMemo(
     () => (report ? memberLedger(data, report.member, today) : null),
