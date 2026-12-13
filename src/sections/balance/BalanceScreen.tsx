@@ -4,14 +4,14 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountText, AmountField, AppButton, Card, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
-import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import {
@@ -22,7 +22,6 @@ import {
   monthlyReport,
 } from '@/shared/domain/calc';
 import { annualReport } from '@/shared/domain/charts';
-import { fundLedger, groupLedgerByMonth, type FundLedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
@@ -55,34 +54,9 @@ export default function BalanceScreen() {
   const [balanceText, setBalanceText] = useState('');
   const [editingPlanned, setEditingPlanned] = useState(false);
   const [plannedText, setPlannedText] = useState('');
-  const [ledgerOpen, setLedgerOpen] = useState(false);
-
   const report = useMemo(() => fundBalanceReport(data, ERA_START.year, ERA_START.month), [data]);
   // «داشبورد ماه» — ماه واقعی امروز
   const todayStr = todayISO();
-  const fundTx: FundLedgerReport = useMemo(() => fundLedger(data, todayStr), [data, todayStr]);
-  // انتخاب ماه تراکنش‌ها: null = همهٔ ماه‌ها؛ در غیر این صورت فقط همان ماه
-  const fundTxGroups = useMemo(() => groupLedgerByMonth(fundTx.rows), [fundTx]);
-  // ماه انتخابی کارت تراکنش‌ها (پیش‌فرض: ماه جاری)
-  const [txYear, setTxYear] = useState<number>(() => isoToJalali(todayStr).jy);
-  const [txMonth, setTxMonth] = useState<number>(() => isoToJalali(todayStr).jm);
-  const ymIndex = (y: number, m: number) => y * 12 + m;
-  const selRows = useMemo(() => fundTx.rows.filter((r) => r.year === txYear && r.month === txMonth), [fundTx, txYear, txMonth]);
-  const selSummary = useMemo(() => {
-    const target = ymIndex(txYear, txMonth);
-    const start = fundTx.rows.filter((r) => ymIndex(r.year, r.month) < target).reduce((s2, r) => s2 + r.balanceDelta, 0);
-    const sumOf = (kind: string, pick: (r: (typeof selRows)[number]) => number) =>
-      selRows.filter((r) => r.kind === kind).reduce((s2, r) => s2 + pick(r), 0);
-    const delta = selRows.reduce((s2, r) => s2 + r.balanceDelta, 0);
-    return {
-      start,
-      deposits: sumOf('deposit', (r) => r.amount),
-      profit: sumOf('installment_profit', (r) => r.balanceDelta),
-      expenses: sumOf('expense', (r) => r.amount),
-      bankPaid: sumOf('bank_installment', (r) => r.amount),
-      end: start + delta,
-    };
-  }, [fundTx, selRows, txYear, txMonth]);
   const t = isoToJalali(todayStr);
   const month = useMemo(() => monthlyReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
   // هر سهم تا این ماه — منبع واحد: perSharePosition (همان عددهای گزارش اعضا)
@@ -167,58 +141,7 @@ export default function BalanceScreen() {
           <InfoRow label="ارزش هر سهم" value=<Money value={perShareValue} /> />
         </Card>
 
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>📖 تراکنش‌های صندوق</SectionTitle>
-          <MonthYearPicker
-            year={txYear}
-            month={txMonth}
-            onChange={(y, m) => {
-              setTxYear(y);
-              setTxMonth(m);
-            }}
-          />
-          <InfoRow label="موجودی ابتدای ماه" value=<Money value={selSummary.start} /> />
-          <InfoRow label="واریز تأییدشده" value=<Money value={selSummary.deposits} /> />
-          <InfoRow label="سود اقساط وصول‌شده" value=<Money value={selSummary.profit} /> />
-          <InfoRow label="هزینه‌ها" value=<Money value={selSummary.expenses} /> tone={theme.danger} />
-          <InfoRow label="اقساط بانک پرداخت‌شده" value=<Money value={selSummary.bankPaid} /> tone={theme.danger} />
-          <InfoRow label="موجودی پایان ماه" value=<Money value={selSummary.end} /> strong tone={theme.primary} />
-          <SectionTitle>ردیف‌های {JALALI_MONTHS[txMonth - 1]} {toFaDigits(txYear)}</SectionTitle>
-          {selRows.length === 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">تراکنشی برای این ماه ثبت نشده است.</ThemedText>
-          ) : (
-            selRows.map((r, i) => (
-              <View key={`sr${i}`} style={styles.ledgerRow}>
-                <ThemedText type="small" style={{ width: '62%' }}>
-                  {r.label}
-                </ThemedText>
-                <ThemedText
-                  type="smallBold"
-                  style={{ width: '38%', textAlign: 'left', color: r.balanceDelta > 0 ? theme.primary : r.balanceDelta < 0 ? theme.danger : theme.textSecondary }}>
-                  {r.balanceDelta === 0 ? '—' : `${r.balanceDelta > 0 ? '+' : '−'} ${formatRial(Math.abs(r.balanceDelta))}`}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%' }}>
-                  {r.dateLabel} · موجودی بعد از ردیف: {formatRial(r.balanceAfter)}
-                </ThemedText>
-              </View>
-            ))
-          )}
-          <InfoRow label="موجودی کل صندوق (تا امروز)" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
-          <AppButton label="📖 همهٔ تراکنش‌ها (همهٔ ماه‌ها)" variant="secondary" onPress={() => setLedgerOpen(true)} />
-          <AppButton
-            label="📊 خروجی اکسل تراکنش‌ها"
-            variant="ghost"
-            onPress={() =>
-              downloadExcel('sandogh-fund-ledger', [
-                {
-                  title: 'تراکنش‌های موجودی کل صندوق',
-                  headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در موجودی (ریال)', 'مانده (ریال)', 'وضعیت'],
-                  rows: fundTx.rows.map((r) => [r.dateLabel, r.label, String(r.amount), String(r.balanceDelta), String(r.balanceAfter), r.status]),
-                },
-              ])
-            }
-          />
-        </Card>
+        <AppButton label="📖 تراکنش‌های صندوق" variant="secondary" onPress={() => router.push('/fund-transactions')} />
 
         <AppButton
           label={showDetails ? '🔍 بستن جزئیات بیشتر' : '🔍 جزئیات بیشتر (اختیاری)'}
@@ -380,84 +303,11 @@ export default function BalanceScreen() {
       </ScrollView>
 
       {/* همهٔ تراکنش‌های موجودی کل — با جزئیات */}
-      <Modal visible={ledgerOpen} animationType="slide" onRequestClose={() => setLedgerOpen(false)}>
-        <SafeAreaView edges={['top', 'bottom']} style={[styles.modalContainer, { backgroundColor: theme.background }]}>
-          <View style={styles.modalHeader}>
-            <ThemedText type="subtitle">تراکنش‌های موجودی کل</ThemedText>
-            <AppButton label="بستن" variant="ghost" onPress={() => setLedgerOpen(false)} />
-          </View>
-          <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
-            {fundTxGroups.map((g) => {
-              const delta = g.rows.reduce((s, r) => s + r.balanceDelta, 0);
-              return (
-                <View key={`m-${g.year}-${g.month}`}>
-                  <View style={[styles.ledgerMonth, { backgroundColor: theme.backgroundSelected }]}>
-                    <ThemedText type="smallBold" style={{ width: '100%' }}>
-                      {JALALI_MONTHS[g.month - 1]} {toFaDigits(g.year)} — {toFaDigits(g.rows.length)} ردیف · خالص:{' '}
-                      {delta >= 0 ? '+' : '−'} {formatRial(Math.abs(delta))} · ماندهٔ پایان ماه: {formatRial(g.rows[g.rows.length - 1].balanceAfter)}
-                    </ThemedText>
-                  </View>
-                  {g.rows.map((r, i) => (
-                    <View key={`${r.dateLabel}-${r.kind}-${i}`} style={styles.ledgerRow}>
-                      <ThemedText type="small" themeColor="textSecondary" style={{ width: '22%' }}>
-                        {r.dateLabel}
-                      </ThemedText>
-                      <ThemedText type="small" style={{ width: '48%' }}>
-                        {r.label}
-                      </ThemedText>
-                      <ThemedText type="small" style={{ width: '26%', textAlign: 'left', color: r.balanceDelta > 0 ? theme.primary : r.balanceDelta < 0 ? theme.danger : theme.textSecondary }}>
-                        {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
-                        {formatRial(r.amount)}
-                      </ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
-                        مانده: {formatRial(r.balanceAfter)} — {r.status}
-                      </ThemedText>
-                    </View>
-                  ))}
-                </View>
-              );
-            })}
-            <View style={{ marginTop: Spacing.two, gap: Spacing.one }}>
-              <InfoRow label="ماندهٔ اولیه (پایهٔ اعضا)" value=<Money value={fundTx.totals.opening} /> />
-              <InfoRow label="واریزهای تأییدشده" value=<Money value={fundTx.totals.deposits} /> />
-              <InfoRow label="سودِ اقساط وصول‌شده" value=<Money value={fundTx.totals.profitCollected} /> />
-              <InfoRow label="هزینه‌ها" value=<Money value={fundTx.totals.expenses} /> tone={theme.danger} />
-              <InfoRow label="اقساط بانکِ پرداخت‌شده" value=<Money value={fundTx.totals.bankPaid} /> tone={theme.danger} />
-              <InfoRow label="موجودی کل" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
-            </View>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  modalContainer: { flex: 1 },
-  modalHeader: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  ledgerMonth: {
-    flexDirection: 'row-reverse',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
-    borderRadius: 8,
-    marginTop: Spacing.two,
-  },
-  ledgerRow: {
-    flexDirection: 'row-reverse',
-    flexWrap: 'wrap',
-    gap: Spacing.one,
-    paddingVertical: Spacing.one,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(127,127,127,0.2)',
-    alignItems: 'flex-start',
-  },
   reviewRow: {
     flexDirection: 'row-reverse',
     flexWrap: 'wrap',
