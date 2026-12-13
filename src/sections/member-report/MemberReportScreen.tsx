@@ -279,21 +279,18 @@ export default function MemberReportScreen() {
               <InfoRow label="واریزی هر سهم" value=<Money value={perShare.contrib} /> strong tone={theme.primary} />
               <InfoRow label="سود هر سهم" value=<Money value={perShare.netProfit} /> strong tone={theme.primary} />
               <InfoRow label="ارزش هر سهم" value=<Money value={perShare.value} /> />
+              <SectionTitle>سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
+              <InfoRow label="واریزی سهم‌های عضو" value=<Money value={perShare.contrib * report.member.shares} /> />
+              <InfoRow label="سود سهم‌های عضو" value=<Money value={perShare.netProfit * report.member.shares} /> />
+              <InfoRow label="ارزش سهم‌های عضو" value=<Money value={perShare.value * report.member.shares} /> />
             </Card>
 
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 جمع‌بندی عضو و کیف پول — از ابتدا تا الان</SectionTitle>
-              <InfoRow label="کل واریزی‌ها (پایه + واریزهای تأییدشده)" value=<Money value={report.totalContributions} /> />
-              <InfoRow label="سود کل (قراردادی + تقسیمی)" value=<Money value={report.totalProfitAll} /> />
-              <InfoRow label="موجودی کلی (واریزی + سود)" value=<Money value={report.combinedWithOnLoan} /> strong tone={theme.primary} />
+              <SectionTitle>📖 تراکنش‌ها و وضعیت عضو</SectionTitle>
               {ledger ? (
                 <>
                   <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> tone={theme.warning} />
                   <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
-                  <ThemedText type="small" themeColor="textSecondary">
-                    وام بدهی است و روی «کل واریزی‌ها» اثر ندارد؛ واریزِ در انتظار و کسری‌ها جدا نشان داده می‌شوند.
-                    جزئیات هر وام در بخش «وام‌های دریافتی (بدهی به صندوق)» همین گزارش است.
-                  </ThemedText>
                   <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
                     <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
                     <AppButton
@@ -440,18 +437,35 @@ export default function MemberReportScreen() {
 
         {/* ناحیهٔ خروجی PDF — خارج از صفحه؛ خلاصه + ریز ماه‌ها */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
-          <ExportHeader title={`گزارش عضو — ${report?.member.fullName ?? ''}`} />
+          <ExportHeader
+            title={`گزارش عضو — ${report?.member.fullName ?? ''}`}
+            subtitle={`کد عضو: ${toFaDigits(report?.member.code ?? '')} · ${toFaDigits(report?.member.shares ?? 0)} سهم · ماه ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+          />
           {report ? (
             <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
+              <SectionTitle>خلاصهٔ عضو</SectionTitle>
               <SummaryTable
                 rows={[
-                  { label: 'ماه انتخابی', value: `${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}` },
                   { label: 'کل واریزی‌های عضو', value: <Money value={report.totalContributions} />, strong: true },
                   { label: 'سود قراردادی (جدا)', value: <Money value={report.memberProfit} /> },
                   { label: 'کل واریزی + سود قراردادی', value: <Money value={report.combinedCalc} />, strong: true },
-                  { label: 'هر سهم: واریزی', value: <Money value={perShare.contrib} /> },
-                  { label: 'هر سهم: سود', value: <Money value={perShare.netProfit} /> },
-                  { label: 'هر سهم: ارزش', value: <Money value={perShare.value} /> },
+                ]}
+              />
+              <SectionTitle>هر سهم تا این ماه</SectionTitle>
+              <SummaryTable
+                rows={[
+                  { label: 'تعداد سهم فعال صندوق', value: `${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)` },
+                  { label: 'واریزی هر سهم', value: <Money value={perShare.contrib} /> },
+                  { label: 'سود هر سهم', value: <Money value={perShare.netProfit} /> },
+                  { label: 'ارزش هر سهم', value: <Money value={perShare.value} /> },
+                ]}
+              />
+              <SectionTitle>سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
+              <SummaryTable
+                rows={[
+                  { label: 'واریزی سهم‌های عضو', value: <Money value={perShare.contrib * report.member.shares} /> },
+                  { label: 'سود سهم‌های عضو', value: <Money value={perShare.netProfit * report.member.shares} /> },
+                  { label: 'ارزش سهم‌های عضو', value: <Money value={perShare.value * report.member.shares} />, strong: true },
                 ]}
               />
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
