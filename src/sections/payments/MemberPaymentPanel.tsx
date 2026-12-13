@@ -39,7 +39,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
 
   // نقش‌ها: حسابدار = همه‌چیز · مدیر = فقط تأیید واریز · عضو = ثبت واریز خودش
   const role = user?.role ?? 'member';
-  const canApprove = role === 'accountant' || role === 'manager';
+  const canApprove = role === 'accountant';
   const canEdit = role === 'accountant';
   const canAdd = role === 'accountant' || role === 'member';
 

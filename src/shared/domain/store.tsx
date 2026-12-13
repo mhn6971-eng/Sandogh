@@ -13,6 +13,7 @@ import { planSync, cloudGet, cloudPost } from '@/shared/utils/cloud';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
+import { alertDialog } from '@/shared/utils/dialog';
 import type { AppData, Expense, InstallmentReceipt, Loan, LoanCheck, LoanInstallmentPayType, Member, Payment, PaymentMethod, PaymentReview } from './types';
 
 export interface MemberInput {
@@ -185,6 +186,19 @@ function nextMemberCode(members: Member[]): string {
   return `N${String(max + 1).padStart(3, '0')}`;
 }
 
+/** حالت فقط‌خواندنی برای نقش «مدیر» — AuthProvider با ورود/خروج این را تنظیم می‌کند */
+let storeReadOnly = false;
+export function setStoreReadOnly(value: boolean): void {
+  storeReadOnly = value;
+}
+const READ_ONLY_MESSAGE = 'این بخش فقط‌خواندنی است؛ تغییر را فقط حسابدار می‌تواند انجام دهد.';
+/** نوشتن‌ها برای مدیر: اگر فقط‌خواندنی باشد، پیام می‌دهد و true برمی‌گرداند (تغییری انجام نمی‌شود) */
+function blockReadOnly(): boolean {
+  if (!storeReadOnly) return false;
+  alertDialog('فقط‌خواندنی', READ_ONLY_MESSAGE);
+  return true;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => seedData());
   const [hydrated, setHydrated] = useState(false);
@@ -269,6 +283,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hydrated,
 
       addMember: (input) => {
+        if (blockReadOnly()) return undefined as unknown as Member;
         const code = nextMemberCode(data.members);
         const member: Member = {
           id: code,
@@ -307,6 +322,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       updateMember: (id, patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.map((m) => (m.id === id ? { ...m, ...patch } : m)),
@@ -314,6 +330,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       completeMemberProfile: (id, input) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.map((m) =>
@@ -331,6 +348,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       setMemberStatus: (id, status) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.map((m) =>
@@ -340,6 +358,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteMember: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.filter((m) => m.id !== id),
@@ -350,6 +369,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       addPayment: (input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         // «یک فیش را دو بار نشمار»: شمارهٔ پیگیری تکراری برای همان عضو و ماه پذیرفته نمی‌شود.
         if (input.trackingNumber) {
           const duplicate = data.payments.some(
@@ -402,6 +422,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deletePayment: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           payments: prev.payments.filter((p) => p.id !== id),
@@ -411,6 +432,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       updatePayment: (id, patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           payments: prev.payments.map((p) => (p.id === id ? { ...p, ...patch } : p)),
@@ -429,6 +451,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       setPaymentReview: (id, review) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           payments: prev.payments.map((p) =>
@@ -438,6 +461,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       addLoan: (input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         if (!input.id.trim()) return { ok: false, error: 'شماره وام لازم است.' };
         if (data.loans.some((l) => l.id === input.id.trim())) {
           return { ok: false, error: 'شماره وام تکراری است.' };
@@ -448,6 +472,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       updateLoan: (id, patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           loans: prev.loans.map((l) => (l.id === id ? { ...l, ...patch } : l)),
@@ -455,6 +480,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteLoan: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           loans: prev.loans.filter((l) => l.id !== id),
@@ -463,6 +489,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       },
       closeLoan: (id, status) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           loans: prev.loans.map((l) => (l.id === id ? { ...l, status, closedAt: todayISO() } : l)),
@@ -470,12 +497,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       addExpense: (input) => {
+        if (blockReadOnly()) return undefined as unknown as Expense;
         const expense: Expense = { id: `exp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, ...input };
         setData((prev) => ({ ...prev, expenses: [...prev.expenses, expense] }));
         return expense;
       },
 
       updateExpense: (id, patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           expenses: prev.expenses.map((e) => (e.id === id ? { ...e, ...patch } : e)),
@@ -483,10 +512,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteExpense: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, expenses: prev.expenses.filter((e) => e.id !== id) }));
       },
 
       addInstallmentReceipt: (input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
         if (!input.date || !input.trackingNumber) {
           return { ok: false, error: 'وصول واقعی فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود.' };
@@ -501,10 +532,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteInstallmentReceipt: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id) }));
       },
 
       addLoanCheck: (input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
         if (!(input.amount > 0)) return { ok: false, error: 'مبلغ چک را درست وارد کنید.' };
         const check: LoanCheck = {
@@ -516,18 +549,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteLoanCheck: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, loanChecks: prev.loanChecks.filter((c) => c.id !== id) }));
       },
 
       setAnnouncedBalance: (amount) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, settings: { ...prev.settings, announcedAccountBalance: amount } }));
       },
 
       setPlannedExpense: (amount) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, settings: { ...prev.settings, plannedExpenseNextMonth: amount } }));
       },
 
       addBalanceReview: ({ year, month, netBalance, grossBalance, by, note }) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           balanceReviews: [
@@ -547,10 +584,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       updateSettings: (patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
       },
 
       setBaleSettings: ({ token, channelId, backupChannel }) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, settings: { ...prev.settings, baleBotToken: token.trim(), baleChannelId: channelId.trim(), ...(backupChannel !== undefined ? { baleBackupChannel: backupChannel.trim() } : {}) } }));
       },
 
@@ -653,6 +692,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       decideLoanRequest: (id, status, reason) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           loanRequests: prev.loanRequests.map((r) => (r.id === id ? { ...r, status, reason } : r)),
@@ -660,6 +700,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       restoreBackup: (text) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         const parsed = parseBackup(text);
         if (!parsed.ok) return { ok: false as const, error: parsed.error };
         setData(parsed.data);
@@ -765,6 +806,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       setCloudSettings: (input) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           settings: { ...prev.settings, cloudUrl: input.url, cloudSyncToken: input.token },

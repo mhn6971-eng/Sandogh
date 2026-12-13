@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { useApp } from './store';
+import { setStoreReadOnly, useApp } from './store';
 import { bioVerify } from '@/shared/utils/bio';
 import { hashPassword, isValidPassword } from '@/shared/utils/password';
 import { isBackgroundLocked, isSessionIdle } from '@/shared/utils/session';
@@ -58,6 +58,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [locked, setLocked] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+
+  // مدیر فقط‌خواندنی است: نوشتن‌های داده برای او در store مسدود می‌شود
+  useEffect(() => {
+    setStoreReadOnly(user?.role === 'manager');
+  }, [user?.role]);
 
   useEffect(() => {
     let cancelled = false;
