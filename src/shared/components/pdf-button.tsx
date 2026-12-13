@@ -175,7 +175,7 @@ function HeaderFacts({ text }: { text: string }) {
 }
 
 /** کارت خلاصهٔ سربرگ: برچسب + مبلغ ریال + معادل تومان (مثل کارت‌های اصلی برنامه) */
-export type ExportFact = { label: string; value: number };
+export type ExportFact = { label: string; value: number; wide?: boolean };
 
 function ExportFacts({ facts }: { facts: ExportFact[] }) {
   return (
@@ -184,7 +184,7 @@ function ExportFacts({ facts }: { facts: ExportFact[] }) {
         <View
           key={`ef${i}`}
           style={{
-            width: '48%',
+            width: f.wide ? '100%' : '48%',
             borderWidth: 1,
             borderColor: '#d1d5db',
             borderRadius: 6,

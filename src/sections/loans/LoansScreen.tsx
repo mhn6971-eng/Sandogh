@@ -446,9 +446,6 @@ export default function LoansScreen() {
               value={report.collectedThisMonth === null ? 'ثبت نشده' : <Money value={report.collectedThisMonth} />}
             />
           </View>
-          <ThemedText type="small" themeColor="textSecondary">
-            ☝ وامِ داده‌شدهٔ صندوق همان وام ۱۹ است و فقط یک‌بار شمرده می‌شود.
-          </ThemedText>
         </Card>
         )}
 
@@ -719,10 +716,11 @@ export default function LoansScreen() {
           <ExportHeader
             title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
             facts={[
-              { label: 'اصل وام‌ها', value: report.principalTotal },
-              { label: 'سود قراردادها', value: report.contractsTotal },
-              { label: 'مانده', value: report.remainingTotal },
-              { label: 'معوق', value: report.overdueTotal },
+              { label: 'جمع قراردادها (اصل + سود)', value: report.contractsTotal, wide: true },
+              { label: 'اصل وام‌های پرداختی', value: report.principalTotal },
+              { label: 'قسط مقرر این ماه', value: report.dueInMonthTotal },
+              { label: 'معوق تا امروز', value: report.overdueTotal },
+              { label: 'وصول با فیش تاریخ‌دار', value: report.collectedThisMonth ?? 0 },
             ]}
           />
           <View {...pdfHeadMarker} style={styles.exportHeadRow}>
