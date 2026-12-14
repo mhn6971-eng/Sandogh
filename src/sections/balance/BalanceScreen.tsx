@@ -20,6 +20,7 @@ import {
   cashReconciliation,
   fundBalanceReport,
   monthlyReport,
+  loanReport,
 } from '@/shared/domain/calc';
 import { annualReport } from '@/shared/domain/charts';
 import { downloadExcel } from '@/shared/utils/excel';
@@ -66,8 +67,8 @@ export default function BalanceScreen() {
     [data, t.jy, t.jm, todayStr],
   );
   // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
-  const loansGiven = report.remainingInstallmentsTotal;
-  const fundTotal = report.announcedBalance + loansGiven;
+  // معوق امروز — از همان گزارش وام‌ها (ماه و امروز جاری)
+  const loansToday = useMemo(() => loanReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
   const showReconciliation = () => {
     const rec = cashReconciliation(data, todayStr);
     alertDialog(
@@ -103,6 +104,7 @@ export default function BalanceScreen() {
           </View>
         </ScreenHeader>
 
+        {/* ۱) موجودی پول صندوق */}
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>💰 موجودی صندوق</SectionTitle>
           <InfoRow label="مانده در حساب صندوق" value=<Money value={report.announcedBalance} /> />
@@ -123,23 +125,34 @@ export default function BalanceScreen() {
           {editing ? (
             <AmountField label="مانده در حساب صندوق (ریال)" value={balanceText} onChangeText={setBalanceText} keyboardType="number-pad" />
           ) : null}
-          <InfoRow label="وام‌های داده‌شده (اصل + سود)" value=<Money value={loansGiven} /> />
-          <InfoRow label="مجموع (موجودی صندوق)" value=<Money value={fundTotal} /> strong tone={theme.primary} />
+          <InfoRow label="جمع هزینه‌ها" value=<Money value={report.expensesTotal} /> tone={theme.danger} />
+          <InfoRow label="موجودی خالص" value=<Money value={report.netBalance} /> strong tone={theme.primary} />
         </Card>
 
+        {/* ۲) وام‌ها و اقساط — جدا از پول حساب */}
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>🏦 وام‌ها و اقساط</SectionTitle>
+          <InfoRow label="موجودی وام‌ها (اصل بازپرداخت‌نشده)" value=<Money value={report.unpaidPrincipalTotal} /> />
+          <InfoRow label="اقساط باقی‌مانده نزد اعضا (اصل + سود)" value=<Money value={report.remainingInstallmentsTotal} /> />
+          <InfoRow label="معوق تا امروز" value=<Money value={loansToday.overdueTotal} /> tone={theme.danger} />
+          <InfoRow label="سود کل قراردادها" value=<Money value={report.totalProfitContracts} /> />
+        </Card>
+
+        {/* ۳) سود و واریزی کل هر سهم — جدا */}
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>👤 سود و واریزی کل هر سهم</SectionTitle>
+          <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)`} />
+          <InfoRow label="واریزی کل هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
+          <InfoRow label="سود کل هر سهم" value=<Money value={perShareNetProfit} /> strong tone={theme.primary} />
+          <InfoRow label="ارزش هر سهم" value=<Money value={perShareValue} /> />
+        </Card>
+
+        {/* ۴) گردش ماه جاری */}
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>📅 واریز ماهانه — {JALALI_MONTHS[t.jm - 1]} {toFaDigits(t.jy)}</SectionTitle>
           <InfoRow label="واریز مقرر این ماه" value=<Money value={month.totalDue} /> />
           <InfoRow label="واریزی انجام‌شدهٔ این ماه" value=<Money value={month.totalPaid} /> strong tone={theme.primary} />
           <AppButton label="🔄 تطبیق حساب (مغایرت‌گیری)" variant="ghost" onPress={showReconciliation} />
-        </Card>
-
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
-          <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)`} />
-          <InfoRow label="واریزی هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
-          <InfoRow label="سود هر سهم" value=<Money value={perShareNetProfit} /> strong tone={theme.primary} />
-          <InfoRow label="ارزش هر سهم" value=<Money value={perShareValue} /> />
         </Card>
 
         <AppButton label="📖 تراکنش‌های صندوق" variant="secondary" onPress={() => router.push('/fund-transactions')} />
@@ -177,36 +190,51 @@ export default function BalanceScreen() {
                 keyboardType="number-pad"
               />
             ) : null}
-            <InfoRow label="اقساط وام صندوق (ماهانه)" value={report.fundLoanInstallmentNextMonth > 0 ? <Money value={report.fundLoanInstallmentNextMonth} /> : '—'} />
             <InfoRow label="پول احتمالیِ آخر ماه بعد" value=<Money value={report.nextMonthExpectedEnd} /> />
             <InfoRow label="حساب احتمالی اگر همهٔ اقساط مانده برسند" value=<Money value={report.accountIfAllRemainingArrive} /> />
-            <InfoRow label="جمع هزینه‌های ثبت‌شده" value=<Money value={report.expensesTotal} /> />
-            <InfoRow label="بدهی باقیماندهٔ وام صندوق" value=<Money value={report.fundLoanRemainingTotal} /> tone={theme.danger} />
             <InfoRow label="سود متناظر اقساط پرداخت‌شده" value=<Money value={report.paidProfitPortionTotal} /> />
-            <InfoRow label="اصل طلبِ بازپرداخت‌نشده" value=<Money value={report.unpaidPrincipalTotal} /> />
             <ThemedText type="small" themeColor="textSecondary">
               «پیش‌بینی» است، نه وصول قطعی. ماندهٔ اعلامی مبنای ثابت است و واریزی/اقساط ماه دوباره به آن اضافه نمی‌شود.
             </ThemedText>
           </Card>
         ) : null}
 
+        {/* خروجی PDF — چهار بخش جدا */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
-          <ExportHeader title="موجودی ماه بعد" subtitle="پول حساب با طلب از وام‌گیرندگان فرق دارد" />
+          <ExportHeader title="گزارش موجودی صندوق" subtitle={`وضعیت تا ${formatJalaliShort(todayStr)}`} />
+          <SectionTitle>موجودی صندوق</SectionTitle>
           <SummaryTable
             rows={[
-              { label: 'پول در حساب‌ها (اعلامی)', value: <Money value={report.announcedBalance} /> },
-              { label: 'اقساط باقی‌مانده نزد مردم', value: <Money value={report.remainingInstallmentsTotal} /> },
+              { label: 'مانده در حساب صندوق', value: <Money value={report.announcedBalance} /> },
+              { label: 'جمع هزینه‌ها', value: <Money value={report.expensesTotal} />, tone: theme.danger },
+              { label: 'موجودی خالص', value: <Money value={report.netBalance} />, strong: true },
+            ]}
+          />
+          <SectionTitle>وام‌ها و اقساط</SectionTitle>
+          <SummaryTable
+            rows={[
+              { label: 'موجودی وام‌ها (اصل بازپرداخت‌نشده)', value: <Money value={report.unpaidPrincipalTotal} /> },
+              { label: 'اقساط باقی‌مانده نزد اعضا (اصل + سود)', value: <Money value={report.remainingInstallmentsTotal} /> },
+              { label: 'معوق تا امروز', value: <Money value={loansToday.overdueTotal} />, tone: theme.danger },
               { label: 'سود کل قراردادها', value: <Money value={report.totalProfitContracts} /> },
-              { label: 'سود متناظر اقساط پرداخت‌شدهٔ اعلامی', value: <Money value={report.paidProfitPortionTotal} /> },
-              { label: 'اصل طلبِ بازپرداخت‌نشده', value: <Money value={report.unpaidPrincipalTotal} /> },
-              { label: 'جمع هزینه‌ها', value: <Money value={report.expensesTotal} /> },
-              { label: 'بدهی باقیماندهٔ وام صندوق', value: <Money value={report.fundLoanRemainingTotal} />, tone: theme.danger },
-              { label: 'حساب + اصل طلب − هزینه', value: <Money value={report.balancePlusReceivables} />, strong: true },
-              { label: `پیش‌بینی ${nextMonthName}: واریز + اقساط`, value: <Money value={report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue} /> },
-              { label: 'هزینهٔ برنامه‌ایِ ثبت‌نشده', value: <Money value={report.plannedExpenseNextMonth} /> },
-              { label: 'اقساط وام صندوق (ماه بعد)', value: report.fundLoanInstallmentNextMonth > 0 ? <Money value={report.fundLoanInstallmentNextMonth} /> : '—' },
-              { label: 'پول احتمالیِ آخر ماه بعد (پس از هزینه‌ها و اقساط وام صندوق)', value: <Money value={report.nextMonthExpectedEnd} /> },
-              { label: 'حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد)', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
+            ]}
+          />
+          <SectionTitle>سود و واریزی کل هر سهم</SectionTitle>
+          <SummaryTable
+            rows={[
+              { label: 'تعداد سهم فعال', value: `${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)` },
+              { label: 'واریزی کل هر سهم', value: <Money value={perShareContrib} />, strong: true },
+              { label: 'سود کل هر سهم', value: <Money value={perShareNetProfit} />, strong: true },
+              { label: 'ارزش هر سهم', value: <Money value={perShareValue} /> },
+            ]}
+          />
+          <SectionTitle>پیش‌بینی {nextMonthName} (برآورد)</SectionTitle>
+          <SummaryTable
+            rows={[
+              { label: 'واریز + اقساط سررسید', value: <Money value={report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue} /> },
+              { label: 'هزینهٔ برنامه‌ای ثبت‌نشده', value: <Money value={report.plannedExpenseNextMonth} /> },
+              { label: 'پول احتمالیِ آخر ماه بعد', value: <Money value={report.nextMonthExpectedEnd} /> },
+              { label: 'حساب احتمالی اگر همهٔ اقساط مانده برسند', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
             ]}
           />
         </View>

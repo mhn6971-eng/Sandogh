@@ -990,9 +990,8 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
     plannedExpenseNextMonth,
     fundLoanInstallmentNextMonth,
     fundLoanRemainingTotal: fundLoanRemainingTotal(data.settings),
-    // طبق F10 شیت ۰۵ (+ اقساط وام صندوق): مانده − هزینه‌ها + واریز اعضا + اقساط سررسید − هزینهٔ برنامه‌ای − قسط وام صندوق
-    nextMonthExpectedEnd:
-      announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth - fundLoanInstallmentNextMonth,
+    // مانده − هزینه‌ها + واریز اعضا + اقساط سررسید − هزینهٔ برنامه‌ای (بدهی صندوق حذف شده؛ قسط‌ها را مدیر دستی ثبت می‌کند)
+    nextMonthExpectedEnd: announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth,
   };
 }
 
