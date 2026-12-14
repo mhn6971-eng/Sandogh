@@ -98,4 +98,8 @@ jobs:
             echo "Cloudflare secrets/variables not set — skipping backup deploy."
             exit 0
           fi
+          # حذف فاصله و خط‌های اضافهٔ احتمالی از مقادیر (هنگام کپی‌کردن)
+          CLOUDFLARE_ACCOUNT_ID="$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | tr -d '[:space:]')"
+          CF_PROJECT="$(printf '%s' "$CF_PROJECT" | tr -d '[:space:]')"
+          export CLOUDFLARE_ACCOUNT_ID
           npx --yes wrangler@4 deploy dist --name "$CF_PROJECT"
