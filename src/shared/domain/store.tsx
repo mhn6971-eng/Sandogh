@@ -171,11 +171,11 @@ export interface AppApi {
   /** تأیید/رد درخواست وام — دلیل رد برای عضو نمایش داده می‌شود */
   decideLoanRequest: (id: string, status: 'approved' | 'rejected', reason: string | null) => void;
   /** بروزرسانی و همگام‌سازی — پیام نتیجه برمی‌گرداند (override: تنظیمات تازه که هنوز ذخیره نشده) */
-  syncData: (override?: { url: string; token: string }) => Promise<string>;
+  syncData: () => Promise<string>;
   /** قبل از همگام‌سازی یک کاربر: اگر داده‌های این دستگاه مال کاربر دیگری است، پشتیبان و شروع تمیز */
   prepareForUser: (username: string) => Promise<void>;
   /** تنظیمات همگام‌سازی ابری (آدرس + توکن) */
-  setCloudSettings: (input: { url: string; token: string }) => void;
+  setCloudSettings: (input: { url: string }) => void;
 }
 
 const AppContext = createContext<AppApi | null>(null);
@@ -837,7 +837,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
-          settings: { ...prev.settings, cloudUrl: input.url, cloudSyncToken: input.token },
+          settings: { ...prev.settings, cloudUrl: input.url },
         }));
       },
     }),

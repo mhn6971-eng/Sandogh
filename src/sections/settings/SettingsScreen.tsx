@@ -159,7 +159,6 @@ function TextSizeCard() {
 function CloudCard() {
   const { data, setCloudSettings, syncData } = useApp();
   const [url, setUrl] = useState(data.settings.cloudUrl);
-  const [token, setToken] = useState(data.settings.cloudSyncToken);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -178,21 +177,13 @@ function CloudCard() {
         autoCorrect={false}
         placeholder="پیش‌فرض صندوق — بدون نیاز به تغییر"
       />
-      <TextField
-        label="توکن همگام‌سازی (سری)"
-        value={token}
-        onChangeText={(t) => { setToken(t); setSaved(false); }}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder="پیش‌فرض صندوق — بدون نیاز به تغییر"
-      />
       <View style={styles.row}>
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
           variant="primary"
           disabled={saved}
           onPress={() => {
-            setCloudSettings({ url: url.trim(), token: token.trim() });
+            setCloudSettings({ url: url.trim() });
             setSaved(true);
           }}
           style={{ flex: 1 }}
@@ -203,8 +194,8 @@ function CloudCard() {
           onPress={async () => {
             if (busy) return;
             setBusy(true);
-            setCloudSettings({ url: url.trim(), token: token.trim() });
-            const message = await syncData({ url: url.trim(), token: token.trim() });
+            setCloudSettings({ url: url.trim() });
+            const message = await syncData();
             setBusy(false);
             alertDialog('همگام‌سازی ابری', message);
           }}
