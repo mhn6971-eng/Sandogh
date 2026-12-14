@@ -71,7 +71,7 @@ jobs:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
 
-  # استقرار خودکار روی Cloudflare Pages به‌عنوان «میزبان پشتیبان» —
+  # استقرار خودکار روی Cloudflare (Worker با فایل‌های ثابت) به‌عنوان «میزبان پشتیبان» —
   # فعال‌سازی: در GitHub → Settings → Secrets: CLOUDFLARE_API_TOKEN و CLOUDFLARE_ACCOUNT_ID
   # و در Variables: CLOUDFLARE_PROJECT (نام پروژهٔ Pages). بدون این‌ها این مرحله رد می‌شود.
   deploy-cloudflare:
@@ -98,4 +98,4 @@ jobs:
             echo "Cloudflare secrets/variables not set — skipping backup deploy."
             exit 0
           fi
-          npx --yes wrangler@3 pages deploy dist --project-name "$CF_PROJECT" --branch main --commit-dirty=true
+          npx --yes wrangler@4 deploy dist --name "$CF_PROJECT"
