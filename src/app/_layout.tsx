@@ -3,7 +3,7 @@ import { Stack } from 'expo-router/stack';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/shared/domain/auth';
 import { AppProvider, useApp } from '@/shared/domain/store';
@@ -19,6 +19,7 @@ import { NewMessageModal } from '@/shared/components/new-message-modal';
 import { ReminderRunner } from '@/shared/components/reminder-runner';
 import { UpdateBanner } from '@/shared/components/update-banner';
 import { useTheme } from '@/theme/use-theme';
+import { failoverIfUnreachable } from '@/shared/domain/mirror';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -58,6 +59,12 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  // «ریداندانت»: اگر آدرس اصلی جواب نداد، خودکار به آدرس پشتیبان می‌رود (فقط وب)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    void failoverIfUnreachable(window.sessionStorage, (href) => window.location.replace(href));
+  }, []);
+
   // برنامه همیشه «روشن» است (theme.ts) — از تم دستگاه/مرورگر پیروی نمی‌کند
   // تا در حالت تاریک سیستم، رنگ‌ها به‌هم نریزد.
   return (
