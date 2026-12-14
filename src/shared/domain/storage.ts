@@ -377,6 +377,8 @@ export interface CloudMeta {
   revision: number;
   /** آیا از آخرین همگام‌سازی، تغییر محلی ثبت شده است؟ */
   dirty: boolean;
+  /** نام کاربری که این داده‌ها برای او روی دستگاه همگام شده‌اند (جلوگیری از دیدن داده‌ی کاربر دیگر) */
+  owner?: string;
 }
 
 export async function loadCloudMeta(): Promise<CloudMeta> {

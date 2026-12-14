@@ -24,6 +24,7 @@ import { useApp } from '@/shared/domain/store';
 import { alertDialog } from '@/shared/utils/dialog';
 import { normalizeDigits, toFaDigits } from '@/shared/utils/format';
 import { hashPassword, isValidPassword, PASSWORD_RULE } from '@/shared/utils/password';
+import { FEATURES } from '@/shared/config/features';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -101,6 +102,11 @@ export default function ForgotPasswordScreen() {
   };
 
   const handleSetPassword = () => {
+    if (FEATURES.SUPABASE_AUTH) {
+      alertDialog('بازیابی رمز', 'بازیابی رمز فعلاً از طریق حسابدار یا مدیر انجام می‌شود.');
+      router.replace('/');
+      return;
+    }
     const p = normalizeDigits(password).replace(/\D/g, '');
     if (!isValidPassword(p)) {
       alertDialog('رمز نامعتبر', PASSWORD_RULE);

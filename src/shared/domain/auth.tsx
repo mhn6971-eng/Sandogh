@@ -73,7 +73,7 @@ function saveSession(user: AuthUser) {
 const ACTIVITY_SAVE_MS = 60_000;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { data, setAccountPassword, syncData } = useApp();
+  const { data, setAccountPassword, syncData, prepareForUser } = useApp();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [locked, setLocked] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -161,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       remember,
       lastActiveAt: Date.now(),
     };
+    await prepareForUser(next.username).catch(() => {});
     setUser(next);
     setLocked(false);
     saveSession(next);

@@ -4,6 +4,7 @@
  * ۴) مدیریت وام‌ها (چک و ویرایش مبلغ‌ها، درصد سود، اقساط) · ۵) بله (ارسال خروجی‌ها)
  */
 
+import { FEATURES } from '@/shared/config/features';
 import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -387,7 +388,9 @@ function AccountsManager() {
               label="بازنشانی رمز"
               variant="danger"
               onPress={() =>
-                confirmDialog(
+                FEATURES.SUPABASE_AUTH
+                  ? alertDialog('بازنشانی رمز', 'بازنشانی رمز اعضا از این بخش فعلاً انجام نمی‌شود؛ با تیم فنی هماهنگ کنید.')
+                  : confirmDialog(
                   'بازنشانی رمز',
                   `رمز «${a.username}» به ۱۲۳۴ برمی‌گردد و کاربر در ورود بعدی باید رمز جدید تعریف کند؟`,
                   () => {

@@ -172,6 +172,8 @@ export interface AppApi {
   decideLoanRequest: (id: string, status: 'approved' | 'rejected', reason: string | null) => void;
   /** بروزرسانی و همگام‌سازی — پیام نتیجه برمی‌گرداند (override: تنظیمات تازه که هنوز ذخیره نشده) */
   syncData: (override?: { url: string; token: string }) => Promise<string>;
+  /** قبل از همگام‌سازی یک کاربر: اگر داده‌های این دستگاه مال کاربر دیگری است، پشتیبان و شروع تمیز */
+  prepareForUser: (username: string) => Promise<void>;
   /** تنظیمات همگام‌سازی ابری (آدرس + توکن) */
   setCloudSettings: (input: { url: string; token: string }) => void;
 }
@@ -714,6 +716,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: true as const };
       },
 
+      prepareForUser: async (username) => {
+        const meta = cloudMetaRef.current;
+        if (meta.owner === username) return;
+        // داده‌های این دستگاه مال کاربر دیگری است (یا نامشخص) → نسخهٔ پشتیبان و شروع تمیز
+        await saveConflictBackup(data).catch(() => {});
+        applyingRemoteRef.current = true;
+        setData(seedData());
+        cloudMetaRef.current = { revision: 0, dirty: false, owner: username };
+        await saveCloudMeta(cloudMetaRef.current).catch(() => {});
+      },
+
       syncData: async (override) => {
         const cloudUrl = override?.url ?? data.settings.cloudUrl;
         const token = override?.token ?? data.settings.cloudSyncToken;
@@ -751,7 +764,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const [firstClean, keptLocalPassword] = preserveEditedPasswords(rawClean, data, localAccountEditsRef.current);
             applyingRemoteRef.current = true;
             setData(firstClean);
-            cloudMetaRef.current = { revision: got.snapshot.revision, dirty: keptLocalPassword };
+            cloudMetaRef.current = { ...cloudMetaRef.current, revision: got.snapshot.revision, dirty: keptLocalPassword };
             await saveCloudMeta(cloudMetaRef.current);
             return keptLocalPassword
               ? 'اطلاعات از سرور دریافت شد ✓ — رمز جدیدِ این دستگاه به‌زودی ارسال می‌شود.'
@@ -774,7 +787,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             clean.payments = clean.payments.map((pay) => ({ ...pay, syncedAt: pay.syncedAt ?? new Date().toISOString() }));
             applyingRemoteRef.current = true;
             setData(clean);
-            cloudMetaRef.current = { revision: plan.server.revision, dirty: false };
+            cloudMetaRef.current = { ...cloudMetaRef.current, revision: plan.server.revision, dirty: false };
             await saveCloudMeta(cloudMetaRef.current);
             return 'اطلاعات از سرور دریافت شد ✓';
           }
@@ -797,7 +810,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               ? 'برخورد نسخه — چند لحظه بعد دوباره «بروزرسانی اطلاعات» را بزنید.'
               : `ارسال به سرور نشد (${posted.error}).`;
           }
-          cloudMetaRef.current = { revision: posted.revision, dirty: false };
+          cloudMetaRef.current = { ...cloudMetaRef.current, revision: posted.revision, dirty: false };
           await saveCloudMeta(cloudMetaRef.current);
           // رمزهای این نشست به سرور رسید — دیگر لازم نیست در دریافت‌های بعدی حفظ شوند
           localAccountEditsRef.current.clear();
