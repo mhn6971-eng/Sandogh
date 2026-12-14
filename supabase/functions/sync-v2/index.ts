@@ -162,12 +162,12 @@ Deno.serve(async (req) => {
     if (role === 'manager' || role === 'accountant') {
       const { accounts, ...rest } = data;
       void accounts;
-      return json({ ok: true, revision, role, data: rest });
+      return json({ ok: true, revision, role, mustChangePassword: profile.must_change_password === true, data: rest });
     }
     if (role === 'member') {
       const view = memberCode ? memberView(data, memberCode) : null;
       if (!view) return json({ ok: false, error: 'forbidden' }, 403);
-      return json({ ok: true, revision, role, data: view });
+      return json({ ok: true, revision, role, mustChangePassword: profile.must_change_password === true, data: view });
     }
     return json({ ok: false, error: 'forbidden' }, 403);
   }
