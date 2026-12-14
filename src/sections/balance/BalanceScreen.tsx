@@ -17,6 +17,7 @@ import { MaxContentWidth, Spacing } from '@/theme/theme';
 import {
   ERA_START,
   perSharePosition,
+  perSharePositionFromSummary,
   cashReconciliation,
   fundBalanceReport,
   monthlyReport,
@@ -63,8 +64,11 @@ export default function BalanceScreen() {
   const month = useMemo(() => monthlyReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
   // هر سهم تا این ماه — منبع واحد: perSharePosition (همان عددهای گزارش اعضا)
   const { totalShares, activeMembers, contrib: perShareContrib, value: perShareValue, netProfit: perShareNetProfit } = useMemo(
-    () => perSharePosition(data, t.jy, t.jm, todayStr),
-    [data, t.jy, t.jm, todayStr],
+    () =>
+      user?.role === 'member'
+        ? perSharePositionFromSummary(data.fundSummary ?? { totalShares: 0, activeMembers: 0, value: 0, asOf: '' }, data.settings, t.jy, t.jm)
+        : perSharePosition(data, t.jy, t.jm, todayStr),
+    [data, t.jy, t.jm, todayStr, user?.role],
   );
   // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
   // معوق امروز — از همان گزارش وام‌ها (ماه و امروز جاری)

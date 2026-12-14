@@ -320,6 +320,16 @@ export interface AppData {
   loanRequests: LoanRequest[];
   /** تأییدیه‌های بازبینی مانده */
   balanceReviews: BalanceReview[];
+  /** خلاصهٔ کل صندوق (بدون اطلاعات اعضا) — حسابدار/مدیر هنگام همگام‌سازی ثبت می‌کند؛ اعضا از آن «هر سهم» را می‌بینند */
+  fundSummary?: FundSummary | null;
+}
+
+export interface FundSummary {
+  totalShares: number;
+  activeMembers: number;
+  /** ارزش هر سهم (ریال) بر اساس وضعیت صندوق در تاریخ asOf */
+  value: number;
+  asOf: string;
 }
 
 /** آیا این رکورد «اعلامی» است (بدون فیش/سند)؟ */

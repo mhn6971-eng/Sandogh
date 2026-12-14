@@ -21,7 +21,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { useToday } from '@/shared/utils/clock';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, perSharePosition, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, perSharePosition, perSharePositionFromSummary, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
 import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -112,7 +112,13 @@ export default function MemberReportScreen() {
   );
 
   // هر سهم تا ماه انتخابی — همان منطق کارت «هر سهم» صفحهٔ موجودی
-  const perShare = useMemo(() => perSharePosition(data, year, month), [data, year, month]);
+  const perShare = useMemo(
+    () =>
+      user?.role === 'member'
+        ? perSharePositionFromSummary(data.fundSummary ?? { totalShares: 0, activeMembers: 0, value: 0, asOf: '' }, data.settings, year, month)
+        : perSharePosition(data, year, month),
+    [data, year, month, user?.role],
+  );
   // برای عددهای بلند: خط اول تومان با کلمات (خوانا)، خط دوم ریال
   // ترتیب مثل بقیهٔ برنامه: اول ریال (درشت)، زیرش تومان
   // همان قالب Money بقیهٔ برنامه (ریال درشت + تومان ریز و کم‌رنگ) — یکسان با کارت «هر سهم» صفحهٔ موجودی

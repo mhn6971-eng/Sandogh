@@ -277,8 +277,19 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
         .filter((a) => a.title.length > 0 || a.body.length > 0)
     : undefined;
 
+  const fs = isRecord(parsed.fundSummary) ? parsed.fundSummary : null;
+  const fundSummary = fs
+    ? {
+        totalShares: num(fs.totalShares, 0),
+        activeMembers: num(fs.activeMembers, 0),
+        value: num(fs.value, 0),
+        asOf: str(fs.asOf),
+      }
+    : null;
+
   return {
     version: 1,
+    fundSummary,
     settings: {
       ...SETTINGS,
       textSize: saved.textSize === 'large' ? ('large' as const) : ('normal' as const),

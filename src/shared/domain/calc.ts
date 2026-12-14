@@ -9,7 +9,7 @@
  * - سود قراردادی جدا از واریزی است و مبنای آن «سهم از مجموع سهم‌های صندوق» است
  */
 
-import type { AppData, InstallmentReceipt, Loan, Member, Payment } from './types';
+import type { AppData, FundSettings, FundSummary, InstallmentReceipt, Loan, Member, Payment } from './types';
 import { addJalaliMonths, isoToJalali, jalaliMonthDays, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 /** شروع دورهٔ واریز ماهانه: آذر ۱۴۰۵ */
@@ -955,6 +955,20 @@ export function perSharePosition(data: AppData, year: number, month: number, tod
   const value = totalShares > 0 ? Math.round((report.announcedBalance + report.remainingInstallmentsTotal) / totalShares) : 0;
   const netProfit = value - contrib;
   return { totalShares, activeMembers, contrib, value, netProfit };
+}
+
+/** خلاصهٔ کل صندوق برای اعضا (بدون نام یا جزئیات هیچ عضوی) */
+export function fundSummaryOf(data: AppData, today: ISODate = todayISO()): FundSummary {
+  const p = perSharePosition(data, ERA_START.year, ERA_START.month, today);
+  return { totalShares: p.totalShares, activeMembers: p.activeMembers, value: p.value, asOf: today };
+}
+
+/** «هر سهم» برای عضو: همان فرمول perSharePosition، با خلاصهٔ صندوق به‌جای کل داده */
+export function perSharePositionFromSummary(summary: FundSummary, settings: FundSettings, year: number, month: number) {
+  const monthsSinceAzar = Math.max(0, year * 12 + month - (ERA_START.year * 12 + ERA_START.month));
+  const contrib = settings.basePerShareUntilAban1405 + settings.monthlyRatePerShare * (1 + monthsSinceAzar);
+  const value = summary.value;
+  return { totalShares: summary.totalShares, activeMembers: summary.activeMembers, contrib, value, netProfit: value - contrib };
 }
 
 export function fundBalanceReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): FundBalanceReport {

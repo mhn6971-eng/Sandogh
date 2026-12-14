@@ -11,6 +11,7 @@ import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
 import { planSync, cloudGet, cloudPost, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
 import { FEATURES } from '@/shared/config/features';
+import { fundSummaryOf } from '@/shared/domain/calc';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
@@ -804,7 +805,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               return 'پشتیبانِ نسخهٔ سرور ذخیره نشد — برای اینکه چیزی از دست نرود، بازنویسی انجام نشد. فضای ذخیرهٔ دستگاه را خالی کنید و دوباره «بروزرسانی اطلاعات» را بزنید.';
             }
           }
-          const posted = await transport.post(data, plan.baseRevision);
+          const posted = await transport.post({ ...data, fundSummary: fundSummaryOf(data) }, plan.baseRevision);
           if (!posted.ok) {
             return posted.error === 'conflict'
               ? 'برخورد نسخه — چند لحظه بعد دوباره «بروزرسانی اطلاعات» را بزنید.'
