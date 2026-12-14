@@ -17,7 +17,8 @@ function check(name: string, ok: boolean): void {
 
 // ————— رمز عبور —————
 {
-  check('رمز ۴ رقمی معتبر', isValidPassword('1234'));
+  check('رمز ۶ رقمی معتبر', isValidPassword('123456'));
+  check('رمز ۴ رقمی نامعتبر (قانون جدید ۶ تا ۸)', !isValidPassword('1234'));
   check('رمز ۸ رقمی معتبر', isValidPassword('12345678'));
   check('رمز ۳ رقمی نامعتبر', !isValidPassword('123'));
   check('رمز ۹ رقمی نامعتبر', !isValidPassword('123456789'));
