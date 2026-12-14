@@ -9,8 +9,7 @@ import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
-import { planSync, cloudGet, cloudPost, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
-import { FEATURES } from '@/shared/config/features';
+import { planSync, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
 import { fundSummaryOf } from '@/shared/domain/calc';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
@@ -728,22 +727,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await saveCloudMeta(cloudMetaRef.current).catch(() => {});
       },
 
-      syncData: async (override) => {
-        const cloudUrl = override?.url ?? data.settings.cloudUrl;
-        const token = override?.token ?? data.settings.cloudSyncToken;
+      syncData: async () => {
+        const cloudUrl = data.settings.cloudUrl;
 
-        // انتقال همگام‌سازی: با ورود Supabase (sync-v2) یا توکن قدیمی (sync)
-        const sbAccess = FEATURES.SUPABASE_AUTH && cloudUrl && syncAccessProvider ? await syncAccessProvider() : null;
-        const legacyCfg = !FEATURES.SUPABASE_AUTH && token && cloudUrl ? { url: cloudUrl, token } : null;
-        const transport = FEATURES.SUPABASE_AUTH
-          ? sbAccess && cloudUrl
+        // همگام‌سازی فقط با نشست ورود Supabase (sync-v2)
+        const sbAccess = cloudUrl && syncAccessProvider ? await syncAccessProvider() : null;
+        const transport =
+          sbAccess && cloudUrl
             ? {
                 get: () => cloudGetV2(cloudUrl, sbAccess),
                 post: (d: unknown, b: number) => cloudPostV2(cloudUrl, sbAccess, d, b),
               }
-            : null
-          : legacyCfg
-            ? { get: () => cloudGet(legacyCfg), post: (d: unknown, b: number) => cloudPost(legacyCfg, d, b) }
             : null;
 
         // ————— همگام‌سازی ابری (وقتی تنظیم شده باشد) —————

@@ -332,10 +332,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       baleBackupChannel: str(saved.baleBackupChannel ?? ''),
       // ترمیم خودکار: اگر توکن/آدرس خراب شده باشد (مثلاً با فیلد مبلغ ذخیره شده)، پیش‌فرض صندوق جایگزین می‌شود
       cloudUrl: /^https?:\/\//.test(str(saved.cloudUrl)) ? str(saved.cloudUrl) : SETTINGS.cloudUrl,
-      cloudSyncToken:
-        str(saved.cloudSyncToken) && !/^\d+$/.test(str(saved.cloudSyncToken))
-          ? str(saved.cloudSyncToken)
-          : SETTINGS.cloudSyncToken,
+      // توکن ثابت دیگر استفاده نمی‌شود (حذف شد)
+      cloudSyncToken: '',
       paymentReviewers: isRecord(saved.paymentReviewers)
         ? {
             manager: str((saved.paymentReviewers as Record<string, unknown>).manager),

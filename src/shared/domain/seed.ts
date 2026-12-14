@@ -40,7 +40,7 @@ export const SETTINGS: AppData['settings'] = {
   baleBackupChannel: '', // کانال مخصوص بک‌آپ برنامه در بله
   textSize: 'normal' as const, // اندازهٔ متن — در «تنظیمات» قابل تغییر (نرمال/درشت)
   cloudUrl: 'https://eetqijxiskgyagqtsmcp.supabase.co', // پروژهٔ Supabase صندوق
-  cloudSyncToken: '22da07dde9de500e996295437054c0f1dc4897d9ce02eb58', // توکن همگام‌سازی — پیش‌فرض صندوق (در «تنظیمات» قابل تغییر)
+  cloudSyncToken: '', // بدون توکن ثابت — همگام‌سازی با ورود کاربر
   paymentReviewers: { manager: '', accountant: '' }, // خالی = خودکار: اولین مدیر/حسابدار (بر اساس نام کاربری)
   lockedMonths: [], // ماه‌های قفل‌شده مثل '1405-09'
   driveClientId: '', // شناسهٔ کلاینت گوگل برای پشتیبان خودکار درایو
