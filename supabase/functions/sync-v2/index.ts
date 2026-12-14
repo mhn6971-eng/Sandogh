@@ -105,6 +105,8 @@ function memberView(data: Doc, memberCode: string) {
   return {
     version: data.version,
     settings: data.settings ?? {},
+    // خلاصهٔ کل صندوق (فقط عدد، بدون نام اعضا) برای نمایش «هر سهم»
+    fundSummary: data.fundSummary ?? null,
     members: [me],
     loans,
     installmentReceipts: arr(data.installmentReceipts).filter((r) => loanIds.has(r.loanId)),
