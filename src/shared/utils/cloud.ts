@@ -4,6 +4,8 @@
  * دسترسی فقط با «توکن همگام‌سازی» (در تنظیمات) — جدول مستقیم در دسترس نیست.
  */
 
+const SUPABASE_KEY_PUBLIC = 'sb_publishable_HaMAch91GoIvHa7q4hHO8A_34e92a0R';
+
 export interface CloudConfig {
   /** آدرس پروژهٔ Supabase (بدون اسلش انتهایی) */
   url: string;
@@ -73,6 +75,61 @@ export async function cloudPost(cfg: CloudConfig, data: unknown, baseRevision: n
     const res = await fetch(functionUrl(cfg), {
       method: 'POST',
       headers: headers(cfg),
+      body: JSON.stringify({ data, baseRevision }),
+    });
+    const body = await res.json();
+    if (!res.ok || !body?.ok) return { ok: false, error: String(body?.error ?? res.status) };
+    return { ok: true, revision: Number(body.revision) || 0 };
+  } catch {
+    return { ok: false, error: 'network' };
+  }
+}
+
+/* ——— sync-v2: نشست Supabase (Bearer) به‌جای توکن ثابت ———
+ * خواندن/نوشتن بر اساس نقش روی سرور فیلتر می‌شود (عضو فقط داده‌های خودش).
+ */
+
+export interface CloudSnapshotV2 extends CloudSnapshot {
+  role: string;
+  mustChangePassword: boolean;
+}
+
+export function syncV2Url(url: string): string {
+  return `${url.trim().replace(/\/+$/, '')}/functions/v1/sync-v2`;
+}
+
+function headersV2(accessToken: string): Record<string, string> {
+  return {
+    'content-type': 'application/json',
+    apikey: SUPABASE_KEY_PUBLIC,
+    authorization: `Bearer ${accessToken}`,
+  };
+}
+
+export async function cloudGetV2(url: string, accessToken: string): Promise<{ ok: true; snapshot: CloudSnapshotV2 } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(syncV2Url(url), { method: 'GET', headers: headersV2(accessToken) });
+    const body = await res.json();
+    if (!res.ok || !body?.ok) return { ok: false, error: String(body?.error ?? res.status) };
+    return {
+      ok: true,
+      snapshot: {
+        revision: Number(body.revision) || 0,
+        data: body.data ?? null,
+        role: String(body.role ?? ''),
+        mustChangePassword: body.mustChangePassword === true,
+      },
+    };
+  } catch {
+    return { ok: false, error: 'network' };
+  }
+}
+
+export async function cloudPostV2(url: string, accessToken: string, data: unknown, baseRevision: number): Promise<PostResult> {
+  try {
+    const res = await fetch(syncV2Url(url), {
+      method: 'POST',
+      headers: headersV2(accessToken),
       body: JSON.stringify({ data, baseRevision }),
     });
     const body = await res.json();

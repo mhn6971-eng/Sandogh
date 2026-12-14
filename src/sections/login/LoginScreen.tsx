@@ -13,6 +13,7 @@ import { DesignerCredit } from '@/shared/components/designer-credit';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, TextField } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
+import { FEATURES } from '@/shared/config/features';
 import { useApp } from '@/shared/domain/store';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -20,7 +21,7 @@ import { useTheme } from '@/theme/use-theme';
 const LOGO = require('@/assets/images/logo-truck-road.png');
 
 export default function LoginScreen() {
-  const { user, login } = useAuth();
+  const { user, login, logout } = useAuth();
   const { data, syncData, hydrated } = useApp();
   const theme = useTheme();
 
@@ -67,8 +68,8 @@ export default function LoginScreen() {
     return <Redirect href={user.mustChangePassword ? '/change-password' : '/home'} />;
   }
 
-  const handleLogin = () => {
-    if (!syncChecked) {
+  const handleLogin = async () => {
+    if (!syncChecked && !FEATURES.SUPABASE_AUTH) {
       setError('چند لحظه صبر کنید — اطلاعات از سرور دریافت می‌شود تا رمز درست بررسی شود.');
       return;
     }
@@ -76,7 +77,7 @@ export default function LoginScreen() {
       setError('ابتدا یکی از دو گزینهٔ «مدیر / حسابدار» یا «اعضا» را انتخاب کنید.');
       return;
     }
-    const account = data.accounts.find((a) => a.username === username.trim());
+    const account = FEATURES.SUPABASE_AUTH ? undefined : data.accounts.find((a) => a.username === username.trim());
     if (account) {
       const isMemberAccount = account.role === 'member';
       if (mode === 'member' && !isMemberAccount) {
@@ -88,10 +89,20 @@ export default function LoginScreen() {
         return;
       }
     }
-    const result = login(username, password, remember);
+    const result = await login(username, password, remember);
     if (!result.ok) {
       setError(result.error);
       return;
+    }
+    if (FEATURES.SUPABASE_AUTH && result.role) {
+      const isMemberAccount = result.role === 'member';
+      if ((mode === 'member') !== isMemberAccount) {
+        logout();
+        setError(isMemberAccount
+          ? 'این حساب، حساب «عضو» است. گزینهٔ «اعضا» را انتخاب کنید.'
+          : 'این حساب، حساب «مدیر / حسابدار» است. گزینهٔ «مدیر / حسابدار» را انتخاب کنید.');
+        return;
+      }
     }
     setError(null);
     router.replace('/home'); // صفحه‌ها خودشان کاربرِ باید-رمز-عوض-کند را به «تغییر رمز» می‌فرستند

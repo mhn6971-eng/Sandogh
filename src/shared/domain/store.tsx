@@ -9,7 +9,8 @@ import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
-import { planSync, cloudGet, cloudPost } from '@/shared/utils/cloud';
+import { planSync, cloudGet, cloudPost, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
+import { FEATURES } from '@/shared/config/features';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
@@ -187,6 +188,12 @@ function nextMemberCode(members: Member[]): string {
 }
 
 /** حالت فقط‌خواندنی برای نقش «مدیر» — AuthProvider با ورود/خروج این را تنظیم می‌کند */
+/** دریافت access token نشست Supabase برای همگام‌سازی (توسط AuthProvider ثبت می‌شود) */
+let syncAccessProvider: (() => Promise<string | null>) | null = null;
+export function setSyncAccessProvider(fn: (() => Promise<string | null>) | null): void {
+  syncAccessProvider = fn;
+}
+
 let storeReadOnly = false;
 export function setStoreReadOnly(value: boolean): void {
   storeReadOnly = value;
@@ -711,10 +718,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const cloudUrl = override?.url ?? data.settings.cloudUrl;
         const token = override?.token ?? data.settings.cloudSyncToken;
 
-        // ————— همگام‌سازی ابری (وقتی توکن تنظیم شده باشد) —————
-        if (token && cloudUrl) {
-          const cfg = { url: cloudUrl, token };
-          const got = await cloudGet(cfg);
+        // انتقال همگام‌سازی: با ورود Supabase (sync-v2) یا توکن قدیمی (sync)
+        const sbAccess = FEATURES.SUPABASE_AUTH && cloudUrl && syncAccessProvider ? await syncAccessProvider() : null;
+        const legacyCfg = !FEATURES.SUPABASE_AUTH && token && cloudUrl ? { url: cloudUrl, token } : null;
+        const transport = FEATURES.SUPABASE_AUTH
+          ? sbAccess && cloudUrl
+            ? {
+                get: () => cloudGetV2(cloudUrl, sbAccess),
+                post: (d: unknown, b: number) => cloudPostV2(cloudUrl, sbAccess, d, b),
+              }
+            : null
+          : legacyCfg
+            ? { get: () => cloudGet(legacyCfg), post: (d: unknown, b: number) => cloudPost(legacyCfg, d, b) }
+            : null;
+
+        // ————— همگام‌سازی ابری (وقتی تنظیم شده باشد) —————
+        if (transport) {
+          const got = await transport.get();
           if (!got.ok) {
             return got.error === 'network'
               ? 'اینترنت قطع است — داده‌ها روی دستگاه ذخیره شد و بعد از اتصال همگام می‌شود.'
@@ -771,7 +791,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               return 'پشتیبانِ نسخهٔ سرور ذخیره نشد — برای اینکه چیزی از دست نرود، بازنویسی انجام نشد. فضای ذخیرهٔ دستگاه را خالی کنید و دوباره «بروزرسانی اطلاعات» را بزنید.';
             }
           }
-          const posted = await cloudPost(cfg, data, plan.baseRevision);
+          const posted = await transport.post(data, plan.baseRevision);
           if (!posted.ok) {
             return posted.error === 'conflict'
               ? 'برخورد نسخه — چند لحظه بعد دوباره «بروزرسانی اطلاعات» را بزنید.'
