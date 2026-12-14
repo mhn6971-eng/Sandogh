@@ -70,6 +70,8 @@ export default function BalanceScreen() {
         : perSharePosition(data, t.jy, t.jm, todayStr),
     [data, t.jy, t.jm, todayStr, user?.role],
   );
+  // خلاصهٔ صندوق هنوز از حسابدار نرسیده: ارزش و سود نمایش داده نمی‌شود (نه صفر)
+  const memberWaiting = user?.role === 'member' && !data.fundSummary;
   // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
   // معوق امروز — از همان گزارش وام‌ها (ماه و امروز جاری)
   const loansToday = useMemo(() => loanReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
@@ -147,8 +149,8 @@ export default function BalanceScreen() {
           <SectionTitle>👤 سود و واریزی کل هر سهم</SectionTitle>
           <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)`} />
           <InfoRow label="واریزی کل هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
-          <InfoRow label="سود کل هر سهم" value=<Money value={perShareNetProfit} /> strong tone={theme.primary} />
-          <InfoRow label="ارزش هر سهم" value=<Money value={perShareValue} /> />
+          <InfoRow label="سود کل هر سهم" value={memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : <Money value={perShareNetProfit} />} strong tone={theme.primary} />
+          <InfoRow label="ارزش هر سهم" value={memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : <Money value={perShareValue} />} />
         </Card>
 
         {/* ۴) گردش ماه جاری */}
@@ -228,8 +230,8 @@ export default function BalanceScreen() {
             rows={[
               { label: 'تعداد سهم فعال', value: `${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)` },
               { label: 'واریزی کل هر سهم', value: <Money value={perShareContrib} />, strong: true },
-              { label: 'سود کل هر سهم', value: <Money value={perShareNetProfit} />, strong: true },
-              { label: 'ارزش هر سهم', value: <Money value={perShareValue} /> },
+              { label: 'سود کل هر سهم', value: memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : <Money value={perShareNetProfit} />, strong: true },
+              { label: 'ارزش هر سهم', value: memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : <Money value={perShareValue} /> },
             ]}
           />
           <SectionTitle>پیش‌بینی {nextMonthName} (برآورد)</SectionTitle>

@@ -119,6 +119,9 @@ export default function MemberReportScreen() {
         : perSharePosition(data, year, month),
     [data, year, month, user?.role],
   );
+  // خلاصهٔ صندوق هنوز از حسابدار نرسیده: ارزش و سود نمایش داده نمی‌شود (نه صفر)
+  const memberWaiting = user?.role === 'member' && !data.fundSummary;
+  const shareMoney = (v: number, strong = false) => (memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : moneyBoth(v, strong));
   // برای عددهای بلند: خط اول تومان با کلمات (خوانا)، خط دوم ریال
   // ترتیب مثل بقیهٔ برنامه: اول ریال (درشت)، زیرش تومان
   // همان قالب Money بقیهٔ برنامه (ریال درشت + تومان ریز و کم‌رنگ) — یکسان با کارت «هر سهم» صفحهٔ موجودی
@@ -291,16 +294,16 @@ export default function MemberReportScreen() {
               <Card style={{ gap: Spacing.two }}>
                 <SectionTitle>👤 سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
                 <InfoRow label="واریزی سهم‌های عضو" value={moneyBoth(perShare.contrib * report.member.shares, true)} />
-                <InfoRow label="سود سهم‌های عضو" value={moneyBoth(perShare.netProfit * report.member.shares, true)} />
-                <InfoRow label="ارزش سهم‌های عضو" value={moneyBoth(perShare.value * report.member.shares)} />
+                <InfoRow label="سود سهم‌های عضو" value={shareMoney(perShare.netProfit * report.member.shares, true)} />
+                <InfoRow label="ارزش سهم‌های عضو" value={shareMoney(perShare.value * report.member.shares)} />
               </Card>
             ) : (
               <Card style={{ gap: Spacing.two }}>
                 <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
                 <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)`} />
                 <InfoRow label="واریزی هر سهم" value={moneyBoth(perShare.contrib, true)} />
-                <InfoRow label="سود هر سهم" value={moneyBoth(perShare.netProfit, true)} />
-                <InfoRow label="ارزش هر سهم" value={moneyBoth(perShare.value)} />
+                <InfoRow label="سود هر سهم" value={shareMoney(perShare.netProfit, true)} />
+                <InfoRow label="ارزش هر سهم" value={shareMoney(perShare.value)} />
               </Card>
             )}
 
@@ -470,8 +473,8 @@ export default function MemberReportScreen() {
                   <SummaryTable
                     rows={[
                       { label: 'واریزی سهم‌های عضو', value: moneyBoth(perShare.contrib * report.member.shares, true) },
-                      { label: 'سود سهم‌های عضو', value: moneyBoth(perShare.netProfit * report.member.shares, true) },
-                      { label: 'ارزش سهم‌های عضو', value: moneyBoth(perShare.value * report.member.shares) },
+                      { label: 'سود سهم‌های عضو', value: shareMoney(perShare.netProfit * report.member.shares, true) },
+                      { label: 'ارزش سهم‌های عضو', value: shareMoney(perShare.value * report.member.shares) },
                     ]}
                   />
                 </>
@@ -482,8 +485,8 @@ export default function MemberReportScreen() {
                     rows={[
                       { label: 'تعداد سهم فعال صندوق', value: `${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)` },
                       { label: 'واریزی هر سهم', value: moneyBoth(perShare.contrib, true) },
-                      { label: 'سود هر سهم', value: moneyBoth(perShare.netProfit, true) },
-                      { label: 'ارزش هر سهم', value: moneyBoth(perShare.value) },
+                      { label: 'سود هر سهم', value: shareMoney(perShare.netProfit, true) },
+                      { label: 'ارزش هر سهم', value: shareMoney(perShare.value) },
                     ]}
                   />
                 </>
