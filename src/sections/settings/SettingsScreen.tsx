@@ -17,6 +17,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, EmptyState, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { UpdateCard } from '@/shared/components/update-card';
+import { LocalBackupCard } from '@/sections/settings/LocalBackupCard';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
 import { resolveReviewTargets } from '@/shared/domain/reviewers';
@@ -103,6 +104,7 @@ export default function SettingsScreen() {
         <LoansManager />
         <BaleCard />
         <BackupCard />
+        {user?.role === 'accountant' ? <LocalBackupCard /> : null}
         <CloudCard />
         <DriveBackupCard />
         <UpdateCard />

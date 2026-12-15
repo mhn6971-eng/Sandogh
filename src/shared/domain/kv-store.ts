@@ -1,15 +1,16 @@
 /**
- * لایهٔ ذخیرهٔ کلید/مقدار محلی.
- * - مرورگر (وب): IndexedDB — حجم بزرگ‌تر از localStorage (عکس فیش‌ها) و پایدارتر.
- * - در صورت نبود IndexedDB یا خطا: AsyncStorage (همان رفتار قبلی).
- * داده‌های قدیمی (AsyncStorage/localStorage) در اولین خواندن، خودکار به IndexedDB منتقل می‌شوند.
+ * لایهٔ ذخیرهٔ محلی.
+ * - مرورگر (وب): IndexedDB — کلید/مقدار (داده‌ها، ابرداده) و مخزن دسته‌ها (پوشه/کلیدهای پشتیبان).
+ * - بدون IndexedDB یا خطا: AsyncStorage (رفتار قبلی).
+ * داده‌های قدیمی در اولین خواندن خودکار به IndexedDB منتقل می‌شوند.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const DB_NAME = 'sandogh-shab';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = 'kv';
+const HANDLE_STORE = 'handles';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -22,7 +23,9 @@ function openDb(): Promise<IDBDatabase> {
     dbPromise = new Promise((resolve, reject) => {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+        if (!db.objectStoreNames.contains(HANDLE_STORE)) db.createObjectStore(HANDLE_STORE);
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -34,23 +37,23 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-function idbGet(key: string): Promise<string | null> {
+function idbRequest<T>(store: string, mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return openDb().then(
     (db) =>
-      new Promise((resolve, reject) => {
-        const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
-        req.onsuccess = () => resolve(typeof req.result === 'string' ? req.result : null);
+      new Promise<T>((resolve, reject) => {
+        const req = run(db.transaction(store, mode).objectStore(store));
+        req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       }),
   );
 }
 
-function idbSet(key: string, value: string): Promise<void> {
+function idbPut(store: string, value: unknown, key: string): Promise<void> {
   return openDb().then(
     (db) =>
-      new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, 'readwrite');
-        tx.objectStore(STORE).put(value, key);
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(value, key);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error);
@@ -70,13 +73,11 @@ async function legacyGet(key: string): Promise<string | null> {
 export async function kvGet(key: string): Promise<string | null> {
   if (!idbAvailable()) return legacyGet(key);
   try {
-    const v = await idbGet(key);
-    if (v !== null) return v;
+    const v = await idbRequest<unknown>(STORE, 'readonly', (s) => s.get(key));
+    if (typeof v === 'string') return v;
     // مهاجرت یک‌باره از نسخهٔ قبلی
     const legacy = await legacyGet(key);
-    if (legacy !== null) {
-      await idbSet(key, legacy);
-    }
+    if (legacy !== null) await idbPut(STORE, legacy, key);
     return legacy;
   } catch {
     return legacyGet(key);
@@ -89,13 +90,33 @@ export async function kvSet(key: string, value: string): Promise<void> {
     return;
   }
   try {
-    await idbSet(key, value);
+    await idbPut(STORE, value, key);
   } catch {
     await AsyncStorage.setItem(key, value);
   }
 }
 
-/** فقط برای تست: اتصال و کش را بازنشانی می‌کند */
+/* ——— مخزن دسته‌ها: پوشهٔ پشتیبان و کلیدها (قابل‌ذخیره در IndexedDB) ——— */
+
+export async function saveHandle(name: string, value: unknown): Promise<void> {
+  await idbPut(HANDLE_STORE, value, name);
+}
+
+export async function loadHandle(name: string): Promise<unknown | null> {
+  if (!idbAvailable()) return null;
+  try {
+    return (await idbRequest<unknown>(HANDLE_STORE, 'readonly', (s) => s.get(name))) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export const saveFolderHandle = (h: unknown) => saveHandle('backup-folder', h);
+export const loadFolderHandle = () => loadHandle('backup-folder');
+export const saveDeviceKey = (k: unknown) => saveHandle('device-key', k);
+export const loadDeviceKey = () => loadHandle('device-key');
+
+/** فقط برای تست */
 export function __resetKvForTests(): void {
   dbPromise = null;
 }

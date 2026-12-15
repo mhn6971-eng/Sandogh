@@ -10,6 +10,7 @@ import { AppProvider, useApp } from '@/shared/domain/store';
 import { OnboardingTour } from '@/shared/components/onboarding';
 import { PendingReviewBanner } from '@/shared/components/pending-review-banner';
 import { AutoSyncRunner } from '@/shared/components/auto-sync-runner';
+import { LocalAutoBackupRunner } from '@/shared/components/local-auto-backup-runner';
 import { SyncStatusBanner } from '@/shared/components/sync-status';
 import { DialogHost } from '@/shared/components/dialog-host';
 import { ExitGuard } from '@/shared/components/exit-guard';
@@ -51,6 +52,7 @@ function RootNavigator() {
       <NewMessageModal />
       <UpdateBanner />
       <AutoSyncRunner />
+      <LocalAutoBackupRunner />
       <ReminderRunner />
       <OnboardingTour />
       <LockScreen />
