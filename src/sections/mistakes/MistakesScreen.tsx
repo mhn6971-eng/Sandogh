@@ -100,7 +100,10 @@ export default function MistakesScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHeader title="از قلم افتادگی یا اشتباهات" subtitle="بررسی خودکار داده‌ها — هر مورد با ماه و صفحهٔ اصلاح" />
+        <ScreenHeader title="از قلم افتادگی یا اشتباهات" subtitle="بررسی خودکار جمع و تفریق‌ها — هر ماه یک‌جا، با صفحهٔ اصلاح" />
+        <View style={styles.row}>
+          <AppButton label="بازگشت" variant="ghost" onPress={() => router.back()} />
+        </View>
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>خلاصه</SectionTitle>
@@ -110,7 +113,7 @@ export default function MistakesScreen() {
             <Pill label={`${MISTAKE_SEVERITY_LABELS.info}: ${toFaDigits(counts.info)}`} tone="neutral" />
           </View>
           <ThemedText type="small" themeColor="textSecondary">
-            این موارد احتمال اشتباه‌اند، قطعیت ندارند. «خطا» یعنی داده ناسازگار یا جاافتاده است؛ «هشدار» یعنی باید بررسی شود.
+            این موارد احتمال اشتباه‌اند و قطعی نیستند؛ شاید واریز واقعاً نرسیده باشد. «خطا» یعنی داده ناسازگار یا جاافتاده است؛ «هشدار» یعنی باید بررسی شود. این بخش فقط می‌خواند و چیزی را تغییر نمی‌دهد.
           </ThemedText>
         </Card>
 

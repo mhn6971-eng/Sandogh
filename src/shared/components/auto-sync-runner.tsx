@@ -15,12 +15,13 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { hardRefresh, manifestBase } from '@/shared/components/update-card';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
-import { runBaleBackup, runDriveBackup } from '@/shared/utils/drive-backup';
+import { runBaleBackup, runDriveBackup, uploadReceiptsToDrive } from '@/shared/utils/drive-backup';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-export const AUTO_SYNC_INTERVAL_MS = 30 * 1000; // همگام‌سازی و بررسی نسخه: هر ۳۰ ثانیه
-export const AUTO_BACKUP_INTERVAL_MS = 5 * 60 * 1000; // پشتیبان درایو/بله: هر ۵ دقیقه
+export const AUTO_SYNC_INTERVAL_MS = 3 * 60 * 1000; // همگام‌سازی داده‌ها: هر ۳ دقیقه (تغییرها خودشان ~۲.۵ ثانیه بعد ارسال می‌شوند)
+export const VERSION_CHECK_INTERVAL_MS = 15 * 60 * 1000; // بررسی نسخهٔ جدید برنامه: هر ۱۵ دقیقه
+export const AUTO_BACKUP_INTERVAL_MS = 15 * 60 * 1000; // پشتیبان درایو/بله و فیش‌های درایو: هر ۱۵ دقیقه
 export const SYNC_STATUS_KEY = 'sandogh-shab:auto-sync-status:v1';
 
 export function writeSyncStatus(message: string): void {
@@ -64,6 +65,7 @@ export function AutoSyncRunner() {
   const theme = useTheme();
   const busyRef = useRef(false);
   const lastBackupRef = useRef(0);
+  const lastVersionRef = useRef(0);
   const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
   /** تازه‌ترین داده/تابع — تا چرخهٔ ۳۰ ثانیه‌ای هرگز نسخهٔ کهنه را push/پشتیبانی نکند */
@@ -80,7 +82,9 @@ export function AutoSyncRunner() {
       busyRef.current = true;
       const parts: string[] = [];
       try {
-        const ver = await checkPublishedVersion();
+        const dueVersion = Date.now() - lastVersionRef.current > VERSION_CHECK_INTERVAL_MS;
+        const ver = dueVersion ? await checkPublishedVersion() : { newer: false };
+        if (dueVersion) lastVersionRef.current = Date.now();
         if (ver.newer) {
           setUpdateReady(true);
           // بروزرسانی خودکار نسخه — مگر کاربر در حال تایپ باشد
@@ -112,6 +116,15 @@ export function AutoSyncRunner() {
           if (baleRes) parts.push(baleRes.message);
         } catch {
           parts.push('درایو: خطا');
+        }
+      }
+      // فیش‌ها در پوشهٔ جدا هر عضو — فقط حسابدار/مدیر (داده‌های همه را دارد)
+      if (user.role !== 'member' && fresh.settings.autoDriveBackup) {
+        try {
+          const receiptMsg = await uploadReceiptsToDrive(fresh.settings, fresh);
+          if (receiptMsg) parts.push(receiptMsg);
+        } catch {
+          parts.push('فیش‌ها: خطا');
         }
       }
       writeSyncStatus(parts.filter(Boolean).join(' · ') || 'همگام‌سازی انجام شد');

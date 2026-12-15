@@ -267,3 +267,171 @@ async function createDriveFile(token: string, folderId: string, name: string, co
   }, token);
   return res.ok;
 }
+
+/* ------------------------------ فیش‌ها به تفکیک عضو ------------------------------ */
+
+const RECEIPTS_MAP_PREFIX = 'sandogh-shab:drive-receipts:';
+/** حداکثر فایل فیش در هر چرخه (تا گوشی زیر بار نرود) */
+export const RECEIPT_UPLOAD_BATCH = 10;
+
+/** نام پوشهٔ هر عضو در درایو — کد و نام، مثلاً «N001 علی» */
+export function receiptFolderName(code: string, fullName: string): string {
+  return `${code.trim()} ${fullName.trim()}`.trim() || 'عضو';
+}
+
+/** نام فایل فیش: سال-ماه-شناسهٔ واریزی (لاتین تا مرتب بماند) */
+export function receiptFileName(p: { year: number; month: number; id: string }, mime: string): string {
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${p.id}.${ext}`;
+}
+
+/** تجزیهٔ dataURL عکس فیش به نوع و بایت‌ها */
+export function parseDataUrl(dataUrl: string): { mime: string; bytes: Uint8Array } | null {
+  const m = /^data:([^;,]+)(;base64)?,([\s\S]*)$/.exec(dataUrl);
+  if (!m) return null;
+  const mime = m[1];
+  if (m[2]) {
+    const bin = atob(m[3]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { mime, bytes };
+  }
+  return { mime, bytes: new TextEncoder().encode(decodeURIComponent(m[3])) };
+}
+
+/** بدنهٔ multipart/related برای بارگذاری فایل باینری در درایو */
+export function buildMultipartBody(meta: Record<string, unknown>, mime: string, bytes: Uint8Array, boundary: string): Uint8Array {
+  const enc = new TextEncoder();
+  const head = enc.encode(
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
+      `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,
+  );
+  const tail = enc.encode(`\r\n--${boundary}--`);
+  const out = new Uint8Array(head.length + bytes.length + tail.length);
+  out.set(head, 0);
+  out.set(bytes, head.length);
+  out.set(tail, head.length + bytes.length);
+  return out;
+}
+
+interface ReceiptDriveMap {
+  folders: Record<string, string>; // memberId → شناسهٔ پوشهٔ عضو
+  files: Record<string, string>; // paymentId → شناسهٔ فایل فیش
+}
+
+function loadReceiptMap(folderId: string): ReceiptDriveMap {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(RECEIPTS_MAP_PREFIX + folderId) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ReceiptDriveMap>;
+      return { folders: parsed.folders ?? {}, files: parsed.files ?? {} };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { folders: {}, files: {} };
+}
+
+function saveReceiptMap(folderId: string, map: ReceiptDriveMap): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(RECEIPTS_MAP_PREFIX + folderId, JSON.stringify(map));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** پوشهٔ عضو را پیدا یا می‌سازد */
+async function ensureMemberFolder(token: string, parentId: string, name: string): Promise<string | null> {
+  const safe = name.replace(/'/g, "\\'");
+  const q = encodeURIComponent(
+    `name='${safe}' and '${parentId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
+  );
+  const found = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=1`, { method: 'GET' }, token);
+  if (found.ok) {
+    const body = (await found.json()) as { files?: { id: string }[] };
+    if (body.files?.[0]?.id) return body.files[0].id;
+  }
+  const created = await driveFetch(
+    'https://www.googleapis.com/drive/v3/files?fields=id',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, parents: [parentId], mimeType: 'application/vnd.google-apps.folder' }),
+    },
+    token,
+  );
+  if (!created.ok) return null;
+  const body = (await created.json()) as { id?: string };
+  return body.id ?? null;
+}
+
+/**
+ * فیش‌های واریزی را (که هنوز در درایو نیستند) در پوشهٔ جدا هر عضو می‌گذارد.
+ * فقط حسابدار/مدیر باید صدا بزند (داده‌های همهٔ اعضا را دارد). خروجی = پیام وضعیت، یا null اگر کاری نبود.
+ */
+export async function uploadReceiptsToDrive(settings: AppData['settings'], data: AppData, batch = RECEIPT_UPLOAD_BATCH): Promise<string | null> {
+  const clientId = settings.driveClientId?.trim();
+  const folderId = settings.driveFolderId?.trim();
+  if (!clientId || !folderId) return null;
+  const map = loadReceiptMap(folderId);
+  const pending = data.payments.filter((p) => p.receiptImage && !map.files[p.id] && data.members.some((m) => m.id === p.memberId));
+  if (pending.length === 0) return null;
+
+  let token: string | null = null;
+  try {
+    token = await requestDriveToken(clientId);
+  } catch {
+    token = null;
+  }
+  if (!token) return 'فیش‌ها: ورود به گوگل انجام نشد؛ بعداً دوباره تلاش می‌شود.';
+
+  let uploaded = 0;
+  let failed = 0;
+  for (const p of pending.slice(0, batch)) {
+    try {
+      const parsed = parseDataUrl(p.receiptImage as string);
+      const member = data.members.find((m) => m.id === p.memberId);
+      if (!parsed || !member) {
+        failed += 1;
+        continue;
+      }
+      let memberFolder = map.folders[member.id];
+      if (!memberFolder) {
+        const id = await ensureMemberFolder(token, folderId, receiptFolderName(member.code, member.fullName));
+        if (!id) {
+          failed += 1;
+          continue;
+        }
+        memberFolder = id;
+        map.folders[member.id] = id;
+        saveReceiptMap(folderId, map);
+      }
+      const boundary = 'sandoghreceiptboundary';
+      const body = buildMultipartBody({ name: receiptFileName(p, parsed.mime), parents: [memberFolder] }, parsed.mime, parsed.bytes, boundary);
+      const res = await driveFetch(
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
+        { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body: new Blob([body as unknown as BlobPart]) },
+        token,
+      );
+      if (!res.ok) {
+        failed += 1;
+        continue;
+      }
+      const created = (await res.json()) as { id?: string };
+      if (created.id) {
+        map.files[p.id] = created.id;
+        saveReceiptMap(folderId, map);
+        uploaded += 1;
+      } else {
+        failed += 1;
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  const left = pending.length - uploaded;
+  const parts = [`فیش‌ها: ${toFaDigits(uploaded)} فایل در پوشهٔ هر عضو ثبت شد`];
+  if (failed > 0) parts.push(`${toFaDigits(failed)} ناموفق`);
+  if (left > 0) parts.push(`${toFaDigits(left)} مانده برای دفعات بعد`);
+  return parts.join(' — ') + ' ✓';
+}

@@ -59,7 +59,7 @@ test('واریزی کامل: هیچ خطای واریزی نمی‌دهد', () =
 
 test('ماه گذشته بدون واریزی: خطا با ماه مشخص', () => {
   const items = findMistakes(base(), TODAY_DEY);
-  const missing = items.filter((i) => i.title === 'واریزی این ماه ثبت نشده');
+  const missing = items.filter((i) => i.title === '۱ واریزی این ماه ثبت نشده');
   assert.equal(missing.length, 1);
   assert.equal(missing[0].year, 1405);
   assert.equal(missing[0].month, 9);
@@ -69,12 +69,12 @@ test('ماه گذشته بدون واریزی: خطا با ماه مشخص', () 
 
 test('ماه جاری بدون واریزی خطا نیست (هنوز تمام نشده)', () => {
   const items = findMistakes(base(), TODAY_AZAR);
-  assert.equal(items.filter((i) => i.title === 'واریزی این ماه ثبت نشده').length, 0);
+  assert.equal(items.filter((i) => i.title.includes('واریزی این ماه ثبت نشده')).length, 0);
 });
 
 test('واریزی ناقص ماه گذشته: هشدار با مبلغ کسری', () => {
   const items = findMistakes(base({ payments: [payment({ amount: 500 })] as never }), TODAY_DEY);
-  const short = items.find((i) => i.title === 'واریزی ناقص');
+  const short = items.find((i) => i.title === '۱ واریزی ناقص');
   assert.ok(short);
   assert.equal(short!.severity, 'warning');
   assert.equal(short!.amount, 1500);
@@ -82,7 +82,7 @@ test('واریزی ناقص ماه گذشته: هشدار با مبلغ کسری
 
 test('واریزی بیشتر از مقرر: هشدار (احتمال صفر اضافه)', () => {
   const items = findMistakes(base({ payments: [payment({ amount: 20000 })] as never }), TODAY_AZAR);
-  assert.ok(items.some((i) => i.title === 'واریزی بیشتر از مقرر' && i.amount === 18000));
+  assert.ok(items.some((i) => i.title === '۱ واریزی بیشتر از مقرر' && i.amount === 18000));
 });
 
 test('ثبت دوباره: همان عضو، ماه و مبلغ', () => {
@@ -146,4 +146,24 @@ test('کد عضو تکراری: خطا', () => {
   dup.members.push({ ...dup.members[0], id: 'm2', username: 'N002' });
   const items = findMistakes(dup, TODAY_AZAR);
   assert.ok(items.some((i) => i.title === 'کد عضو تکراری'));
+});
+
+test('چند عضوِ جاافتاده در یک ماه: یک مورد با جمع مبلغ (نه یک مورد برای هر نفر)', () => {
+  const twoMembers = base({
+    members: [
+      { ...base().members[0] },
+      { ...base().members[0], id: 'm2', code: 'N002', username: 'N002', fullName: 'رضا' },
+    ] as never,
+  });
+  const items = findMistakes(twoMembers, TODAY_DEY).filter((i) => i.year === 1405 && i.month === 9 && i.category === 'payment');
+  const missing = items.filter((i) => i.severity === 'error');
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].amount, 4000);
+  assert.ok(missing[0].title.startsWith('۲ '));
+});
+
+test('قسط معوق و مغایرت مانده در این بخش نیستند', () => {
+  const items = findMistakes(base(), TODAY_DEY);
+  assert.equal(items.some((i) => i.category === 'balance'), false);
+  assert.equal(items.some((i) => i.title === 'قسط معوق'), false);
 });

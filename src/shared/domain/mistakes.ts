@@ -11,7 +11,7 @@
  */
 
 import type { AppData, Loan, Payment } from './types';
-import { ERA_START, cashReconciliation, compareYearMonth, dueOfMember, loanInstallment, loanSchedule, memberActiveInMonth, paidOfMember, pendingOfMember } from './calc';
+import { ERA_START, compareYearMonth, dueOfMember, loanInstallment, memberActiveInMonth, paidOfMember, pendingOfMember } from './calc';
 import { addJalaliMonths, isoToJalali, type ISODate } from '@/shared/utils/jalali';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
 
@@ -76,11 +76,33 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
 
   /* ---------------- واریزی‌ها ---------------- */
 
-  // ماه‌به‌ماه برای هر عضو: از شروع دوره تا ماه جاری
+  // ماه‌به‌ماه: موارد واریزی هر ماه «یک‌جا» با جمع مبلغ گزارش می‌شوند (نه یک ردیف برای هر عضو)
+  type Bucket = {
+    y: number;
+    m: number;
+    missing: string[];
+    missingSum: number;
+    short: string[];
+    shortSum: number;
+    pending: string[];
+    pendingSum: number;
+    over: string[];
+    overSum: number;
+  };
+  const buckets = new Map<string, Bucket>();
+  const bucketOf = (y: number, m: number): Bucket => {
+    const k = `${y}-${m}`;
+    let b = buckets.get(k);
+    if (!b) {
+      b = { y, m, missing: [], missingSum: 0, short: [], shortSum: 0, pending: [], pendingSum: 0, over: [], overSum: 0 };
+      buckets.set(k, b);
+    }
+    return b;
+  };
+
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
   while (compareYearMonth(y, m, now.jy, now.jm) <= 0) {
-    const isPast = compareYearMonth(y, m, now.jy, now.jm) < 0;
     for (const member of data.members) {
       if (!memberActiveInMonth(member, y, m)) continue;
       const joined = jalaliOf(member.joinedAt);
@@ -89,26 +111,47 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
       if (due <= 0) continue;
       const paid = paidOfMember(data.payments, member.id, y, m);
       const pending = pendingOfMember(data.payments, member.id, y, m);
-      const key = `${member.id}:${y}-${m}`;
-      const who = `${member.code} ${member.fullName}`.trim();
-      const base = { category: 'payment' as const, year: y, month: m, route: '/payments' as const };
-
+      const who = member.code.trim() || member.fullName.trim();
+      const isPast = compareYearMonth(y, m, now.jy, now.jm) < 0;
+      const b = bucketOf(y, m);
       if (isPast && paid === 0 && pending === 0) {
-        add({ ...base, severity: 'error', title: 'واریزی این ماه ثبت نشده', detail: `${who} — مقرر ماه ${formatMonthKey(y, m)} بدون واریز تأییدشده یا در انتظار.`, amount: due }, `missing:${key}`);
+        b.missing.push(who);
+        b.missingSum += due;
       } else if (isPast && paid > 0 && paid < due && pending === 0) {
-        add({ ...base, severity: 'warning', title: 'واریزی ناقص', detail: `${who} — کمتر از مقرر؛ کسری ${formatRial(due - paid)}.`, amount: due - paid }, `short:${key}`);
+        b.short.push(who);
+        b.shortSum += due - paid;
       }
       if (pending > 0) {
-        add({ ...base, severity: isPast ? 'warning' : 'info', title: 'واریزی هنوز تأیید نشده', detail: `${who} — در انتظار بررسی حسابدار.`, amount: pending }, `pending:${key}`);
+        b.pending.push(who);
+        b.pendingSum += pending;
       }
       if (paid > due) {
-        add({ ...base, severity: 'warning', title: 'واریزی بیشتر از مقرر', detail: `${who} — ${formatRial(paid - due)} بیشتر از مقرر ماه؛ اشتباه تایپی (مثلاً یک صفر اضافه) ممکن است.`, amount: paid - due }, `over:${key}`);
+        b.over.push(who);
+        b.overSum += paid - due;
       }
     }
     m += 1;
     if (m > 12) {
       m = 1;
       y += 1;
+    }
+  }
+
+  for (const b of buckets.values()) {
+    const key = `${b.y}-${b.m}`;
+    const isPast = compareYearMonth(b.y, b.m, now.jy, now.jm) < 0;
+    const base = { category: 'payment' as const, year: b.y, month: b.m, route: '/payments' as const };
+    if (b.missing.length > 0) {
+      add({ ...base, severity: 'error', title: `${toFaDigits(b.missing.length)} واریزی این ماه ثبت نشده`, detail: `مقرر ماه بدون واریز تأییدشده یا در انتظار: ${listNames(b.missing)}.`, amount: b.missingSum }, `missing:${key}`);
+    }
+    if (b.short.length > 0) {
+      add({ ...base, severity: 'warning', title: `${toFaDigits(b.short.length)} واریزی ناقص`, detail: `کمتر از مقرر: ${listNames(b.short)}. مبلغ، کسری مجموع است.`, amount: b.shortSum }, `short:${key}`);
+    }
+    if (b.pending.length > 0) {
+      add({ ...base, severity: isPast ? 'warning' : 'info', title: `${toFaDigits(b.pending.length)} واریزی هنوز تأیید نشده`, detail: `در انتظار بررسی حسابدار: ${listNames(b.pending)}.`, amount: b.pendingSum }, `pending:${key}`);
+    }
+    if (b.over.length > 0) {
+      add({ ...base, severity: 'warning', title: `${toFaDigits(b.over.length)} واریزی بیشتر از مقرر`, detail: `بیشتر از مقرر ماه: ${listNames(b.over)}. اشتباه تایپی (مثلاً یک صفر اضافه) ممکن است.`, amount: b.overSum }, `over:${key}`);
     }
   }
 
@@ -181,12 +224,6 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
     if (loan.status === 'settled' && loan.paidInstallments < loan.installments) {
       add({ ...loanBase, severity: 'warning', year: disbursed?.year ?? null, month: disbursed?.month ?? null, title: 'تسویه‌شده ولی اقساط کامل نیست', detail: `وام ${loan.id} تسویه شده ولی ${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)} قسط ثبت شده.`, amount: null }, `settled:${loan.id}`);
     }
-    if (loan.disbursedAt && (loan.status ?? 'active') === 'active') {
-      const s = loanSchedule(loan, now.jy, now.jm, today);
-      if (s.overdueAmount > 0) {
-        add({ ...loanBase, severity: 'error', year: now.jy, month: now.jm, title: 'قسط معوق', detail: `وام ${loan.id} (${loan.borrowerName}): اقساط سررسیدشده و پرداخت‌نشده تا امروز.`, amount: s.overdueAmount }, `overdue:${loan.id}`);
-      }
-    }
   }
 
   const loanIds = new Set(data.loans.map((l) => l.id));
@@ -238,10 +275,7 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
 
   /* ---------------- مانده و اطلاعات اعضا ---------------- */
 
-  const rec = cashReconciliation(data, today);
-  if (Math.abs(rec.diff) > 0) {
-    add({ category: 'balance', severity: 'warning', year: now.jy, month: now.jm, route: '/balance', title: 'مغایرت تطبیق حساب', detail: 'ماندهٔ اعلامی با ماندهٔ محاسبه‌شده یکی نیست. جزئیات در «تطبیق حساب» دیده می‌شود.', amount: rec.diff }, 'diff');
-  }
+  // مانده: بررسی «مغایرت مانده» حذف شد — مدل دارایی صندوق وام‌های داده‌شده را کم نمی‌کند و عدد گمراه‌کننده بود.
 
   const codes = new Map<string, number>();
   const usernames = new Map<string, number>();
@@ -258,8 +292,10 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
   return sortMistakes(items);
 }
 
-function formatMonthKey(y: number, m: number): string {
-  return toFaDigits(`${y}/${String(m).padStart(2, '0')}`);
+/** فهرست کوتاه نام/کد اعضا برای جزئیات یک ماه */
+function listNames(names: string[]): string {
+  const shown = names.slice(0, 8).join('، ');
+  return names.length > 8 ? `${shown} و ${toFaDigits(names.length - 8)} نفر دیگر` : shown;
 }
 
 /** مرتب‌سازی: جدیدترین ماه اول، «بدون ماه» آخر؛ در هر ماه خطا قبل از هشدار و اطلاع */
