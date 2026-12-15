@@ -15,20 +15,21 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { SelectField } from '@/shared/components/select-field';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
-import { AmountField, AmountText, AppButton, Card, EmptyState, Money, SectionTitle, TextField } from '@/shared/components/ui';
+import { AmountField, AmountText, AppButton, Card, EmptyState, Money, pdfHeadMarker, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { downloadExcel } from '@/shared/utils/excel';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { ERA_START, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
+import { useToday } from '@/shared/utils/clock';
 import { useAuth } from '@/shared/domain/auth';
 import { LOAN_INSTALLMENT_PAY_LABELS, type LoanInstallmentPayType } from '@/shared/domain/types';
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
-import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
+import { formatJalaliShort, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
 
 const EMPTY_LOAN: LoanInput = {
   id: '',
@@ -93,13 +94,24 @@ export default function LoansScreen() {
   const [checkImage, setCheckImage] = useState<string | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
-  const report = useMemo(() => loanReport(data, year, month), [data, year, month]);
+  const today = useToday();
+  const report = useMemo(() => loanReport(data, year, month, today), [data, year, month, today]);
 
   // جستجو در فهرست وام‌ها (نام، شماره وام، کد عضو) — عضو فقط وام‌های خودش را می‌بیند
   const [loanQuery, setLoanQuery] = useState('');
   const [scheduleLoanId, setScheduleLoanId] = useState<string | null>(null);
+  // عضو فقط وام‌ها، چک‌ها و رسیدهای خودش را می‌بیند (با نام کاربری عضو مقایسه می‌شود)
+  const myUsername = useMemo(
+    () => (role === 'member' ? (data.members.find((m) => m.id === user?.memberId)?.username ?? null) : null),
+    [role, data.members, user?.memberId],
+  );
+  const ownsLoan = (loanId: string | undefined) => {
+    if (role !== 'member') return true;
+    const loan = data.loans.find((l) => l.id === loanId);
+    return !!loan && !!myUsername && loan.memberUsername === myUsername;
+  };
   const visibleLoans = useMemo(() => {
-    const base = role === 'member' ? report.rows.filter(({ loan }) => loan.memberUsername === user?.memberId) : report.rows;
+    const base = role === 'member' ? report.rows.filter(({ loan }) => ownsLoan(loan.id)) : report.rows;
     const q = loanQuery.trim().toLowerCase();
     if (!q) return base;
     return base.filter(
@@ -108,24 +120,53 @@ export default function LoansScreen() {
         loan.borrowerName.toLowerCase().includes(q) ||
         (loan.memberUsername ?? '').toLowerCase().includes(q),
     );
-  }, [report, loanQuery, role, user?.memberId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report, loanQuery, role, myUsername, data.loans]);
 
   /** چک‌های اقساط قابل نمایش — عضو فقط چک‌های وام‌های خودش */
   const visibleChecks = useMemo(() => {
     if (role !== 'member') return data.loanChecks;
-    return data.loanChecks.filter((ck) => data.loans.find((l) => l.id === ck.loanId)?.memberUsername === user?.memberId);
-  }, [data.loanChecks, data.loans, role, user?.memberId]);
+    return data.loanChecks.filter((ck) => ownsLoan(ck.loanId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.loanChecks, data.loans, role, myUsername]);
+
+  /** رسیدهای قسط قابل نمایش — عضو فقط رسید وام‌های خودش */
+  const visibleReceipts = useMemo(
+    () => (role === 'member' ? data.installmentReceipts.filter((rc) => ownsLoan(rc.loanId)) : data.installmentReceipts),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.installmentReceipts, data.loans, role, myUsername],
+  );
+
+  /** گزارش خروجی: عضو فقط جمع وام‌های خودش را می‌بیند؛ مدیر/حسابدار جمع کل صندوق */
+  const exportReport = useMemo(
+    () =>
+      role === 'member'
+        ? loanReport(
+            {
+              ...data,
+              loans: data.loans.filter((l) => ownsLoan(l.id)),
+              installmentReceipts: data.installmentReceipts.filter((rc) => ownsLoan(rc.loanId)),
+            },
+            year,
+            month,
+            today,
+          )
+        : report,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [role, data, report, myUsername, year, month, today],
+  );
+  const exportMemberName = role === 'member' ? (data.members.find((m) => m.id === user?.memberId)?.fullName ?? '') : '';
 
   /** اطلاع به عضو: جریمه و معوقِ وام‌های خودش */
   const myPenalty = useMemo(
     () =>
       role === 'member'
         ? visibleLoans.reduce(
-            (s, { loan }) => s + loanPenalty(loan, data.settings.latePenaltyRialPerMonth, todayISO(), data.installmentReceipts),
+            (s, { loan }) => s + loanPenalty(loan, data.settings.latePenaltyRialPerMonth, today, data.installmentReceipts),
             0,
           )
         : 0,
-    [visibleLoans, data, role],
+    [visibleLoans, data, role, today],
   );
   const myOverdue = useMemo(
     () => (role === 'member' ? visibleLoans.reduce((s, { schedule }) => s + schedule.overdueAmount, 0) : 0),
@@ -444,9 +485,6 @@ export default function LoansScreen() {
               value={report.collectedThisMonth === null ? 'ثبت نشده' : <Money value={report.collectedThisMonth} />}
             />
           </View>
-          <ThemedText type="small" themeColor="textSecondary">
-            ☝ «وامِ داده‌شده» در همین جمع‌ها حساب می‌شود.
-          </ThemedText>
         </Card>
         )}
 
@@ -650,10 +688,10 @@ export default function LoansScreen() {
           </View>
         )}
 
-        {data.installmentReceipts.length > 0 ? (
+        {visibleReceipts.length > 0 ? (
           <Card style={{ gap: Spacing.two }}>
             <SectionTitle>رسیدهای قسط ثبت‌شده</SectionTitle>
-            {data.installmentReceipts.map((rc) => {
+            {visibleReceipts.map((rc) => {
               const loan = data.loans.find((l) => l.id === rc.loanId);
               return (
                 <View key={rc.id} style={styles.receiptRow}>
@@ -715,10 +753,20 @@ export default function LoansScreen() {
         {/* ناحیهٔ خروجی PDF — جدول مرتب برای چاپ A4 */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
           <ExportHeader
-            title={`گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`اصل وام‌ها: ${formatNumber(report.principalTotal)} ریال (شامل وامِ داده‌شده) · سود قراردادها: ${formatNumber(report.contractsTotal)} ریال · مانده: ${formatNumber(report.remainingTotal)} ریال · معوق: ${formatNumber(report.overdueTotal)} ریال`}
+            title={
+              role === 'member'
+                ? `گزارش وام‌های من — ${exportMemberName} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`
+                : `گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`
+            }
+            facts={[
+              { label: 'جمع قراردادها (اصل + سود)', value: exportReport.contractsTotal, wide: true },
+              { label: 'اصل وام‌های پرداختی', value: exportReport.principalTotal },
+              { label: 'قسط مقرر این ماه', value: exportReport.dueInMonthTotal },
+              { label: 'معوق تا امروز', value: exportReport.overdueTotal },
+              { label: 'وصول با فیش تاریخ‌دار', value: exportReport.collectedThisMonth ?? 0 },
+            ]}
           />
-          <View style={styles.exportHeadRow}>
+          <View {...pdfHeadMarker} style={styles.exportHeadRow}>
             <ThemedText type="smallBold" style={{ width: '12%' }}>شماره</ThemedText>
             <ThemedText type="smallBold" style={{ width: '26%' }}>نام وام‌گیرنده</ThemedText>
             <ThemedText type="smallBold" style={{ width: '15%' }}>اصل (ریال)</ThemedText>
@@ -748,12 +796,34 @@ export default function LoansScreen() {
               </ThemedText>
             </View>
           ))}
+          {(() => {
+            // جمع هر ستون جدول وام‌ها (ریال)
+            const t = visibleLoans.reduce(
+              (acc, { loan, schedule }) => ({
+                principal: acc.principal + loan.principal,
+                profit: acc.profit + loan.profit,
+                remaining: acc.remaining + schedule.remainingTotal,
+                overdue: acc.overdue + schedule.overdueAmount,
+              }),
+              { principal: 0, profit: 0, remaining: 0, overdue: 0 },
+            );
+            return (
+              <View style={styles.exportTotalRow}>
+                <ThemedText type="smallBold" style={{ width: '12%' }}>جمع</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '26%' }}>{formatNumber(visibleLoans.length)} وام</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '15%' }}>{formatNumber(t.principal)}</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '15%' }}>{formatNumber(t.profit)}</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>{formatNumber(t.remaining)}</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>{formatNumber(t.overdue)}</ThemedText>
+              </View>
+            );
+          })()}
           {visibleChecks.length > 0 ? (
             <>
               <ThemedText type="smallBold" style={{ marginTop: 12 }}>
                 چک‌های اقساط
               </ThemedText>
-              <View style={styles.exportHeadRow}>
+              <View {...pdfHeadMarker} style={styles.exportHeadRow}>
                 <ThemedText type="smallBold" style={{ width: '14%' }}>شماره وام</ThemedText>
                 <ThemedText type="smallBold" style={{ width: '20%' }}>شماره صیادی</ThemedText>
                 <ThemedText type="smallBold" style={{ width: '14%' }}>تاریخ چک</ThemedText>
@@ -783,11 +853,21 @@ export default function LoansScreen() {
                   </ThemedText>
                 </View>
               ))}
+              <View style={styles.exportTotalRow}>
+                <ThemedText type="smallBold" style={{ width: '14%' }}>جمع</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '20%' }}>{formatNumber(visibleChecks.length)} چک</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '14%' }}>—</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '20%' }}>—</ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>
+                  {formatNumber(visibleChecks.reduce((s, ck) => s + ck.amount, 0))}
+                </ThemedText>
+                <ThemedText type="smallBold" style={{ width: '16%' }}>—</ThemedText>
+              </View>
             </>
           ) : null}
-          <ThemedText type="small" themeColor="textSecondary">
-            مبالغ به ریال · {formatNumber(visibleLoans.length)} وام
-          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: 8 }}>
+              تعداد وام‌های این گزارش: {formatNumber(visibleLoans.length)}
+            </ThemedText>
         </View>
         {(() => {
           const archived = data.loans.filter((l) => (l.status ?? 'active') !== 'active');
@@ -873,6 +953,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.5,
     borderBottomColor: '#444',
     paddingBottom: 4,
+  },
+  exportTotalRow: {
+    flexDirection: 'row-reverse',
+    gap: 4,
+    borderTopWidth: 1.5,
+    borderTopColor: '#444',
+    paddingVertical: 6,
+    marginTop: 2,
   },
   exportRow: {
     flexDirection: 'row-reverse',

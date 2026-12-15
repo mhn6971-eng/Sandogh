@@ -3,7 +3,7 @@ import assert from 'node:assert';
 
 import { annualReport, catmullRomPath, loansStatusChart, memberGrowthSeries, memberTrendSeries, membersDepositsChart, monthlyDepositsChart, niceTicks } from '../src/shared/domain/charts';
 import { monthlyReport, paidOfMember } from '../src/shared/domain/calc';
-import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
+import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from './fixtures/demo-seed';
 import type { AppData } from '../src/shared/domain/types';
 
 function makeData(): AppData {

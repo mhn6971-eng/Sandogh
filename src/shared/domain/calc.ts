@@ -9,7 +9,7 @@
  * - سود قراردادی جدا از واریزی است و مبنای آن «سهم از مجموع سهم‌های صندوق» است
  */
 
-import type { AppData, InstallmentReceipt, Loan, Member, Payment } from './types';
+import type { AppData, FundSettings, FundSummary, InstallmentReceipt, Loan, Member, Payment } from './types';
 import { addJalaliMonths, isoToJalali, jalaliMonthDays, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 /** شروع دورهٔ واریز ماهانه: آذر ۱۴۰۵ */
@@ -509,7 +509,8 @@ export function loanSchedule(loan: Loan, year: number, month: number, today: ISO
     lastDue = due;
     const dueCmp = compareYearMonth(due.jy, due.jm, year, month);
     if (dueCmp === 0) dueInMonth += installment;
-    if (dueCmp < 0 || (dueCmp === 0 && reviewDay > 0 && due.jd <= reviewDay)) {
+    // قاعده: قسطی که امروز سررسید شده، تا فردا معوق نیست؛ از روز بعد معوق است
+    if (dueCmp < 0 || (dueCmp === 0 && (cmp < 0 || (cmp === 0 && due.jd < reviewDay)))) {
       dueCountUpToReview += 1;
     }
   }
@@ -544,7 +545,7 @@ export interface LoanReport {
   principalTotal: number;
   /** جمع قراردادها (اصل + سود) */
   contractsTotal: number;
-  /** مانده تا پایان اقساط */
+  /** مانده تا پایان اقساط (وام‌های فعال؛ بدون وامِ داده‌شده) */
   remainingTotal: number;
   /** قسط مقرر این ماه */
   dueInMonthTotal: number;
@@ -574,16 +575,13 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
     .filter((rc) => rc.date && inJalaliMonth(rc.date, year, month))
     .reduce((s, rc) => s + rc.amount, 0);
 
-  // «وامِ داده‌شده» (۵۰۰ میلیون): جزءِ «کل وام‌ها» و (طبق قرار دستهٔ ۵۴) جزءِ «موجودی صندوق» (ناخالص) است
-  const onLoan = onLoanStatus(data.settings, today);
-  const onLoanDueThisMonth = onLoanDueInMonth(data.settings, year, month);
-
+  // وامِ داده‌شدهٔ صندوق جدا جمع نمی‌شود: همان وام ۱۹ است و خودش در ردیف‌های وام‌ها شمرده شده (جلوگیری از دوبارهٔ شمارش)
   return {
     rows,
-    principalTotal: sum((r) => r.loan.principal) + data.settings.onLoanPrincipal,
-    contractsTotal: sum((r) => r.loan.principal + r.loan.profit) + onLoan.contract,
-    remainingTotal: sum((r) => r.schedule.remainingTotal) + onLoan.remaining,
-    dueInMonthTotal: sum((r) => r.schedule.dueInMonth) + onLoanDueThisMonth,
+    principalTotal: sum((r) => r.loan.principal),
+    contractsTotal: sum((r) => r.loan.principal + r.loan.profit),
+    remainingTotal: sum((r) => r.schedule.remainingTotal),
+    dueInMonthTotal: sum((r) => r.schedule.dueInMonth),
     overdueTotal: sum((r) => r.schedule.overdueAmount),
     penaltyTotal: sum((r) => r.penalty),
     collectedThisMonth: collectedThisMonth > 0 ? collectedThisMonth : null,
@@ -595,7 +593,7 @@ function inJalaliMonth(iso: ISODate, year: number, month: number): boolean {
   return d.jy === year && d.jm === month;
 }
 
-function monthReceipts(receipts: InstallmentReceipt[], loanId: string, year: number, month: number) {
+export function monthReceipts(receipts: InstallmentReceipt[], loanId: string, year: number, month: number) {
   const list = receipts.filter((rc) => rc.loanId === loanId && rc.date && inJalaliMonth(rc.date, year, month));
   return { total: list.reduce((s, rc) => s + rc.amount, 0), dates: list.map((rc) => rc.date) };
 }
@@ -942,6 +940,37 @@ export interface FundBalanceReport {
   nextMonthExpectedEnd: number;
 }
 
+/**
+ * وضعیت «هر سهم» تا ماه انتخابی — منبع واحد برای کارت موجودی و گزارش اعضا.
+ * - واریزی هر سهم = پایه + ماهانه × (۱ + ماه‌های پس از آذر)  (آذر = صفر)
+ * - ارزش هر سهم = (موجودی حساب + طلب اقساط باقی‌مانده) ÷ کل سهم‌ها — بدون کسر هزینه‌ها
+ * - سود هر سهم = ارزش هر سهم − واریزی هر سهم
+ */
+export function perSharePosition(data: AppData, year: number, month: number, today: ISODate = todayISO()) {
+  const report = fundBalanceReport(data, ERA_START.year, ERA_START.month, today);
+  const totalShares = data.members.reduce((s, m) => s + m.shares, 0);
+  const activeMembers = data.members.filter((m) => m.status === 'active').length;
+  const monthsSinceAzar = Math.max(0, year * 12 + month - (ERA_START.year * 12 + ERA_START.month));
+  const contrib = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare * (1 + monthsSinceAzar);
+  const value = totalShares > 0 ? Math.round((report.announcedBalance + report.remainingInstallmentsTotal) / totalShares) : 0;
+  const netProfit = value - contrib;
+  return { totalShares, activeMembers, contrib, value, netProfit };
+}
+
+/** خلاصهٔ کل صندوق برای اعضا (بدون نام یا جزئیات هیچ عضوی) */
+export function fundSummaryOf(data: AppData, today: ISODate = todayISO()): FundSummary {
+  const p = perSharePosition(data, ERA_START.year, ERA_START.month, today);
+  return { totalShares: p.totalShares, activeMembers: p.activeMembers, value: p.value, asOf: today };
+}
+
+/** «هر سهم» برای عضو: همان فرمول perSharePosition، با خلاصهٔ صندوق به‌جای کل داده */
+export function perSharePositionFromSummary(summary: FundSummary, settings: FundSettings, year: number, month: number) {
+  const monthsSinceAzar = Math.max(0, year * 12 + month - (ERA_START.year * 12 + ERA_START.month));
+  const contrib = settings.basePerShareUntilAban1405 + settings.monthlyRatePerShare * (1 + monthsSinceAzar);
+  const value = summary.value;
+  return { totalShares: summary.totalShares, activeMembers: summary.activeMembers, contrib, value, netProfit: value - contrib };
+}
+
 export function fundBalanceReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): FundBalanceReport {
   const loans = loanReport(data, year, month, today);
   const announcedBalance = data.settings.announcedAccountBalance;
@@ -961,10 +990,8 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
   return {
     announcedBalance,
     remainingInstallmentsTotal: loans.remainingTotal,
-    // «سودهای کلی» شامل سودِ کاملِ وامِ داده‌شده (حتی اقساط بعدی) است — طبق قرار دستهٔ ۵۴
-    totalProfitContracts:
-      data.loans.reduce((s, l) => s + l.profit, 0) +
-      Math.max(0, onLoanStatus(data.settings, today).contract - data.settings.onLoanPrincipal),
+    // سود کل قراردادهای وام‌ها (وامِ داده‌شدهٔ صندوق جدا حساب نمی‌شود — همان وام ۱۹ است)
+    totalProfitContracts: data.loans.reduce((s, l) => s + l.profit, 0),
     paidProfitPortionTotal,
     unpaidPrincipalTotal,
     expensesTotal,
@@ -977,9 +1004,8 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
     plannedExpenseNextMonth,
     fundLoanInstallmentNextMonth,
     fundLoanRemainingTotal: fundLoanRemainingTotal(data.settings),
-    // طبق F10 شیت ۰۵ (+ اقساط وام صندوق): مانده − هزینه‌ها + واریز اعضا + اقساط سررسید − هزینهٔ برنامه‌ای − قسط وام صندوق
-    nextMonthExpectedEnd:
-      announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth - fundLoanInstallmentNextMonth,
+    // مانده − هزینه‌ها + واریز اعضا + اقساط سررسید − هزینهٔ برنامه‌ای (بدهی صندوق حذف شده؛ قسط‌ها را مدیر دستی ثبت می‌کند)
+    nextMonthExpectedEnd: announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth,
   };
 }
 

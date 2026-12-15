@@ -11,7 +11,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, TextField } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
 import { alertDialog } from '@/shared/utils/dialog';
-import { PASSWORD_RULE } from '@/shared/utils/password';
+import { FEATURES } from '@/shared/config/features';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -27,12 +27,12 @@ export default function ChangePasswordScreen() {
 
   const forced = user.mustChangePassword;
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (first !== second) {
       setError('رمزهای واردشده یکسان نیستند.');
       return;
     }
-    const result = changePassword(first);
+    const result = await changePassword(first);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -58,7 +58,7 @@ export default function ChangePasswordScreen() {
             </ThemedText>
           ) : null}
 
-          <TextField label={`رمز جدید (${PASSWORD_RULE})`} value={first} onChangeText={(t) => { setFirst(t); setError(null); }} keyboardType="number-pad" secureTextEntry placeholder="۴ تا ۸ رقم" />
+          <TextField label={`رمز جدید (فقط عدد، ${FEATURES.SUPABASE_AUTH ? '۶ تا ۸ رقم' : '۴ تا ۸ رقم'})`} value={first} onChangeText={(t) => { setFirst(t); setError(null); }} keyboardType="number-pad" secureTextEntry placeholder={FEATURES.SUPABASE_AUTH ? '۶ تا ۸ رقم' : '۴ تا ۸ رقم'} />
           <TextField label="تکرار رمز جدید" value={second} onChangeText={(t) => { setSecond(t); setError(null); }} keyboardType="number-pad" secureTextEntry />
 
           {error ? (

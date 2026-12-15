@@ -17,6 +17,7 @@ import { useApp } from '@/shared/domain/store';
 import { alertDialog } from '@/shared/utils/dialog';
 import { baleConfigured, baleSendOutcome, sendBaleDocument } from '@/shared/utils/bale';
 import { exportElementToPdf, type PdfResult } from '@/shared/utils/pdf';
+import { formatRialOnly, formatTomanHuman } from '@/shared/utils/format';
 import { formatJalaliLong, todayISO } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -128,7 +129,84 @@ export function PdfButton({
  * سربرگ خروجی (استاندارد چاپ A4): لوگو کنار نام صندوق، عنوان گزارش و تاریخ
  * (چیدمان جمع‌وجور راست‌چین — مثل نسخه‌های قبلی) + خط تزئینی دو رنگ زیر آن.
  */
-export function ExportHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+/**
+ * خلاصهٔ سربرگ به‌صورت جدول مرتب: هر «برچسب: مقدار» داخل کادر کوچک (دو ستونه)،
+ * بقیهٔ متن‌ها تمام‌عرض. جدا کننده‌ها: خط جدید یا «·».
+ */
+function HeaderFacts({ text }: { text: string }) {
+  const parts = text
+    .split(/\n| · /)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return (
+    <View style={{ alignSelf: 'stretch', flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+      {parts.map((part, i) => {
+        const colon = part.indexOf(':');
+        if (colon < 0) {
+          return (
+            <ThemedText key={`hf${i}`} type="small" themeColor="textSecondary" style={{ width: '100%' }}>
+              {part}
+            </ThemedText>
+          );
+        }
+        return (
+          <View
+            key={`hf${i}`}
+            style={{
+              width: '48%',
+              borderWidth: 1,
+              borderColor: '#d1d5db',
+              borderRadius: 6,
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              gap: 1,
+            }}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {part.slice(0, colon).trim()}
+            </ThemedText>
+            <ThemedText type="smallBold" style={{ flexShrink: 1 }}>
+              {part.slice(colon + 1).trim()}
+            </ThemedText>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** کارت خلاصهٔ سربرگ: برچسب + مبلغ ریال + معادل تومان (مثل کارت‌های اصلی برنامه) */
+export type ExportFact = { label: string; value: number; wide?: boolean };
+
+function ExportFacts({ facts }: { facts: ExportFact[] }) {
+  return (
+    <View style={{ alignSelf: 'stretch', flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+      {facts.map((f, i) => (
+        <View
+          key={`ef${i}`}
+          style={{
+            width: f.wide ? '100%' : '48%',
+            borderWidth: 1,
+            borderColor: '#d1d5db',
+            borderRadius: 6,
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            gap: 1,
+            alignItems: 'flex-end',
+          }}>
+          <ThemedText type="small" themeColor="textSecondary">
+            {f.label}
+          </ThemedText>
+          <ThemedText type="smallBold">{formatRialOnly(f.value)}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {formatTomanHuman(f.value)}
+          </ThemedText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ExportHeader({ title, subtitle, facts }: { title: string; subtitle?: string; facts?: ExportFact[] }) {
   return (
     <View style={{ gap: 4, alignItems: 'flex-end' }}>
       <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
@@ -136,11 +214,8 @@ export function ExportHeader({ title, subtitle }: { title: string; subtitle?: st
         <ThemedText style={{ fontSize: 18, fontWeight: '800' }}>{FUND_NAME}</ThemedText>
       </View>
       <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>{title}</ThemedText>
-      {subtitle ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          {subtitle}
-        </ThemedText>
-      ) : null}
+      {subtitle ? <HeaderFacts text={subtitle} /> : null}
+      {facts && facts.length > 0 ? <ExportFacts facts={facts} /> : null}
       <ThemedText type="small" themeColor="textSecondary">
         تاریخ گزارش: {formatJalaliLong(todayISO())}
       </ThemedText>

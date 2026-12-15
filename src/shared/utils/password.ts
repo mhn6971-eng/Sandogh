@@ -3,6 +3,8 @@
  * هش محلی سبک است (برای ذخیرهٔ روی دستگاه کاربر) — رمز خام هرگز ذخیره نمی‌شود.
  */
 
+import { FEATURES } from '@/shared/config/features';
+
 const SALT = 'sandogh-shab-1405';
 
 export function hashPassword(password: string): string {
@@ -20,9 +22,11 @@ export function hashPassword(password: string): string {
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 
-/** رمز جدید: فقط رقم، ۴ تا ۸ رقم */
+/** رمز جدید: فقط رقم. با ورود Supabase ۶ تا ۸ رقم، در حالت قدیمی ۴ تا ۸ رقم */
 export function isValidPassword(password: string): boolean {
-  return /^\d{4,8}$/.test(password);
+  return FEATURES.SUPABASE_AUTH ? /^\d{6,8}$/.test(password) : /^\d{4,8}$/.test(password);
 }
 
-export const PASSWORD_RULE = 'رمز باید فقط عدد و ۴ تا ۸ رقم باشد.';
+export const PASSWORD_RULE = FEATURES.SUPABASE_AUTH
+  ? 'رمز باید فقط عدد و ۶ تا ۸ رقم باشد.'
+  : 'رمز باید فقط عدد و ۴ تا ۸ رقم باشد.';

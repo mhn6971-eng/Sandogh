@@ -13,8 +13,8 @@ import {
   statuteToDraft,
 } from '../src/sections/statute/statute-data';
 
-// ۱) ساختار متن: ۱۹ مادهٔ پشت‌سرهم با عنوان و بدنهٔ کامل
-assert.equal(STATUTE_ARTICLES.length, 19, 'اساسنامه باید ۱۹ ماده داشته باشد');
+// ۱) ساختار متن: ۲۰ مادهٔ پشت‌سرهم با عنوان و بدنهٔ کامل
+assert.equal(STATUTE_ARTICLES.length, 20, 'اساسنامه باید ۲۰ ماده داشته باشد');
 STATUTE_ARTICLES.forEach((a, i) => {
   assert.equal(a.n, i + 1, `شمارهٔ مادهٔ ${i + 1} پشت‌سرهم می‌آید`);
   assert.ok(a.title.trim().length > 0, `مادهٔ ${a.n} عنوان دارد`);
@@ -24,7 +24,7 @@ STATUTE_ARTICLES.forEach((a, i) => {
 assert.equal(STATUTE_TITLE, 'اساسنامه و آیین‌نامه‌های صندوق');
 assert.ok(STATUTE_SUBTITLE.includes('شب‌زنده‌داران'), 'زیرعنوان نام صندوق را دارد');
 assert.ok(STATUTE_COMMITMENT.includes('پذیرفته و متعهد'), 'جملهٔ تعهد عضو کامل است');
-console.log('ساختار ۱۹ ماده + عنوان + جملهٔ تعهد: ✓');
+console.log('ساختار ۲۰ ماده + عنوان + جملهٔ تعهد: ✓');
 
 // ۲) ذخیرهٔ تأیید — مثل راهنما، برای هر حساب جداگانه
 const store = new Map<string, string>();

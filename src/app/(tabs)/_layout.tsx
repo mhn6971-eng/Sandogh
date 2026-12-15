@@ -50,6 +50,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="statute" />
         <Tabs.Screen name="expenses" />
         <Tabs.Screen name="balance" />
+        <Tabs.Screen name="fund-transactions" />
         <Tabs.Screen name="cash" />
         <Tabs.Screen name="receipts-archive" />
         <Tabs.Screen name="profile" />

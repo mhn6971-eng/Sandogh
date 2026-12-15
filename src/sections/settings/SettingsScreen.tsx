@@ -26,7 +26,7 @@ import { useApp } from '@/shared/domain/store';
 import type { Loan, Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
-import { runBaleBackup } from '@/shared/utils/drive-backup';
+import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -80,6 +80,7 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <ScreenHeader title="تنظیمات" subtitle="موجودی، مقادیر مالی، اعضا، وام‌ها و بله">
           <AppButton label="📜 اساسنامه" variant="secondary" onPress={() => router.push('/statute')} />
+          <AppButton label="🕘 تاریخچه تغییرات" variant="secondary" onPress={() => router.push('/history')} />
           <AppButton label="راهنمای برنامه" variant="secondary" onPress={() => showOnboarding()} />
           <AppButton
             label="خروج از حساب"
@@ -98,7 +99,6 @@ export default function SettingsScreen() {
         <FinancialValuesCard />
         <FundLoanCard />
         <MembersManager />
-        <AccountsManager />
         <ReviewersCard />
         <LoansManager />
         <BaleCard />
@@ -158,7 +158,6 @@ function TextSizeCard() {
 function CloudCard() {
   const { data, setCloudSettings, syncData } = useApp();
   const [url, setUrl] = useState(data.settings.cloudUrl);
-  const [token, setToken] = useState(data.settings.cloudSyncToken);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -177,21 +176,13 @@ function CloudCard() {
         autoCorrect={false}
         placeholder="پیش‌فرض صندوق — بدون نیاز به تغییر"
       />
-      <TextField
-        label="توکن همگام‌سازی (سری)"
-        value={token}
-        onChangeText={(t) => { setToken(t); setSaved(false); }}
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder="پیش‌فرض صندوق — بدون نیاز به تغییر"
-      />
       <View style={styles.row}>
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
           variant="primary"
           disabled={saved}
           onPress={() => {
-            setCloudSettings({ url: url.trim(), token: token.trim() });
+            setCloudSettings({ url: url.trim() });
             setSaved(true);
           }}
           style={{ flex: 1 }}
@@ -202,8 +193,8 @@ function CloudCard() {
           onPress={async () => {
             if (busy) return;
             setBusy(true);
-            setCloudSettings({ url: url.trim(), token: token.trim() });
-            const message = await syncData({ url: url.trim(), token: token.trim() });
+            setCloudSettings({ url: url.trim() });
+            const message = await syncData();
             setBusy(false);
             alertDialog('همگام‌سازی ابری', message);
           }}
@@ -231,9 +222,7 @@ function ReviewersCard() {
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>👤 مسئول بررسی واریزها</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        هشدار «واریزهای در انتظار بررسی» فقط برای «یک مدیر + یک حسابدار» می‌رود، نه همه. اگر انتخاب نکنید، خودکار «نفر اول»
-        هر نقش (بر اساس نام کاربری) مسئول است ({targets.manager} و {targets.accountant}). با تأیید هر واریز توسط هر کدام،
-        برای دیگری هم بسته می‌شود.
+        این دو نفر هشدار «واریزهای در انتظار بررسی» را می‌بینند. اگر انتخاب نکنید، «نفر اول» هر نقش (بر اساس نام کاربری) مسئول است.
       </ThemedText>
       <SelectField
         label="مدیر مسئول"
@@ -258,14 +247,36 @@ function DriveBackupCard() {
   const [clientId, setClientId] = useState(data.settings.driveClientId ?? '');
   const [folderId, setFolderId] = useState(data.settings.driveFolderId ?? '');
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  // ساخت پوشهٔ اختصاصی صندوق در درایو و ذخیرهٔ خودکار شناسه‌اش
+  const makeFolder = async () => {
+    if (!clientId.trim()) {
+      setNote('ابتدا «شناسهٔ کلاینت گوگل» را وارد و ذخیره کنید.');
+      return;
+    }
+    setBusy(true);
+    setNote(null);
+    const res = await createBackupFolder(clientId);
+    setBusy(false);
+    if (!res.ok) {
+      setNote(res.error);
+      return;
+    }
+    setFolderId(res.id);
+    updateSettings({ driveClientId: clientId.trim(), driveFolderId: res.id });
+    setSaved(true);
+    setNote('پوشهٔ صندوق در گوگل‌درایو ساخته شد ✓ (فقط همین پوشه استفاده می‌شود)');
+  };
 
   return (
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>☁ پشتیبان خودکار گوگل‌درایو</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        با فعال‌سازی، هر ۵ دقیقه آخرین داده‌ها در یک فایل «sandogh-backup-latest.json» داخل پوشهٔ
-        درایو به‌روز می‌شود (فایل تکراری ساخته نمی‌شود). «شناسهٔ کلاینت گوگل» (Client ID) را یک‌بار در Google Cloud Console
-        می‌سازید و «شناسهٔ پوشه» (Folder ID) را از آدرس پوشهٔ گوگل‌درایو برمی‌دارید.
+        با فعال‌سازی، هر ۵ دقیقه بررسی می‌شود و فقط وقتی داده تغییر کرده باشد، فایل «sandogh-backup-latest.json» داخل
+        پوشهٔ مخصوص صندوق به‌روز می‌شود. برنامه پوشهٔ اختصاصی «صندوق شب زنده‌داران - پشتیبان» را خودش می‌سازد و
+        به فایل‌های دیگر درایوتان دسترسی ندارد. «شناسهٔ کلاینت گوگل» را یک‌بار در Google Cloud Console می‌سازید.
       </ThemedText>
       <TextField
         label="شناسهٔ کلاینت گوگل (Client ID)"
@@ -278,7 +289,7 @@ function DriveBackupCard() {
         autoCorrect={false}
       />
       <TextField
-        label="شناسهٔ پوشهٔ درایو (Folder ID)"
+        label="شناسهٔ پوشهٔ صندوق (خودکار پر می‌شود)"
         value={folderId}
         onChangeText={(t) => {
           setFolderId(t);
@@ -287,6 +298,17 @@ function DriveBackupCard() {
         autoCapitalize="none"
         autoCorrect={false}
       />
+      <AppButton
+        label={busy ? 'در حال ساختن…' : '📁 ساخت پوشهٔ صندوق در گوگل‌درایو'}
+        variant="secondary"
+        disabled={busy}
+        onPress={makeFolder}
+      />
+      {note ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {note}
+        </ThemedText>
+      ) : null}
       <View style={styles.row}>
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیره'}
@@ -305,70 +327,6 @@ function DriveBackupCard() {
           onPress={() => updateSettings({ autoDriveBackup: !data.settings.autoDriveBackup })}
         />
       </View>
-    </Card>
-  );
-}
-
-/* ------------------------------------------ مدیریت حساب‌های ورود (رمز/ایمیل) */
-
-function AccountsManager() {
-  const { data, setAccountEmail, resetAccountPassword } = useApp();
-  const theme = useTheme();
-  const [emails, setEmails] = useState<Record<string, string>>({});
-
-  const accounts = [...data.accounts].sort((a, b) => a.username.localeCompare(b.username));
-
-  return (
-    <Card style={{ gap: Spacing.two }}>
-      <SectionTitle>حساب‌های ورود</SectionTitle>
-      <ThemedText type="small" themeColor="textSecondary">
-        رمز اولیهٔ مدیرها و اعضا «۱۲۳۴» است و با اولین ورود باید عوض شود. با «بازنشانی رمز»، رمز به «۱۲۳۴» برمی‌گردد.
-      </ThemedText>
-      {accounts.map((a) => (
-        <View key={a.username} style={{ gap: Spacing.one, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: Spacing.one }}>
-          <ThemedText type="smallBold">
-            {a.username} — {ROLE_LABELS[a.role]}
-            {a.memberId ? ` (${data.members.find((m) => m.id === a.memberId)?.fullName ?? ''})` : ''}
-            {a.mustChangePassword ? ' · رمز اولیه' : ''}
-          </ThemedText>
-          <View style={{ flexDirection: 'row-reverse', gap: Spacing.one, alignItems: 'flex-end' }}>
-            <View style={{ flex: 1 }}>
-              <TextField
-                label="ایمیل بازیابی"
-                value={emails[a.username] ?? a.email ?? ''}
-                onChangeText={(t) => setEmails({ ...emails, [a.username]: t })}
-                autoCapitalize="none"
-                keyboardType="email-address"
-              />
-            </View>
-            <AppButton
-              label="ذخیره"
-              variant="ghost"
-              onPress={() => {
-                setAccountEmail(a.username, emails[a.username] ?? a.email ?? '');
-                alertDialog('ذخیره شد ✓', `ایمیل بازیابی «${a.username}» ذخیره شد.`);
-              }}
-              style={{ paddingVertical: Spacing.two, paddingHorizontal: Spacing.three }}
-            />
-            <AppButton
-              label="بازنشانی رمز"
-              variant="danger"
-              onPress={() =>
-                confirmDialog(
-                  'بازنشانی رمز',
-                  `رمز «${a.username}» به ۱۲۳۴ برمی‌گردد و کاربر در ورود بعدی باید رمز جدید تعریف کند؟`,
-                  () => {
-                    resetAccountPassword(a.username);
-                    alertDialog('انجام شد ✓', `رمز «${a.username}» به ۱۲۳۴ بازنشانی شد.`);
-                  },
-                  { confirmLabel: 'بازنشانی' },
-                )
-              }
-              style={{ paddingVertical: Spacing.two, paddingHorizontal: Spacing.three }}
-            />
-          </View>
-        </View>
-      ))}
     </Card>
   );
 }

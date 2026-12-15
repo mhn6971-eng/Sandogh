@@ -19,8 +19,9 @@ import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } fr
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
+import { useToday } from '@/shared/utils/clock';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
+import { ERA_START, perSharePosition, perSharePositionFromSummary, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
 import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
@@ -104,14 +105,32 @@ export default function MemberReportScreen() {
   // عضو فقط گزارش خودش را می‌بیند؛ مدیر/حسابدار هر عضوی را انتخاب می‌کنند.
   const selectedId = user?.role === 'member' ? user.memberId : memberId;
 
+  const today = useToday();
   const report = useMemo(
-    () => (selectedId ? memberReport(data, selectedId, year, month) : null),
-    [data, selectedId, year, month],
+    () => (selectedId ? memberReport(data, selectedId, year, month, today) : null),
+    [data, selectedId, year, month, today],
   );
 
+  // هر سهم تا ماه انتخابی — همان منطق کارت «هر سهم» صفحهٔ موجودی
+  const perShare = useMemo(
+    () =>
+      user?.role === 'member'
+        ? perSharePositionFromSummary(data.fundSummary ?? { totalShares: 0, activeMembers: 0, value: 0, asOf: '' }, data.settings, year, month)
+        : perSharePosition(data, year, month),
+    [data, year, month, user?.role],
+  );
+  // خلاصهٔ صندوق هنوز از حسابدار نرسیده: ارزش و سود نمایش داده نمی‌شود (نه صفر)
+  const memberWaiting = user?.role === 'member' && !data.fundSummary;
+  const shareMoney = (v: number, strong = false) => (memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : moneyBoth(v, strong));
+  // برای عددهای بلند: خط اول تومان با کلمات (خوانا)، خط دوم ریال
+  // ترتیب مثل بقیهٔ برنامه: اول ریال (درشت)، زیرش تومان
+  // همان قالب Money بقیهٔ برنامه (ریال درشت + تومان ریز و کم‌رنگ) — یکسان با کارت «هر سهم» صفحهٔ موجودی
+  const moneyBoth = (v: number, strong = false) => (
+    <Money value={v} style={strong ? { color: theme.primary } : undefined} />
+  );
   const ledger: LedgerReport | null = useMemo(
-    () => (report ? memberLedger(data, report.member, todayISO()) : null),
-    [data, report],
+    () => (report ? memberLedger(data, report.member, today) : null),
+    [data, report, today],
   );
 
   // انتخاب ماه تراکنش‌های کیف پول
@@ -126,10 +145,10 @@ export default function MemberReportScreen() {
   const memberPenalty = useMemo(() => {
     if (!report) return 0;
     return memberLoans(data, report.member.username).reduce(
-      (s, l) => s + loanPenalty(l, data.settings.latePenaltyRialPerMonth, todayISO(), data.installmentReceipts),
+      (s, l) => s + loanPenalty(l, data.settings.latePenaltyRialPerMonth, today, data.installmentReceipts),
       0,
     );
-  }, [data, report]);
+  }, [data, report, today]);
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -271,19 +290,29 @@ export default function MemberReportScreen() {
           <EmptyState title="عضوی انتخاب نشده" message="یک عضو را انتخاب کنید تا گزارش دقیق او نمایش داده شود." />
         ) : (
           <View style={{ gap: Spacing.three }}>
+            {report.member.shares > 1 ? (
+              <Card style={{ gap: Spacing.two }}>
+                <SectionTitle>👤 سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
+                <InfoRow label="واریزی سهم‌های عضو" value={moneyBoth(perShare.contrib * report.member.shares, true)} />
+                <InfoRow label="سود سهم‌های عضو" value={shareMoney(perShare.netProfit * report.member.shares, true)} />
+                <InfoRow label="ارزش سهم‌های عضو" value={shareMoney(perShare.value * report.member.shares)} />
+              </Card>
+            ) : (
+              <Card style={{ gap: Spacing.two }}>
+                <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
+                <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)`} />
+                <InfoRow label="واریزی هر سهم" value={moneyBoth(perShare.contrib, true)} />
+                <InfoRow label="سود هر سهم" value={shareMoney(perShare.netProfit, true)} />
+                <InfoRow label="ارزش هر سهم" value={shareMoney(perShare.value)} />
+              </Card>
+            )}
+
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📈 جمع‌بندی عضو و کیف پول — از ابتدا تا الان</SectionTitle>
-              <InfoRow label="کل واریزی‌ها (پایه + واریزهای تأییدشده)" value=<Money value={report.totalContributions} /> />
-              <InfoRow label="سود کل (قراردادی + تقسیمی)" value=<Money value={report.totalProfitAll} /> />
-              <InfoRow label="موجودی کلی (واریزی + سود)" value=<Money value={report.combinedWithOnLoan} /> strong tone={theme.primary} />
+              <SectionTitle>📖 تراکنش‌ها و وضعیت عضو</SectionTitle>
               {ledger ? (
                 <>
                   <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> tone={theme.warning} />
                   <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
-                  <ThemedText type="small" themeColor="textSecondary">
-                    وام بدهی است و روی «کل واریزی‌ها» اثر ندارد؛ واریزِ در انتظار و کسری‌ها جدا نشان داده می‌شوند.
-                    جزئیات هر وام در بخش «وام‌های دریافتی (بدهی به صندوق)» همین گزارش است.
-                  </ThemedText>
                   <View style={{ flexDirection: 'row-reverse', gap: Spacing.two, flexWrap: 'wrap' }}>
                     <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
                     <AppButton
@@ -367,52 +396,54 @@ export default function MemberReportScreen() {
                     </ThemedText>
                   );
                 }
-                const today = todayISO();
                 let overdueTotal = 0;
-                const items = loans.map((l) => {
+                const rows = loans.map((l) => {
                   const s = loanSchedule(l, year, month, today);
                   const active = (l.status ?? 'active') === 'active';
                   // مبلغ پرداختی اقساط = شمار اقساط پرداخت‌شده × مبلغ هر قسط
                   const paidAmount = Math.round(loanInstallment(l) * l.paidInstallments);
-                  if (active) {
-                    overdueTotal += s.overdueAmount;
-                  }
-                  const statusLabel = active ? '● فعال' : l.status === 'settled' ? '● تسویه‌شده' : '● فسخ‌شده';
-                  const statusColor = active ? theme.primary : l.status === 'settled' ? theme.success : theme.danger;
-                  return (
-                    <View key={l.id} style={{ gap: 2 }}>
-                      <View style={styles.infoRow}>
-                        <ThemedText type="smallBold">{l.id}</ThemedText>
-                        <ThemedText type="small" style={{ color: statusColor }}>
-                          {statusLabel}
-                          {l.disbursedAt ? ` · واریزی ${formatJalaliShort(l.disbursedAt)}` : ''}
-                          {l.closedAt ? ` · بایگانی ${formatJalaliShort(l.closedAt)}` : ''}
-                        </ThemedText>
-                      </View>
-                      {/* طبق نمونهٔ حسابدار: دو عدد با «+» روی ردیف، و زیرش «مجموع» */}
-                      <InfoRow label="اصل + سود" value={`${formatNumber(l.principal)} + ${formatNumber(l.profit)}`} />
-                      <InfoRow label="مجموع" value=<Money value={l.principal + l.profit} /> />
-                      <InfoRow label="مبلغ قسط" value=<Money value={Math.round(loanInstallment(l))} /> />
-                      <InfoRow label="مبلغ از وام پرداخت شده" value=<Money value={paidAmount} /> />
-                      <InfoRow
-                        label="اقساط پرداخت‌شده"
-                        value={`${toFaDigits(l.paidInstallments)} از ${toFaDigits(l.installments)} قسط`}
-                      />
-                      <InfoRow
-                        label="بدهی مانده از وام"
-                        value={active ? <Money value={s.remainingTotal} /> : <Money value={0} />}
-                        strong={active}
-                        tone={active && s.remainingTotal > 0 ? theme.danger : theme.success}
-                      />
-                      {active && s.overdueAmount > 0 ? (
-                        <InfoRow label="معوق" value=<Money value={s.overdueAmount} /> tone={theme.danger} />
-                      ) : null}
-                    </View>
-                  );
+                  if (active) overdueTotal += s.overdueAmount;
+                  return { l, s, active, paidAmount };
                 });
+                const widths = [1.1, 1.5, 1.2, 1.3, 1, 1.5, 1.2, 1.2];
+                const cell = (w: number, text: string, color?: string, bold = false) => (
+                  <View style={{ flex: w }}>
+                    <ThemedText type={bold ? 'smallBold' : 'small'} style={color ? { color } : undefined}>
+                      {text}
+                    </ThemedText>
+                  </View>
+                );
                 return (
                   <>
-                    {items}
+                    <ScrollView horizontal showsHorizontalScrollIndicator>
+                      <View style={{ minWidth: 900 }}>
+                        <TableHead
+                          cells={['وام', 'اصل + سود (ریال)', 'مبلغ قسط (ریال)', 'پرداخت‌شده (ریال)', 'اقساط', 'بدهی مانده (ریال)', 'معوق (ریال)', 'وضعیت']}
+                          widths={widths}
+                        />
+                        {rows.map(({ l, s, active, paidAmount }, i) => {
+                          const statusLabel = active ? 'فعال' : l.status === 'settled' ? 'تسویه‌شده' : 'فسخ‌شده';
+                          const statusColor = active ? theme.primary : l.status === 'settled' ? theme.success : theme.danger;
+                          return (
+                            <ZebraRow key={l.id} index={i}>
+                              {cell(widths[0], l.id, undefined, true)}
+                              {cell(widths[1], `${formatNumber(l.principal)} + ${formatNumber(l.profit)}`)}
+                              {cell(widths[2], formatNumber(Math.round(loanInstallment(l))))}
+                              {cell(widths[3], formatNumber(paidAmount))}
+                              {cell(widths[4], `${toFaDigits(l.paidInstallments)} از ${toFaDigits(l.installments)}`)}
+                              {cell(
+                                widths[5],
+                                formatNumber(active ? s.remainingTotal : 0),
+                                active && s.remainingTotal > 0 ? theme.danger : theme.success,
+                                active,
+                              )}
+                              {cell(widths[6], formatNumber(active ? s.overdueAmount : 0), active && s.overdueAmount > 0 ? theme.danger : undefined)}
+                              {cell(widths[7], statusLabel, statusColor, true)}
+                            </ZebraRow>
+                          );
+                        })}
+                      </View>
+                    </ScrollView>
                     {overdueTotal > 0 ? (
                       <InfoRow label="معوق تا امروز" value=<Money value={overdueTotal} /> tone={theme.danger} />
                     ) : null}
@@ -430,17 +461,36 @@ export default function MemberReportScreen() {
 
         {/* ناحیهٔ خروجی PDF — خارج از صفحه؛ خلاصه + ریز ماه‌ها */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
-          <ExportHeader title={`گزارش عضو — ${report?.member.fullName ?? ''}`} />
+          <ExportHeader
+            title={`گزارش عضو — ${report?.member.fullName ?? ''}`}
+            subtitle={`کد عضو: ${toFaDigits(report?.member.code ?? '')} · ${toFaDigits(report?.member.shares ?? 0)} سهم · ماه ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+          />
           {report ? (
             <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
-              <SummaryTable
-                rows={[
-                  { label: 'ماه انتخابی', value: `${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}` },
-                  { label: 'کل واریزی‌های عضو', value: <Money value={report.totalContributions} />, strong: true },
-                  { label: 'سود قراردادی (جدا)', value: <Money value={report.memberProfit} /> },
-                  { label: 'کل واریزی + سود قراردادی', value: <Money value={report.combinedCalc} />, strong: true },
-                ]}
-              />
+              {report.member.shares > 1 ? (
+                <>
+                  <SectionTitle>سهم‌های این عضو ({toFaDigits(report.member.shares)} سهم)</SectionTitle>
+                  <SummaryTable
+                    rows={[
+                      { label: 'واریزی سهم‌های عضو', value: moneyBoth(perShare.contrib * report.member.shares, true) },
+                      { label: 'سود سهم‌های عضو', value: shareMoney(perShare.netProfit * report.member.shares, true) },
+                      { label: 'ارزش سهم‌های عضو', value: shareMoney(perShare.value * report.member.shares) },
+                    ]}
+                  />
+                </>
+              ) : (
+                <>
+                  <SectionTitle>هر سهم تا این ماه</SectionTitle>
+                  <SummaryTable
+                    rows={[
+                      { label: 'تعداد سهم فعال صندوق', value: `${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)` },
+                      { label: 'واریزی هر سهم', value: moneyBoth(perShare.contrib, true) },
+                      { label: 'سود هر سهم', value: shareMoney(perShare.netProfit, true) },
+                      { label: 'ارزش هر سهم', value: shareMoney(perShare.value) },
+                    ]}
+                  />
+                </>
+              )}
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
               <RowsTable rows={report.rows} />
             </View>
@@ -514,7 +564,7 @@ export default function MemberReportScreen() {
                 }
                 let debt = 0;
                 const debtRows = loans.map((l) => {
-                  const sched = loanSchedule(l, report.selectedYear, report.selectedMonth, todayISO());
+                  const sched = loanSchedule(l, report.selectedYear, report.selectedMonth, today);
                   debt += sched.remainingTotal;
                   return { label: `وام ${l.id} — ${l.borrowerName}`, value: <Money value={sched.remainingTotal} /> };
                 });

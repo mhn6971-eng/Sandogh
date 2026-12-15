@@ -182,12 +182,13 @@ export function Pill({ label, tone = 'neutral' }: { label: string; tone?: Tone }
 
 /* ------------------------------------------------------- جدول راه‌راه */
 
+/** نشانِ «ردیف سرستون» برای موتور PDF (روی DOM به data-pdf-head تبدیل می‌شود) — هر ردیف عنوانِ جدولِ PDF باید این را داشته باشد */
+// «dataSet» ویژگی react-native-web است (در تایپ‌های react-native نیست)؛ پراپِ خام data-* در createDOMProps حذف می‌شود — حتماً dataSet.
+export const pdfHeadMarker = { dataSet: { pdfHead: '1' } } as unknown as ViewProps;
+
 export function TableHead({ cells, widths }: { cells: string[]; widths?: number[] }) {
   const theme = useTheme();
-  // «dataSet» ویژگی react-native-web است (در تایپ‌های react-native نیست) و روی DOM به «data-pdf-head»
-  // تبدیل می‌شود؛ موتور PDF با این نشان، ردیف سرستون را در ابتدای هر صفحهٔ چاپ تکرار می‌کند.
-  // پراپِ خام data-* در createDOMProps حذف می‌شود — حتماً از dataSet استفاده شود!
-  const pdfHeadMarker = { dataSet: { pdfHead: '1' } } as unknown as ViewProps;
+  // موتور PDF با این نشان، ردیف سرستون را در ابتدای هر صفحهٔ چاپ تکرار می‌کند.
   return (
     <View {...pdfHeadMarker} style={[styles.tableRow, { backgroundColor: theme.backgroundSelected }]}>
       {cells.map((c, i) => (

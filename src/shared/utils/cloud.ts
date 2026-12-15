@@ -1,15 +1,10 @@
 /**
  * همگام‌سازی ابری (Supabase — تابع sync) — «آنلاین» شدن برنامه.
  * مدل: یک سند JSON (کل AppData) + شمارندهٔ revision با قفل خوش‌بینانه.
- * دسترسی فقط با «توکن همگام‌سازی» (در تنظیمات) — جدول مستقیم در دسترس نیست.
+ * دسترسی فقط با نشست Supabase کاربر (sync-v2) — جدول مستقیم در دسترس نیست.
  */
 
-export interface CloudConfig {
-  /** آدرس پروژهٔ Supabase (بدون اسلش انتهایی) */
-  url: string;
-  /** توکن همگام‌سازی (سری — در تنظیمات وارد می‌شود) */
-  token: string;
-}
+const SUPABASE_KEY_PUBLIC = 'sb_publishable_HaMAch91GoIvHa7q4hHO8A_34e92a0R';
 
 export interface CloudSnapshot {
   revision: number;
@@ -40,39 +35,77 @@ export function planSync(server: CloudSnapshot, localRevision: number, dirty: bo
   return { action: 'push', baseRevision: server.revision };
 }
 
-type GetResult = { ok: true; snapshot: CloudSnapshot } | { ok: false; error: string };
 type PostResult = { ok: true; revision: number } | { ok: false; error: string };
 
-function functionUrl(cfg: CloudConfig): string {
-  return `${cfg.url.replace(/\/+$/, '')}/functions/v1/sync`;
+/* ——— sync-v2: نشست Supabase (Bearer) به‌جای توکن ثابت ———
+ * خواندن/نوشتن بر اساس نقش روی سرور فیلتر می‌شود (عضو فقط داده‌های خودش).
+ */
+
+export interface CloudSnapshotV2 extends CloudSnapshot {
+  role: string;
+  mustChangePassword: boolean;
 }
 
-function headers(cfg: CloudConfig): Record<string, string> {
+export function syncV2Url(url: string): string {
+  return `${url.trim().replace(/\/+$/, '')}/functions/v1/sync-v2`;
+}
+
+function headersV2(accessToken: string): Record<string, string> {
   return {
     'content-type': 'application/json',
-    'x-sync-token': cfg.token,
-    // کلید publishable برای دروازهٔ توابع Supabase (عمومی و بی‌خطر)
-    apikey: 'sb_publishable_HaMAch91GoIvHa7q4hHO8A_34e92a0R',
-    authorization: 'Bearer sb_publishable_HaMAch91GoIvHa7q4hHO8A_34e92a0R',
+    apikey: SUPABASE_KEY_PUBLIC,
+    authorization: `Bearer ${accessToken}`,
   };
 }
 
-export async function cloudGet(cfg: CloudConfig): Promise<GetResult> {
+/** گزارش تغییرات (فقط حسابدار) */
+export interface AuditRowView {
+  id: number;
+  occurred_at: string;
+  actor_name: string | null;
+  actor_role: string | null;
+  entity_table: string;
+  entity_id: string | null;
+  operation: string;
+  old_data: Record<string, unknown> | null;
+  new_data: Record<string, unknown> | null;
+}
+
+export async function cloudHistoryV2(url: string, accessToken: string): Promise<{ ok: true; rows: AuditRowView[] } | { ok: false; error: string }> {
   try {
-    const res = await fetch(functionUrl(cfg), { method: 'GET', headers: headers(cfg) });
+    const res = await fetch(`${syncV2Url(url)}?history=1`, { method: 'GET', headers: headersV2(accessToken) });
     const body = await res.json();
     if (!res.ok || !body?.ok) return { ok: false, error: String(body?.error ?? res.status) };
-    return { ok: true, snapshot: { revision: Number(body.revision) || 0, data: body.data ?? null } };
+    return { ok: true, rows: Array.isArray(body.rows) ? (body.rows as AuditRowView[]) : [] };
   } catch {
     return { ok: false, error: 'network' };
   }
 }
 
-export async function cloudPost(cfg: CloudConfig, data: unknown, baseRevision: number): Promise<PostResult> {
+export async function cloudGetV2(url: string, accessToken: string): Promise<{ ok: true; snapshot: CloudSnapshotV2 } | { ok: false; error: string }> {
   try {
-    const res = await fetch(functionUrl(cfg), {
+    const res = await fetch(syncV2Url(url), { method: 'GET', headers: headersV2(accessToken) });
+    const body = await res.json();
+    if (!res.ok || !body?.ok) return { ok: false, error: String(body?.error ?? res.status) };
+    return {
+      ok: true,
+      snapshot: {
+        revision: Number(body.revision) || 0,
+        data: body.data ?? null,
+        role: String(body.role ?? ''),
+        mustChangePassword: body.mustChangePassword === true,
+      },
+    };
+  } catch {
+    return { ok: false, error: 'network' };
+  }
+}
+
+export async function cloudPostV2(url: string, accessToken: string, data: unknown, baseRevision: number): Promise<PostResult> {
+  try {
+    const res = await fetch(syncV2Url(url), {
       method: 'POST',
-      headers: headers(cfg),
+      headers: headersV2(accessToken),
       body: JSON.stringify({ data, baseRevision }),
     });
     const body = await res.json();

@@ -121,16 +121,28 @@ export default function StatuteScreen({ gate = false }: { gate?: boolean }) {
         ) : (
           articles.map((a) => (
             <Card key={a.n}>
-              <ThemedText type="smallBold" style={{ color: theme.primary, marginBottom: Spacing.one }}>
+              <ThemedText
+                type="smallBold"
+                style={{ color: a.highlight ? theme.danger : theme.primary, marginBottom: Spacing.one }}>
                 {`مادهٔ ${toFaDigits(a.n)} | ${a.title}`}
               </ThemedText>
-              {a.body.map((p, i) => (
-                <ThemedText
-                  key={i}
-                  style={{ lineHeight: 30, textAlign: 'justify', marginBottom: Spacing.one }}>
-                  {p}
-                </ThemedText>
-              ))}
+              {a.body.map((p, i) => {
+                // آخرین پاراگراف ماده‌های مهم: جملهٔ تأیید اساسنامه (قرمز و پررنگ)
+                const isConfirm = !!a.highlight && i === a.body.length - 1;
+                return (
+                  <ThemedText
+                    key={i}
+                    type={isConfirm ? 'smallBold' : 'default'}
+                    style={{
+                      lineHeight: 30,
+                      textAlign: 'justify',
+                      marginBottom: Spacing.one,
+                      color: a.highlight ? theme.danger : undefined,
+                    }}>
+                    {p}
+                  </ThemedText>
+                );
+              })}
             </Card>
           ))
         )}

@@ -13,7 +13,7 @@ import {
   loanPenalty,
   memberReport,
 } from '../src/shared/domain/calc';
-import { seedData } from '../src/shared/domain/seed';
+import { seedData } from './fixtures/demo-seed';
 import type { InstallmentReceipt, Loan, Payment } from '../src/shared/domain/types';
 
 const data = seedData();

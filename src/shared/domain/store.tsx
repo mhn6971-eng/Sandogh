@@ -9,10 +9,12 @@ import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
-import { planSync, cloudGet, cloudPost } from '@/shared/utils/cloud';
+import { planSync, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
+import { fundSummaryOf } from '@/shared/domain/calc';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
+import { alertDialog } from '@/shared/utils/dialog';
 import type { AppData, Expense, InstallmentReceipt, Loan, LoanCheck, LoanInstallmentPayType, Member, Payment, PaymentMethod, PaymentReview } from './types';
 
 export interface MemberInput {
@@ -169,9 +171,11 @@ export interface AppApi {
   /** تأیید/رد درخواست وام — دلیل رد برای عضو نمایش داده می‌شود */
   decideLoanRequest: (id: string, status: 'approved' | 'rejected', reason: string | null) => void;
   /** بروزرسانی و همگام‌سازی — پیام نتیجه برمی‌گرداند (override: تنظیمات تازه که هنوز ذخیره نشده) */
-  syncData: (override?: { url: string; token: string }) => Promise<string>;
+  syncData: () => Promise<string>;
+  /** قبل از همگام‌سازی یک کاربر: اگر داده‌های این دستگاه مال کاربر دیگری است، پشتیبان و شروع تمیز */
+  prepareForUser: (username: string) => Promise<void>;
   /** تنظیمات همگام‌سازی ابری (آدرس + توکن) */
-  setCloudSettings: (input: { url: string; token: string }) => void;
+  setCloudSettings: (input: { url: string }) => void;
 }
 
 const AppContext = createContext<AppApi | null>(null);
@@ -183,6 +187,30 @@ function nextMemberCode(members: Member[]): string {
     if (Number.isInteger(n) && n > max) max = n;
   }
   return `N${String(max + 1).padStart(3, '0')}`;
+}
+
+/** حالت فقط‌خواندنی برای نقش «مدیر» — AuthProvider با ورود/خروج این را تنظیم می‌کند */
+/** دریافت access token نشست Supabase برای همگام‌سازی (توسط AuthProvider ثبت می‌شود) */
+let syncAccessProvider: (() => Promise<string | null>) | null = null;
+export function setSyncAccessProvider(fn: (() => Promise<string | null>) | null): void {
+  syncAccessProvider = fn;
+}
+
+let storeReadOnly = false;
+/** نشست فعلی Supabase برای فراخوانی‌های مستقیم (مثل گزارش تغییرات) */
+export async function getSyncAccess(): Promise<string | null> {
+  return syncAccessProvider ? syncAccessProvider() : null;
+}
+
+export function setStoreReadOnly(value: boolean): void {
+  storeReadOnly = value;
+}
+const READ_ONLY_MESSAGE = 'این بخش فقط‌خواندنی است؛ تغییر را فقط حسابدار می‌تواند انجام دهد.';
+/** نوشتن‌ها برای مدیر: اگر فقط‌خواندنی باشد، پیام می‌دهد و true برمی‌گرداند (تغییری انجام نمی‌شود) */
+function blockReadOnly(): boolean {
+  if (!storeReadOnly) return false;
+  alertDialog('فقط‌خواندنی', READ_ONLY_MESSAGE);
+  return true;
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -269,6 +297,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hydrated,
 
       addMember: (input) => {
+        if (blockReadOnly()) return undefined as unknown as Member;
         const code = nextMemberCode(data.members);
         const member: Member = {
           id: code,
@@ -307,6 +336,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       updateMember: (id, patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.map((m) => (m.id === id ? { ...m, ...patch } : m)),
@@ -314,6 +344,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       completeMemberProfile: (id, input) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.map((m) =>
@@ -331,6 +362,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       setMemberStatus: (id, status) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.map((m) =>
@@ -340,6 +372,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteMember: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           members: prev.members.filter((m) => m.id !== id),
@@ -350,6 +383,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       addPayment: (input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         // «یک فیش را دو بار نشمار»: شمارهٔ پیگیری تکراری برای همان عضو و ماه پذیرفته نمی‌شود.
         if (input.trackingNumber) {
           const duplicate = data.payments.some(
@@ -402,6 +436,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deletePayment: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           payments: prev.payments.filter((p) => p.id !== id),
@@ -411,6 +446,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       updatePayment: (id, patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           payments: prev.payments.map((p) => (p.id === id ? { ...p, ...patch } : p)),
@@ -429,6 +465,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       setPaymentReview: (id, review) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           payments: prev.payments.map((p) =>
@@ -438,6 +475,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       addLoan: (input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         if (!input.id.trim()) return { ok: false, error: 'شماره وام لازم است.' };
         if (data.loans.some((l) => l.id === input.id.trim())) {
           return { ok: false, error: 'شماره وام تکراری است.' };
@@ -448,6 +486,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       updateLoan: (id, patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           loans: prev.loans.map((l) => (l.id === id ? { ...l, ...patch } : l)),
@@ -455,6 +494,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteLoan: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           loans: prev.loans.filter((l) => l.id !== id),
@@ -463,6 +503,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       },
       closeLoan: (id, status) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           loans: prev.loans.map((l) => (l.id === id ? { ...l, status, closedAt: todayISO() } : l)),
@@ -470,12 +511,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       addExpense: (input) => {
+        if (blockReadOnly()) return undefined as unknown as Expense;
         const expense: Expense = { id: `exp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, ...input };
         setData((prev) => ({ ...prev, expenses: [...prev.expenses, expense] }));
         return expense;
       },
 
       updateExpense: (id, patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           expenses: prev.expenses.map((e) => (e.id === id ? { ...e, ...patch } : e)),
@@ -483,10 +526,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteExpense: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, expenses: prev.expenses.filter((e) => e.id !== id) }));
       },
 
       addInstallmentReceipt: (input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
         if (!input.date || !input.trackingNumber) {
           return { ok: false, error: 'وصول واقعی فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود.' };
@@ -501,10 +546,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteInstallmentReceipt: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id) }));
       },
 
       addLoanCheck: (input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
         if (!(input.amount > 0)) return { ok: false, error: 'مبلغ چک را درست وارد کنید.' };
         const check: LoanCheck = {
@@ -516,18 +563,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       deleteLoanCheck: (id) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, loanChecks: prev.loanChecks.filter((c) => c.id !== id) }));
       },
 
       setAnnouncedBalance: (amount) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, settings: { ...prev.settings, announcedAccountBalance: amount } }));
       },
 
       setPlannedExpense: (amount) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, settings: { ...prev.settings, plannedExpenseNextMonth: amount } }));
       },
 
       addBalanceReview: ({ year, month, netBalance, grossBalance, by, note }) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           balanceReviews: [
@@ -547,10 +598,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       updateSettings: (patch) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
       },
 
       setBaleSettings: ({ token, channelId, backupChannel }) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({ ...prev, settings: { ...prev.settings, baleBotToken: token.trim(), baleChannelId: channelId.trim(), ...(backupChannel !== undefined ? { baleBackupChannel: backupChannel.trim() } : {}) } }));
       },
 
@@ -653,6 +706,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       decideLoanRequest: (id, status, reason) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
           loanRequests: prev.loanRequests.map((r) => (r.id === id ? { ...r, status, reason } : r)),
@@ -660,20 +714,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       restoreBackup: (text) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
         const parsed = parseBackup(text);
         if (!parsed.ok) return { ok: false as const, error: parsed.error };
         setData(parsed.data);
         return { ok: true as const };
       },
 
-      syncData: async (override) => {
-        const cloudUrl = override?.url ?? data.settings.cloudUrl;
-        const token = override?.token ?? data.settings.cloudSyncToken;
+      prepareForUser: async (username) => {
+        const meta = cloudMetaRef.current;
+        if (meta.owner === username) return;
+        // داده‌های این دستگاه مال کاربر دیگری است (یا نامشخص) → نسخهٔ پشتیبان و شروع تمیز
+        await saveConflictBackup(data).catch(() => {});
+        applyingRemoteRef.current = true;
+        setData(seedData());
+        cloudMetaRef.current = { revision: 0, dirty: false, owner: username };
+        await saveCloudMeta(cloudMetaRef.current).catch(() => {});
+      },
 
-        // ————— همگام‌سازی ابری (وقتی توکن تنظیم شده باشد) —————
-        if (token && cloudUrl) {
-          const cfg = { url: cloudUrl, token };
-          const got = await cloudGet(cfg);
+      syncData: async () => {
+        const cloudUrl = data.settings.cloudUrl;
+
+        // همگام‌سازی فقط با نشست ورود Supabase (sync-v2)
+        const sbAccess = cloudUrl && syncAccessProvider ? await syncAccessProvider() : null;
+        const transport =
+          sbAccess && cloudUrl
+            ? {
+                get: () => cloudGetV2(cloudUrl, sbAccess),
+                post: (d: unknown, b: number) => cloudPostV2(cloudUrl, sbAccess, d, b),
+              }
+            : null;
+
+        // ————— همگام‌سازی ابری (وقتی تنظیم شده باشد) —————
+        if (transport) {
+          const got = await transport.get();
           if (!got.ok) {
             return got.error === 'network'
               ? 'اینترنت قطع است — داده‌ها روی دستگاه ذخیره شد و بعد از اتصال همگام می‌شود.'
@@ -690,7 +764,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const [firstClean, keptLocalPassword] = preserveEditedPasswords(rawClean, data, localAccountEditsRef.current);
             applyingRemoteRef.current = true;
             setData(firstClean);
-            cloudMetaRef.current = { revision: got.snapshot.revision, dirty: keptLocalPassword };
+            cloudMetaRef.current = { ...cloudMetaRef.current, revision: got.snapshot.revision, dirty: keptLocalPassword };
             await saveCloudMeta(cloudMetaRef.current);
             return keptLocalPassword
               ? 'اطلاعات از سرور دریافت شد ✓ — رمز جدیدِ این دستگاه به‌زودی ارسال می‌شود.'
@@ -713,7 +787,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             clean.payments = clean.payments.map((pay) => ({ ...pay, syncedAt: pay.syncedAt ?? new Date().toISOString() }));
             applyingRemoteRef.current = true;
             setData(clean);
-            cloudMetaRef.current = { revision: plan.server.revision, dirty: false };
+            cloudMetaRef.current = { ...cloudMetaRef.current, revision: plan.server.revision, dirty: false };
             await saveCloudMeta(cloudMetaRef.current);
             return 'اطلاعات از سرور دریافت شد ✓';
           }
@@ -730,13 +804,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
               return 'پشتیبانِ نسخهٔ سرور ذخیره نشد — برای اینکه چیزی از دست نرود، بازنویسی انجام نشد. فضای ذخیرهٔ دستگاه را خالی کنید و دوباره «بروزرسانی اطلاعات» را بزنید.';
             }
           }
-          const posted = await cloudPost(cfg, data, plan.baseRevision);
+          const posted = await transport.post({ ...data, fundSummary: fundSummaryOf(data) }, plan.baseRevision);
           if (!posted.ok) {
             return posted.error === 'conflict'
               ? 'برخورد نسخه — چند لحظه بعد دوباره «بروزرسانی اطلاعات» را بزنید.'
               : `ارسال به سرور نشد (${posted.error}).`;
           }
-          cloudMetaRef.current = { revision: posted.revision, dirty: false };
+          cloudMetaRef.current = { ...cloudMetaRef.current, revision: posted.revision, dirty: false };
           await saveCloudMeta(cloudMetaRef.current);
           // رمزهای این نشست به سرور رسید — دیگر لازم نیست در دریافت‌های بعدی حفظ شوند
           localAccountEditsRef.current.clear();
@@ -765,9 +839,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
 
       setCloudSettings: (input) => {
+        if (blockReadOnly()) return;
         setData((prev) => ({
           ...prev,
-          settings: { ...prev.settings, cloudUrl: input.url, cloudSyncToken: input.token },
+          settings: { ...prev.settings, cloudUrl: input.url },
         }));
       },
     }),

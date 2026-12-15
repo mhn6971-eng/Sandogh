@@ -4,35 +4,34 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountText, AmountField, AppButton, Card, Money, SectionTitle, TextField } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
-import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import {
   ERA_START,
+  perSharePosition,
+  perSharePositionFromSummary,
   cashReconciliation,
   fundBalanceReport,
-  fundLoanDueInMonth,
-  memberSettlement,
-  monthlyProfitPool,
   monthlyReport,
-  onLoanDueInMonth,
+  loanReport,
 } from '@/shared/domain/calc';
 import { annualReport } from '@/shared/domain/charts';
-import { fundLedger, groupLedgerByMonth, type FundLedgerReport } from '@/shared/domain/ledger';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
+import { useToday } from '@/shared/utils/clock';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { formatRial, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
 import { alertDialog } from '@/shared/utils/dialog';
-import { formatJalaliShort, isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
+import { formatJalaliShort, isoToJalali, JALALI_MONTHS } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
@@ -58,42 +57,24 @@ export default function BalanceScreen() {
   const [balanceText, setBalanceText] = useState('');
   const [editingPlanned, setEditingPlanned] = useState(false);
   const [plannedText, setPlannedText] = useState('');
-  const [ledgerOpen, setLedgerOpen] = useState(false);
-
   const report = useMemo(() => fundBalanceReport(data, ERA_START.year, ERA_START.month), [data]);
   // «داشبورد ماه» — ماه واقعی امروز
-  const todayStr = todayISO();
-  const fundTx: FundLedgerReport = useMemo(() => fundLedger(data, todayStr), [data, todayStr]);
-  // انتخاب ماه تراکنش‌ها: null = همهٔ ماه‌ها؛ در غیر این صورت فقط همان ماه
-  const fundTxGroups = useMemo(() => groupLedgerByMonth(fundTx.rows), [fundTx]);
-  const [txYear, setTxYear] = useState<number>(() => fundTxGroups[fundTxGroups.length - 1]?.year ?? ERA_START.year);
-  const [txMonth, setTxMonth] = useState<number>(() => fundTxGroups[fundTxGroups.length - 1]?.month ?? ERA_START.month);
-  const [txOnlyMonth, setTxOnlyMonth] = useState<boolean>(false);
-  const shownFundGroups = txOnlyMonth ? fundTxGroups.filter((g) => g.year === txYear && g.month === txMonth) : fundTxGroups;
-  const shownFundRows = shownFundGroups.flatMap((g) => g.rows);
+  const todayStr = useToday();
   const t = isoToJalali(todayStr);
   const month = useMemo(() => monthlyReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
-  const monthPool = monthlyProfitPool(data.settings, t.jy, t.jm);
-  const monthBankDue = fundLoanDueInMonth(data.settings, t.jy, t.jm);
-  const monthOnLoanDue = onLoanDueInMonth(data.settings, t.jy, t.jm);
-  const riskTotal = useMemo(() => {
-    let sum = 0;
-    for (const m of data.members) {
-      if ((m.status ?? 'active') !== 'active') continue;
-      const st = memberSettlement(data, m.id, t.jy, t.jm, todayStr);
-      if (st) sum += st.netPayout;
-    }
-    return sum;
-  }, [data, t.jy, t.jm, todayStr]);
-  const totalShares = data.members.reduce((s2, m) => s2 + m.shares, 0);
-  // کل واریزیِ هر سهم تا این ماه = پایه (۹۵٬۵۰۰) + ماهانه (۴٬۰۰۰) × ماه‌های پس از آذر (آذر = صفر) — طبق قاعدهٔ صندوق
-  const monthsSinceAzar = Math.max(0, t.jy * 12 + t.jm - (ERA_START.year * 12 + ERA_START.month));
-  const perShareBase = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare;
-  const perShareContrib = perShareBase + data.settings.monthlyRatePerShare * monthsSinceAzar;
-  const perShareProfit = totalShares > 0 ? Math.round(report.totalProfitContracts / totalShares) : 0;
+  // هر سهم تا این ماه — منبع واحد: perSharePosition (همان عددهای گزارش اعضا)
+  const { totalShares, activeMembers, contrib: perShareContrib, value: perShareValue, netProfit: perShareNetProfit } = useMemo(
+    () =>
+      user?.role === 'member'
+        ? perSharePositionFromSummary(data.fundSummary ?? { totalShares: 0, activeMembers: 0, value: 0, asOf: '' }, data.settings, t.jy, t.jm)
+        : perSharePosition(data, t.jy, t.jm, todayStr),
+    [data, t.jy, t.jm, todayStr, user?.role],
+  );
+  // خلاصهٔ صندوق هنوز از حسابدار نرسیده: ارزش و سود نمایش داده نمی‌شود (نه صفر)
+  const memberWaiting = user?.role === 'member' && !data.fundSummary;
   // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
-  const loansGiven = report.remainingInstallmentsTotal;
-  const fundTotal = report.announcedBalance + loansGiven;
+  // معوق امروز — از همان گزارش وام‌ها (ماه و امروز جاری)
+  const loansToday = useMemo(() => loanReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
   const showReconciliation = () => {
     const rec = cashReconciliation(data, todayStr);
     alertDialog(
@@ -129,6 +110,7 @@ export default function BalanceScreen() {
           </View>
         </ScreenHeader>
 
+        {/* ۱) موجودی پول صندوق */}
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>💰 موجودی صندوق</SectionTitle>
           <InfoRow label="مانده در حساب صندوق" value=<Money value={report.announcedBalance} /> />
@@ -149,54 +131,42 @@ export default function BalanceScreen() {
           {editing ? (
             <AmountField label="مانده در حساب صندوق (ریال)" value={balanceText} onChangeText={setBalanceText} keyboardType="number-pad" />
           ) : null}
-          <InfoRow label="وام‌های داده‌شده (اصل + سود)" value=<Money value={loansGiven} /> />
-          <InfoRow label="مجموع (موجودی صندوق)" value=<Money value={fundTotal} /> strong tone={theme.primary} />
+          <InfoRow label="موجودی اقساط دست مردم" value=<Money value={report.remainingInstallmentsTotal} /> />
+          <InfoRow label="جمع هزینه‌ها" value=<Money value={report.expensesTotal} /> tone={theme.danger} />
+          <InfoRow label="موجودی خالص" value=<Money value={report.netBalance} /> strong tone={theme.primary} />
+          <InfoRow label="جمع (حساب + اقساط دست مردم) منهای هزینه" value=<Money value={report.grossBalance} /> strong tone={theme.primary} />
         </Card>
 
+        {/* ۲) وام‌ها و اقساط — جدا از پول حساب */}
         <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>📅 اقساط ماهانه — {JALALI_MONTHS[t.jm - 1]} {toFaDigits(t.jy)}</SectionTitle>
-          <InfoRow label="واریز اعضا (مقررهٔ ماه)" value=<Money value={month.totalDue} /> />
-          <InfoRow label="قسط وام‌گیرنده (وصولی ماه)" value=<Money value={monthOnLoanDue} /> />
-          <InfoRow label="سود قابل تقسیم بین اعضا" value=<Money value={monthPool} /> strong tone={theme.primary} />
-          <InfoRow label="قسط بانک (خروجی)" value=<Money value={monthBankDue} /> tone={theme.danger} />
-          {riskTotal > report.announcedBalance ? (
-            <InfoRow label="⚠️ لازم برای تسویهٔ هم‌زمان اعضا" value=<Money value={riskTotal} /> tone={theme.warning} />
-          ) : null}
-          {riskTotal > report.announcedBalance ? (
-            <InfoRow label="کسری تا ماندهٔ اعلامی" value=<Money value={riskTotal - report.announcedBalance} /> tone={theme.danger} />
-          ) : null}
+          <SectionTitle>🏦 وام‌ها و اقساط</SectionTitle>
+          <InfoRow label="موجودی وام‌ها (اصل بازپرداخت‌نشده)" value=<Money value={report.unpaidPrincipalTotal} /> />
+          <InfoRow label="اقساط باقی‌مانده نزد اعضا (اصل + سود)" value=<Money value={report.remainingInstallmentsTotal} /> />
+          <InfoRow label="معوق تا امروز" value=<Money value={loansToday.overdueTotal} /> tone={theme.danger} />
+          <InfoRow label="سود کل قراردادها" value=<Money value={report.totalProfitContracts} /> />
+        </Card>
+
+        {/* ۳) سود و واریزی کل هر سهم — جدا */}
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>👤 سود و واریزی کل هر سهم</SectionTitle>
+          <InfoRow label="تعداد سهم فعال" value={`${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)`} />
+          <InfoRow label="واریزی کل هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
+          <InfoRow label="سود کل هر سهم" value={memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : <Money value={perShareNetProfit} />} strong tone={theme.primary} />
+          <InfoRow label="ارزش هر سهم" value={memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : <Money value={perShareValue} />} />
+        </Card>
+
+        {/* ۴) گردش ماه جاری */}
+        <Card style={{ gap: Spacing.two }}>
+          <SectionTitle>📅 واریز ماهانه — {JALALI_MONTHS[t.jm - 1]} {toFaDigits(t.jy)}</SectionTitle>
+          <InfoRow label="واریز مقرر این ماه" value=<Money value={month.totalDue} /> />
+          <InfoRow label="واریزی انجام‌شدهٔ این ماه" value=<Money value={month.totalPaid} /> strong tone={theme.primary} />
           <AppButton label="🔄 تطبیق حساب (مغایرت‌گیری)" variant="ghost" onPress={showReconciliation} />
         </Card>
 
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>👤 هر سهم تا این ماه</SectionTitle>
-          <InfoRow label="کل واریزیِ هر سهم" value=<Money value={perShareContrib} /> strong tone={theme.primary} />
-          <InfoRow label="پایهٔ هر سهم" value=<Money value={perShareBase} /> />
-          <InfoRow label="ماهانهٔ هر سهم" value=<Money value={data.settings.monthlyRatePerShare} /> />
-          <InfoRow label="سود هر سهم" value=<Money value={perShareProfit} /> />
-        </Card>
-
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>📖 لیست تراکنش‌های موجودی کل</SectionTitle>
-          <ThemedText type="small" themeColor="textSecondary">
-            همهٔ واریزها، سود اقساط وصول‌شده، هزینه‌ها و اقساط بانک — با جزئیات و اثر هر ردیف در «موجودی کل» (طبق مدل «دارایی صندوق»).
-          </ThemedText>
-          <InfoRow label="موجودی کل (آخرین ردیف دفتر)" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
-          <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها (با جزئیات)" variant="secondary" onPress={() => setLedgerOpen(true)} />
-          <AppButton
-            label="📊 خروجی اکسل تراکنش‌ها"
-            variant="ghost"
-            onPress={() =>
-              downloadExcel('sandogh-fund-ledger', [
-                {
-                  title: 'تراکنش‌های موجودی کل صندوق',
-                  headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در موجودی (ریال)', 'مانده (ریال)', 'وضعیت'],
-                  rows: shownFundRows.map((r) => [r.dateLabel, r.label, String(r.amount), String(r.balanceDelta), String(r.balanceAfter), r.status]),
-                },
-              ])
-            }
-          />
-        </Card>
+        <AppButton label="📖 تراکنش‌های صندوق" variant="secondary" onPress={() => router.push('/fund-transactions')} />
+        {user?.role !== 'member' ? (
+          <AppButton label="🧭 از قلم افتادگی یا اشتباهات" variant="secondary" onPress={() => router.push('/mistakes')} />
+        ) : null}
 
         <AppButton
           label={showDetails ? '🔍 بستن جزئیات بیشتر' : '🔍 جزئیات بیشتر (اختیاری)'}
@@ -231,36 +201,53 @@ export default function BalanceScreen() {
                 keyboardType="number-pad"
               />
             ) : null}
-            <InfoRow label="اقساط وام صندوق (ماهانه)" value={report.fundLoanInstallmentNextMonth > 0 ? <Money value={report.fundLoanInstallmentNextMonth} /> : '—'} />
             <InfoRow label="پول احتمالیِ آخر ماه بعد" value=<Money value={report.nextMonthExpectedEnd} /> />
             <InfoRow label="حساب احتمالی اگر همهٔ اقساط مانده برسند" value=<Money value={report.accountIfAllRemainingArrive} /> />
-            <InfoRow label="جمع هزینه‌های ثبت‌شده" value=<Money value={report.expensesTotal} /> />
-            <InfoRow label="بدهی باقیماندهٔ وام صندوق" value=<Money value={report.fundLoanRemainingTotal} /> tone={theme.danger} />
             <InfoRow label="سود متناظر اقساط پرداخت‌شده" value=<Money value={report.paidProfitPortionTotal} /> />
-            <InfoRow label="اصل طلبِ بازپرداخت‌نشده" value=<Money value={report.unpaidPrincipalTotal} /> />
             <ThemedText type="small" themeColor="textSecondary">
               «پیش‌بینی» است، نه وصول قطعی. ماندهٔ اعلامی مبنای ثابت است و واریزی/اقساط ماه دوباره به آن اضافه نمی‌شود.
             </ThemedText>
           </Card>
         ) : null}
 
+        {/* خروجی PDF — چهار بخش جدا */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
-          <ExportHeader title="موجودی ماه بعد" subtitle="پول حساب با طلب از وام‌گیرندگان فرق دارد" />
+          <ExportHeader title="گزارش موجودی صندوق" subtitle={`وضعیت تا ${formatJalaliShort(todayStr)}`} />
+          <SectionTitle>موجودی صندوق</SectionTitle>
           <SummaryTable
             rows={[
-              { label: 'پول در حساب‌ها (اعلامی)', value: <Money value={report.announcedBalance} /> },
-              { label: 'اقساط باقی‌مانده نزد مردم', value: <Money value={report.remainingInstallmentsTotal} /> },
+              { label: 'مانده در حساب صندوق', value: <Money value={report.announcedBalance} /> },
+              { label: 'جمع هزینه‌ها', value: <Money value={report.expensesTotal} />, tone: theme.danger },
+              { label: 'موجودی خالص', value: <Money value={report.netBalance} />, strong: true },
+              { label: 'موجودی اقساط دست مردم', value: <Money value={report.remainingInstallmentsTotal} /> },
+              { label: 'جمع (حساب + اقساط دست مردم) منهای هزینه', value: <Money value={report.grossBalance} />, strong: true },
+            ]}
+          />
+          <SectionTitle>وام‌ها و اقساط</SectionTitle>
+          <SummaryTable
+            rows={[
+              { label: 'موجودی وام‌ها (اصل بازپرداخت‌نشده)', value: <Money value={report.unpaidPrincipalTotal} /> },
+              { label: 'اقساط باقی‌مانده نزد اعضا (اصل + سود)', value: <Money value={report.remainingInstallmentsTotal} /> },
+              { label: 'معوق تا امروز', value: <Money value={loansToday.overdueTotal} />, tone: theme.danger },
               { label: 'سود کل قراردادها', value: <Money value={report.totalProfitContracts} /> },
-              { label: 'سود متناظر اقساط پرداخت‌شدهٔ اعلامی', value: <Money value={report.paidProfitPortionTotal} /> },
-              { label: 'اصل طلبِ بازپرداخت‌نشده', value: <Money value={report.unpaidPrincipalTotal} /> },
-              { label: 'جمع هزینه‌ها', value: <Money value={report.expensesTotal} /> },
-              { label: 'بدهی باقیماندهٔ وام صندوق', value: <Money value={report.fundLoanRemainingTotal} />, tone: theme.danger },
-              { label: 'حساب + اصل طلب − هزینه', value: <Money value={report.balancePlusReceivables} />, strong: true },
-              { label: `پیش‌بینی ${nextMonthName}: واریز + اقساط`, value: <Money value={report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue} /> },
-              { label: 'هزینهٔ برنامه‌ایِ ثبت‌نشده', value: <Money value={report.plannedExpenseNextMonth} /> },
-              { label: 'اقساط وام صندوق (ماه بعد)', value: report.fundLoanInstallmentNextMonth > 0 ? <Money value={report.fundLoanInstallmentNextMonth} /> : '—' },
-              { label: 'پول احتمالیِ آخر ماه بعد (پس از هزینه‌ها و اقساط وام صندوق)', value: <Money value={report.nextMonthExpectedEnd} /> },
-              { label: 'حساب احتمالی اگر همهٔ اقساط مانده برسند (برآورد)', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
+            ]}
+          />
+          <SectionTitle>سود و واریزی کل هر سهم</SectionTitle>
+          <SummaryTable
+            rows={[
+              { label: 'تعداد سهم فعال', value: `${toFaDigits(totalShares)} سهم (${toFaDigits(activeMembers)} عضو)` },
+              { label: 'واریزی کل هر سهم', value: <Money value={perShareContrib} />, strong: true },
+              { label: 'سود کل هر سهم', value: memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : <Money value={perShareNetProfit} />, strong: true },
+              { label: 'ارزش هر سهم', value: memberWaiting ? 'در انتظار بروزرسانی توسط حسابدار' : <Money value={perShareValue} /> },
+            ]}
+          />
+          <SectionTitle>پیش‌بینی {nextMonthName} (برآورد)</SectionTitle>
+          <SummaryTable
+            rows={[
+              { label: 'واریز + اقساط سررسید', value: <Money value={report.nextMonthDepositsExpected + report.nextMonthInstallmentsDue} /> },
+              { label: 'هزینهٔ برنامه‌ای ثبت‌نشده', value: <Money value={report.plannedExpenseNextMonth} /> },
+              { label: 'پول احتمالیِ آخر ماه بعد', value: <Money value={report.nextMonthExpectedEnd} /> },
+              { label: 'حساب احتمالی اگر همهٔ اقساط مانده برسند', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
             ]}
           />
         </View>
@@ -310,20 +297,24 @@ export default function BalanceScreen() {
 
         {/* گزارش سالانهٔ گردش صندوق */}
         {(() => {
-          const jy = isoToJalali(todayISO()).jy;
+          const jy = isoToJalali(todayStr).jy;
           const annual = annualReport(data, jy);
+          const monthsWithDeposit = annual.depositsByMonth.filter((d) => d.value > 0);
           return (
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📅 گزارش سالانهٔ گردش صندوق ({toFaDigits(jy)})</SectionTitle>
-              <ThemedText type="small" themeColor="textSecondary">
-                گردشِ سال جاری شمسی — فقط مقادیر ثبت‌شده؛ سود تعلق‌گرفته در «گزارش عضو» هر عضو جدا نشان داده می‌شود.
-              </ThemedText>
-              <InfoRow label="واریزهای تأییدشدهٔ سال" value=<Money value={annual.depositsTotal} /> strong />
-              <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={annual.pendingTotal} /> />
-              <InfoRow label="وام‌های پرداخت‌شدهٔ سال (اصل)" value=<Money value={annual.loansDisbursedTotal} /> />
-              <InfoRow label="اقساط وصول‌شدهٔ سال (فیش‌دار)" value=<Money value={annual.installmentsCollectedTotal} /> />
-              <InfoRow label="هزینه‌های ثبت‌شدهٔ سال" value=<Money value={annual.expensesTotal} /> />
+              <SectionTitle>📅 گزارش سالانه ({toFaDigits(jy)})</SectionTitle>
+              <InfoRow label="واریز تأییدشدهٔ سال" value=<Money value={annual.depositsTotal} /> strong tone={theme.primary} />
+              <InfoRow label="واریز در انتظار بررسی" value=<Money value={annual.pendingTotal} /> />
+              <InfoRow label="وام پرداخت‌شده (اصل)" value=<Money value={annual.loansDisbursedTotal} /> />
+              <InfoRow label="اقساط وصول‌شده" value=<Money value={annual.installmentsCollectedTotal} /> />
+              <InfoRow label="هزینه‌ها" value=<Money value={annual.expensesTotal} /> tone={theme.danger} />
               <InfoRow label="اعضا / وام‌های جاری" value={`${toFaDigits(annual.memberCount)} نفر · ${toFaDigits(annual.activeLoanCount)} وام`} />
+              <SectionTitle>واریز تأییدشده به تفکیک ماه</SectionTitle>
+              {monthsWithDeposit.length === 0 ? (
+                <ThemedText type="small" themeColor="textSecondary">هنوز واریزی تأیید نشده است.</ThemedText>
+              ) : (
+                monthsWithDeposit.map((d) => <InfoRow key={d.label} label={d.label} value=<Money value={d.value} /> />)
+              )}
               <AppButton
                 label="📊 خروجی اکسل گزارش سالانه"
                 variant="secondary"
@@ -354,105 +345,11 @@ export default function BalanceScreen() {
       </ScrollView>
 
       {/* همهٔ تراکنش‌های موجودی کل — با جزئیات */}
-      <Modal visible={ledgerOpen} animationType="slide" onRequestClose={() => setLedgerOpen(false)}>
-        <SafeAreaView edges={['top', 'bottom']} style={[styles.modalContainer, { backgroundColor: theme.background }]}>
-          <View style={styles.modalHeader}>
-            <ThemedText type="subtitle">تراکنش‌های موجودی کل</ThemedText>
-            <AppButton label="بستن" variant="ghost" onPress={() => setLedgerOpen(false)} />
-          </View>
-          <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.one }}>
-            <View style={{ gap: Spacing.one, paddingBottom: Spacing.one }}>
-              <MonthYearPicker
-                year={txYear}
-                month={txMonth}
-                onChange={(y, m) => {
-                  setTxYear(y);
-                  setTxMonth(m);
-                  setTxOnlyMonth(true);
-                }}
-              />
-              <AppButton
-                label={txOnlyMonth ? `↩ نمایش همهٔ ماه‌ها` : `🔎 فقط ${JALALI_MONTHS[txMonth - 1]} ${toFaDigits(txYear)}`}
-                variant={txOnlyMonth ? 'secondary' : 'ghost'}
-                onPress={() => setTxOnlyMonth((v) => !v)}
-              />
-            </View>
-            {shownFundGroups.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center', paddingVertical: Spacing.four }}>
-                تراکنشی برای {JALALI_MONTHS[txMonth - 1]} {toFaDigits(txYear)} ثبت نشده است.
-              </ThemedText>
-            ) : null}
-            {shownFundGroups.map((g) => {
-              const delta = g.rows.reduce((s, r) => s + r.balanceDelta, 0);
-              return (
-                <View key={`m-${g.year}-${g.month}`}>
-                  <View style={[styles.ledgerMonth, { backgroundColor: theme.backgroundSelected }]}>
-                    <ThemedText type="smallBold" style={{ width: '100%' }}>
-                      {JALALI_MONTHS[g.month - 1]} {toFaDigits(g.year)} — {toFaDigits(g.rows.length)} ردیف · خالص:{' '}
-                      {delta >= 0 ? '+' : '−'} {formatRial(Math.abs(delta))} · ماندهٔ پایان ماه: {formatRial(g.rows[g.rows.length - 1].balanceAfter)}
-                    </ThemedText>
-                  </View>
-                  {g.rows.map((r, i) => (
-                    <View key={`${r.dateLabel}-${r.kind}-${i}`} style={styles.ledgerRow}>
-                      <ThemedText type="small" themeColor="textSecondary" style={{ width: '22%' }}>
-                        {r.dateLabel}
-                      </ThemedText>
-                      <ThemedText type="small" style={{ width: '48%' }}>
-                        {r.label}
-                      </ThemedText>
-                      <ThemedText type="small" style={{ width: '26%', textAlign: 'left', color: r.balanceDelta > 0 ? theme.primary : r.balanceDelta < 0 ? theme.danger : theme.textSecondary }}>
-                        {r.balanceDelta !== 0 ? `${r.balanceDelta > 0 ? '+' : '−'} ` : ''}
-                        {formatRial(r.amount)}
-                      </ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%', textAlign: 'left' }}>
-                        مانده: {formatRial(r.balanceAfter)} — {r.status}
-                      </ThemedText>
-                    </View>
-                  ))}
-                </View>
-              );
-            })}
-            <View style={{ marginTop: Spacing.two, gap: Spacing.one }}>
-              <InfoRow label="ماندهٔ اولیه (پایهٔ اعضا)" value=<Money value={fundTx.totals.opening} /> />
-              <InfoRow label="واریزهای تأییدشده" value=<Money value={fundTx.totals.deposits} /> />
-              <InfoRow label="سودِ اقساط وصول‌شده" value=<Money value={fundTx.totals.profitCollected} /> />
-              <InfoRow label="هزینه‌ها" value=<Money value={fundTx.totals.expenses} /> tone={theme.danger} />
-              <InfoRow label="اقساط بانکِ پرداخت‌شده" value=<Money value={fundTx.totals.bankPaid} /> tone={theme.danger} />
-              <InfoRow label="موجودی کل" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
-            </View>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  modalContainer: { flex: 1 },
-  modalHeader: {
-    flexDirection: 'row-reverse',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  ledgerMonth: {
-    flexDirection: 'row-reverse',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
-    borderRadius: 8,
-    marginTop: Spacing.two,
-  },
-  ledgerRow: {
-    flexDirection: 'row-reverse',
-    flexWrap: 'wrap',
-    gap: Spacing.one,
-    paddingVertical: Spacing.one,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(127,127,127,0.2)',
-    alignItems: 'flex-start',
-  },
   reviewRow: {
     flexDirection: 'row-reverse',
     flexWrap: 'wrap',

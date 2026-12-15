@@ -15,12 +15,13 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { hardRefresh, manifestBase } from '@/shared/components/update-card';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
-import { runBaleBackup, runDriveBackup } from '@/shared/utils/drive-backup';
+import { runBaleBackup, runDriveBackup, uploadReceiptsToDrive } from '@/shared/utils/drive-backup';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-export const AUTO_SYNC_INTERVAL_MS = 30 * 1000; // همگام‌سازی و بررسی نسخه: هر ۳۰ ثانیه
-export const AUTO_BACKUP_INTERVAL_MS = 5 * 60 * 1000; // پشتیبان درایو/بله: هر ۵ دقیقه
+export const AUTO_SYNC_INTERVAL_MS = 3 * 60 * 1000; // همگام‌سازی داده‌ها: هر ۳ دقیقه (تغییرها خودشان ~۲.۵ ثانیه بعد ارسال می‌شوند)
+export const VERSION_CHECK_INTERVAL_MS = 5 * 60 * 1000; // بررسی نسخهٔ جدید برنامه (فایل کوچک version.json): هر ۵ دقیقه
+export const AUTO_BACKUP_INTERVAL_MS = 15 * 60 * 1000; // پشتیبان درایو/بله و فیش‌های درایو: هر ۱۵ دقیقه
 export const SYNC_STATUS_KEY = 'sandogh-shab:auto-sync-status:v1';
 
 export function writeSyncStatus(message: string): void {
@@ -72,6 +73,35 @@ export function AutoSyncRunner() {
     latestRef.current = { data, syncData };
   });
 
+  // بررسی نسخه جدا از همگام‌سازی: هر ۳۰ ثانیه (فایل کوچک) تا نسخهٔ جدید زود برسد
+  useEffect(() => {
+    if (!user || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const checkVersion = async () => {
+      try {
+        const ver = await checkPublishedVersion();
+        if (!ver.newer) return;
+        setUpdateReady(true);
+        // بروزرسانی خودکار نسخه — مگر کاربر در حال تایپ باشد
+        if (!updateTimerRef.current) {
+          updateTimerRef.current = setTimeout(() => {
+            updateTimerRef.current = null;
+            const el = typeof document !== 'undefined' ? document.activeElement : null;
+            const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
+            if (!typing) void hardRefresh();
+          }, 10000);
+        }
+      } catch {
+        /* وضعیت نسخه فرعی است */
+      }
+    };
+    const first = setTimeout(() => void checkVersion(), 4000);
+    const timer = setInterval(() => void checkVersion(), VERSION_CHECK_INTERVAL_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [user]);
+
   useEffect(() => {
     if (!user || Platform.OS !== 'web' || typeof window === 'undefined') return;
 
@@ -79,23 +109,6 @@ export function AutoSyncRunner() {
       if (busyRef.current) return;
       busyRef.current = true;
       const parts: string[] = [];
-      try {
-        const ver = await checkPublishedVersion();
-        if (ver.newer) {
-          setUpdateReady(true);
-          // بروزرسانی خودکار نسخه — مگر کاربر در حال تایپ باشد
-          if (!updateTimerRef.current) {
-            updateTimerRef.current = setTimeout(() => {
-              updateTimerRef.current = null;
-              const el = typeof document !== 'undefined' ? document.activeElement : null;
-              const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
-              if (!typing) void hardRefresh();
-            }, 10000);
-          }
-        }
-      } catch {
-        /* وضعیت نسخه فرعی است */
-      }
       try {
         const message = await latestRef.current.syncData();
         parts.push(message);
@@ -112,6 +125,15 @@ export function AutoSyncRunner() {
           if (baleRes) parts.push(baleRes.message);
         } catch {
           parts.push('درایو: خطا');
+        }
+      }
+      // فیش‌ها در پوشهٔ جدا هر عضو — فقط حسابدار/مدیر (داده‌های همه را دارد)
+      if (user.role !== 'member' && fresh.settings.autoDriveBackup) {
+        try {
+          const receiptMsg = await uploadReceiptsToDrive(fresh.settings, fresh);
+          if (receiptMsg) parts.push(receiptMsg);
+        } catch {
+          parts.push('فیش‌ها: خطا');
         }
       }
       writeSyncStatus(parts.filter(Boolean).join(' · ') || 'همگام‌سازی انجام شد');

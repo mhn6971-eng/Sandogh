@@ -18,7 +18,7 @@ import {
   overdueDeposits,
   dueOfMember,
 } from '../src/shared/domain/calc';
-import { seedData } from '../src/shared/domain/seed';
+import { seedData } from './fixtures/demo-seed';
 import { sanitizeAppData } from '../src/shared/domain/storage';
 import { isoToJalali } from '../src/shared/utils/jalali';
 
@@ -158,15 +158,15 @@ const data = seedData();
   dc.settings.onLoanMonths = 0;
   assert.equal(onLoanMonthlyInstallment(dc.settings), 0, 'بدون ماه = صفر');
 
-  // اثر روی پیش‌بینی ماه بعد (F10): قسط ماه بعد کم می‌شود
+  // بدهی صندوق از گزارش موجودی حذف شد: پیش‌بینی ماه بعد قسط وام صندوق را کم نمی‌کند
   const withLoan = fundBalanceReport(seedData(), 1405, 9);
   const d0 = seedData();
   d0.settings = { ...d0.settings, fundLoanMonthlyInstallment: 0 };
   const withoutLoan = fundBalanceReport(d0, 1405, 9);
   assert.equal(
     withLoan.nextMonthExpectedEnd,
-    withoutLoan.nextMonthExpectedEnd - 150_000_000,
-    'next-month prediction subtracts the fund-loan installment',
+    withoutLoan.nextMonthExpectedEnd,
+    'next-month prediction ignores the fund-loan installment (debt removed from balance)',
   );
   assert.equal(withLoan.fundLoanInstallmentNextMonth, 150_000_000);
   assert.equal(withoutLoan.fundLoanInstallmentNextMonth, 0);

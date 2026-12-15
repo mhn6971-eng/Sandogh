@@ -6,14 +6,14 @@
 
 import { Redirect, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DesignerCredit } from '@/shared/components/designer-credit';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, TextField } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
-import { bioEnroll, readBio, readLegacyBio, type BioRecord } from '@/shared/utils/bio';
+import { FEATURES } from '@/shared/config/features';
 import { useApp } from '@/shared/domain/store';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -21,7 +21,7 @@ import { useTheme } from '@/theme/use-theme';
 const LOGO = require('@/assets/images/logo-truck-road.png');
 
 export default function LoginScreen() {
-  const { user, login, bioUnlock } = useAuth();
+  const { user, login, logout } = useAuth();
   const { data, syncData, hydrated } = useApp();
   const theme = useTheme();
 
@@ -59,62 +59,8 @@ export default function LoginScreen() {
   }, [user, hydrated]);
   // دو گزینهٔ ورود: «مدیر / حسابدار» یا «اعضا» — حساب فقط با گزینهٔ خودش باز می‌شود
   const [mode, setMode] = useState<'manager' | 'member' | null>(null);
-  // ورود با اثر انگشت: اگر روی همین دستگاه فعال شده باشد، ورود فقط با اثر انگشت (رمز، راه جایگزین)
-  const [bioRecord] = useState<BioRecord | null>(() => {
-    try {
-      return readBio();
-    } catch {
-      return null;
-    }
-  });
-  const [usePassword, setUsePassword] = useState(false);
-  // اگر ورود با اثر انگشت شکست بخورد (مثلاً روی بعضی گوشی‌های شیائومی) → دکمهٔ فعال‌سازی مجدد نمایش داده شود
-  const [bioFailed, setBioFailed] = useState(false);
-  // رکورد قدیمی (نسخهٔ ۱) که در اندروید جدید کار نمی‌کند — یک لمس برای فعال‌سازی مجدد
-  const [legacy] = useState<BioRecord | null>(() => {
-    try {
-      return readLegacyBio();
-    } catch {
-      return null;
-    }
-  });
-
-  const handleBio = async () => {
-    if (!syncChecked) {
-      setError('چند لحظه صبر کنید — اطلاعات از سرور دریافت می‌شود.');
-      return;
-    }
-    const result = await bioUnlock();
-    if (!result.ok) {
-      setError(result.error);
-      setBioFailed(true);
-    }
-  };
-
-  /** فعال‌سازی مجدد برای رکورد فعلی — بعد از شکست ورود با اثر انگشت */
-  const handleReEnrollRecord = async () => {
-    if (!bioRecord) return;
-    setError(null);
-    const enrolled = await bioEnroll(bioRecord.username);
-    if (!enrolled.ok) {
-      setError(enrolled.error);
-      return;
-    }
-    window.location.reload();
-  };
-
-  const handleReEnroll = async () => {
-    if (!legacy) return;
-    setError(null);
-    const enrolled = await bioEnroll(legacy.username);
-    if (!enrolled.ok) {
-      setError(enrolled.error);
-      return;
-    }
-    await handleBio();
-    // بعد از فعال‌سازی مجدد، دکمهٔ اثر انگشت با رکورد جدید ظاهر می‌شود
-    window.location.reload();
-  };
+  // «مرا به خاطر بسپار»: روشن = بدون خروج یا قفل خودکار؛ فقط با «خروج از حساب»
+  const [remember, setRemember] = useState(false);
 
 
 
@@ -122,8 +68,8 @@ export default function LoginScreen() {
     return <Redirect href={user.mustChangePassword ? '/change-password' : '/home'} />;
   }
 
-  const handleLogin = () => {
-    if (!syncChecked) {
+  const handleLogin = async () => {
+    if (!syncChecked && !FEATURES.SUPABASE_AUTH) {
       setError('چند لحظه صبر کنید — اطلاعات از سرور دریافت می‌شود تا رمز درست بررسی شود.');
       return;
     }
@@ -131,7 +77,7 @@ export default function LoginScreen() {
       setError('ابتدا یکی از دو گزینهٔ «مدیر / حسابدار» یا «اعضا» را انتخاب کنید.');
       return;
     }
-    const account = data.accounts.find((a) => a.username === username.trim());
+    const account = FEATURES.SUPABASE_AUTH ? undefined : data.accounts.find((a) => a.username === username.trim());
     if (account) {
       const isMemberAccount = account.role === 'member';
       if (mode === 'member' && !isMemberAccount) {
@@ -143,10 +89,20 @@ export default function LoginScreen() {
         return;
       }
     }
-    const result = login(username, password);
+    const result = await login(username, password, remember);
     if (!result.ok) {
       setError(result.error);
       return;
+    }
+    if (FEATURES.SUPABASE_AUTH && result.role) {
+      const isMemberAccount = result.role === 'member';
+      if ((mode === 'member') !== isMemberAccount) {
+        logout();
+        setError(isMemberAccount
+          ? 'این حساب، حساب «عضو» است. گزینهٔ «اعضا» را انتخاب کنید.'
+          : 'این حساب، حساب «مدیر / حسابدار» است. گزینهٔ «مدیر / حسابدار» را انتخاب کنید.');
+        return;
+      }
     }
     setError(null);
     router.replace('/home'); // صفحه‌ها خودشان کاربرِ باید-رمز-عوض-کند را به «تغییر رمز» می‌فرستند
@@ -161,39 +117,6 @@ export default function LoginScreen() {
             ورود به صندوق قرض‌الحسنه شب زنده داران
           </ThemedText>
 
-          {bioRecord && !usePassword ? (
-            <>
-              <ThemedText type="subtitle" style={styles.welcome}>
-                👋 {bioRecord.username} — خوش آمدید
-              </ThemedText>
-              <AppButton label="👆 ورود با اثر انگشت" onPress={handleBio} />
-              {error ? (
-                <ThemedText type="small" style={{ color: theme.danger, textAlign: 'center' }}>
-                  {error}
-                </ThemedText>
-              ) : null}
-              {bioFailed ? (
-                <AppButton label="👆 فعال‌سازی مجدد اثر انگشت" variant="secondary" onPress={handleReEnrollRecord} />
-              ) : null}
-              <AppButton label="ورود با رمز عبور" variant="ghost" onPress={() => setUsePassword(true)} />
-            </>
-          ) : legacy && !usePassword ? (
-            <>
-              <ThemedText type="subtitle" style={styles.welcome}>
-                👋 {legacy.username} — خوش آمدید
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-                برای ورود با اثر انگشت، یک‌بار فعال‌سازی مجدد لازم است (سیستم اندروید نسخهٔ قبلی را نمی‌شناسد).
-              </ThemedText>
-              <AppButton label="👆 فعال‌سازی مجدد اثر انگشت" onPress={handleReEnroll} />
-              {error ? (
-                <ThemedText type="small" style={{ color: theme.danger, textAlign: 'center' }}>
-                  {error}
-                </ThemedText>
-              ) : null}
-              <AppButton label="ورود با رمز عبور" variant="ghost" onPress={() => setUsePassword(true)} />
-            </>
-          ) : (
           <>
           <View style={styles.modeRow}>
             <AppButton
@@ -245,6 +168,18 @@ export default function LoginScreen() {
             secureTextEntry
           />
 
+          <Pressable
+            onPress={() => setRemember((v) => !v)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: remember }}
+            style={styles.rememberRow}
+          >
+            <ThemedText style={{ color: remember ? theme.primary : theme.textSecondary }}>
+              {remember ? '☑' : '☐'}
+            </ThemedText>
+            <ThemedText type="small">مرا به خاطر بسپار</ThemedText>
+          </Pressable>
+
           {error ? (
             <ThemedText type="small" style={{ color: theme.danger, textAlign: 'center' }}>
               {error}
@@ -265,13 +200,8 @@ export default function LoginScreen() {
           />
 
           <AppButton label="فراموشی رمز عبور؟" variant="ghost" onPress={() => router.push('/forgot-password')} />
-          {bioRecord ? <AppButton label="👆 بازگشت به ورود با اثر انگشت" variant="ghost" onPress={() => setUsePassword(false)} /> : null}
 
-          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-            رمز اولیهٔ اعضا و مدیرها: ۱۲۳۴ — با اولین ورود، رمز جدید (۴ تا ۸ رقم) تعریف کنید.
-          </ThemedText>
           </>
-          )}
         </Card>
         <DesignerCredit />
       </ScrollView>
@@ -281,6 +211,12 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  rememberRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
   modeRow: {
     flexDirection: 'row-reverse',
     gap: Spacing.two,
