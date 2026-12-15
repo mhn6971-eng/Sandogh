@@ -12,7 +12,7 @@ import { isMonthLocked, monthLockKey } from '../src/shared/domain/lock';
 import { isPaymentReviewer, resolveReviewTargets } from '../src/shared/domain/reviewers';
 import { hashCode, makeRecoveryCode, saveRecoveryCode, verifyRecoveryCode, clearRecoveryCode } from '../src/shared/domain/recovery';
 import { sanitizeAppData } from '../src/shared/domain/storage';
-import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
+import { SETTINGS, seedAccounts, seedLoans, seedMembers, seedPayments } from './fixtures/demo-seed';
 import { monthlyArchiveName, needsMonthlyArchive, buildBackupContent } from '../src/shared/utils/drive-backup';
 import type { AppData, InstallmentReceipt, Loan, Member, Payment } from '../src/shared/domain/types';
 

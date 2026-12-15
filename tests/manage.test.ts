@@ -18,7 +18,7 @@ import {
   overdueDeposits,
   dueOfMember,
 } from '../src/shared/domain/calc';
-import { seedData } from '../src/shared/domain/seed';
+import { seedData } from './fixtures/demo-seed';
 import { sanitizeAppData } from '../src/shared/domain/storage';
 import { isoToJalali } from '../src/shared/utils/jalali';
 

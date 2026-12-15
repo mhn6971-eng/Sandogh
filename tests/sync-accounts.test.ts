@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 
 import { preserveEditedPasswords } from '../src/shared/domain/sync-accounts';
-import { seedData } from '../src/shared/domain/seed';
+import { seedData } from './fixtures/demo-seed';
 import { hashPassword } from '../src/shared/utils/password';
 
 const local = seedData();

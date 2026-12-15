@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedData } from '../src/shared/domain/seed';
+import { seedData } from './fixtures/demo-seed';
 import { fundSummaryOf, perSharePosition, perSharePositionFromSummary } from '../src/shared/domain/calc';
 
 // اعضا فقط «هر سهم» می‌بینند: باید با محاسبهٔ کامل صندوق یکی باشد

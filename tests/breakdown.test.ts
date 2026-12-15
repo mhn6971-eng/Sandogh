@@ -13,7 +13,7 @@ import {
   overdueDeposits,
   type LoanState,
 } from '../src/shared/domain/calc';
-import { seedData } from '../src/shared/domain/seed';
+import { seedData } from './fixtures/demo-seed';
 import { baleConfigured, baleMessage } from '../src/shared/utils/bale';
 import { toFaDigits, formatRial } from '../src/shared/utils/format';
 

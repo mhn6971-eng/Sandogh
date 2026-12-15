@@ -3,7 +3,7 @@ import assert from 'node:assert';
 
 import { fundLedger, groupLedgerByMonth, memberLedger } from '../src/shared/domain/ledger';
 import { cashReconciliation, memberReport } from '../src/shared/domain/calc';
-import { SETTINGS, seedAccounts, seedData, seedLoans, seedMembers, seedPayments } from '../src/shared/domain/seed';
+import { SETTINGS, seedAccounts, seedData, seedLoans, seedMembers, seedPayments } from './fixtures/demo-seed';
 import type { AppData, Payment } from '../src/shared/domain/types';
 
 function makeData(): AppData {

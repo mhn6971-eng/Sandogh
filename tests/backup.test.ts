@@ -5,7 +5,7 @@
 
 import { backupFilename, buildBackupJson, parseBackup } from '../src/shared/utils/backup';
 import { baleSendOutcome } from '../src/shared/utils/bale';
-import { seedData } from '../src/shared/domain/seed';
+import { seedData } from './fixtures/demo-seed';
 import { sanitizeAppData } from '../src/shared/domain/storage';
 
 let failures = 0;

@@ -4,7 +4,7 @@
  */
 
 import { effectivePaidInstallments, installmentSchedule, loanPenalty } from '../src/shared/domain/calc';
-import { seedAccounts, seedData } from '../src/shared/domain/seed';
+import { seedAccounts, seedData } from './fixtures/demo-seed';
 import { sanitizeAppData } from '../src/shared/domain/storage';
 import type { InstallmentReceipt, Loan, UserMessage } from '../src/shared/domain/types';
 import { hashPassword, isValidPassword } from '../src/shared/utils/password';

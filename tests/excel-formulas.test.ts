@@ -18,7 +18,7 @@ import {
   monthlyReport,
   onLoanStatus,
 } from '../src/shared/domain/calc';
-import { seedData } from '../src/shared/domain/seed';
+import { seedData } from './fixtures/demo-seed';
 import type { Payment } from '../src/shared/domain/types';
 
 const data = seedData();

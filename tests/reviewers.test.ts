@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 
 import { firstAccountOfRole, isPaymentReviewer, resolveReviewTargets } from '../src/shared/domain/reviewers';
-import { SETTINGS } from '../src/shared/domain/seed';
+import { SETTINGS } from './fixtures/demo-seed';
 import type { AppAccount, AppData } from '../src/shared/domain/types';
 import { buildBackupContent, buildFindQuery, datedBackupName, BACKUP_FILE_NAME } from '../src/shared/utils/drive-backup';
 
