@@ -133,6 +133,7 @@ export default function BalanceScreen() {
           ) : null}
           <InfoRow label="جمع هزینه‌ها" value=<Money value={report.expensesTotal} /> tone={theme.danger} />
           <InfoRow label="موجودی خالص" value=<Money value={report.netBalance} /> strong tone={theme.primary} />
+          <InfoRow label="جمع کل صندوق (موجودی خالص + اقساط باقی‌مانده)" value=<Money value={report.grossBalance} /> strong tone={theme.primary} />
         </Card>
 
         {/* ۲) وام‌ها و اقساط — جدا از پول حساب */}
@@ -217,6 +218,7 @@ export default function BalanceScreen() {
               { label: 'مانده در حساب صندوق', value: <Money value={report.announcedBalance} /> },
               { label: 'جمع هزینه‌ها', value: <Money value={report.expensesTotal} />, tone: theme.danger },
               { label: 'موجودی خالص', value: <Money value={report.netBalance} />, strong: true },
+              { label: 'جمع کل صندوق (موجودی خالص + اقساط باقی‌مانده)', value: <Money value={report.grossBalance} />, strong: true },
             ]}
           />
           <SectionTitle>وام‌ها و اقساط</SectionTitle>
