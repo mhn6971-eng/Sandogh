@@ -545,7 +545,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...input,
           trackingNumber: input.trackingNumber || null,
         };
-        setData((prev) => ({ ...prev, installmentReceipts: [...prev.installmentReceipts, receipt] }));
+        // فیش قسط = پول واقعی وارد حساب: موجودی اعلامی بالا می‌رود، و طلب (اقساط باقی‌مانده) خودکار کم می‌شود
+        setData((prev) => ({
+          ...prev,
+          installmentReceipts: [...prev.installmentReceipts, receipt],
+          settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance + receipt.amount },
+        }));
         return { ok: true };
       },
 
@@ -555,18 +560,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!input.date || !input.trackingNumber) {
           return { ok: false, error: 'وصول واقعی فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود.' };
         }
-        setData((prev) => ({
-          ...prev,
-          installmentReceipts: prev.installmentReceipts.map((rc) =>
-            rc.id === id ? { ...rc, ...input, trackingNumber: input.trackingNumber || null } : rc,
-          ),
-        }));
+        setData((prev) => {
+          const old = prev.installmentReceipts.find((rc) => rc.id === id);
+          const delta = old ? input.amount - old.amount : 0;
+          return {
+            ...prev,
+            installmentReceipts: prev.installmentReceipts.map((rc) =>
+              rc.id === id ? { ...rc, ...input, trackingNumber: input.trackingNumber || null } : rc,
+            ),
+            settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance + delta },
+          };
+        });
         return { ok: true };
       },
 
       deleteInstallmentReceipt: (id) => {
         if (blockReadOnly()) return;
-        setData((prev) => ({ ...prev, installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id) }));
+        setData((prev) => {
+          const old = prev.installmentReceipts.find((rc) => rc.id === id);
+          return {
+            ...prev,
+            installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id),
+            settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance - (old?.amount ?? 0) },
+          };
+        });
       },
 
       addLoanCheck: (input) => {
