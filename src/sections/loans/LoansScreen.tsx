@@ -24,7 +24,7 @@ import { ERA_START, loanPenalty, loanReport, settlementBreakdown } from '@/share
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useToday } from '@/shared/utils/clock';
 import { useAuth } from '@/shared/domain/auth';
-import { LOAN_INSTALLMENT_PAY_LABELS, type LoanInstallmentPayType } from '@/shared/domain/types';
+import { LOAN_INSTALLMENT_PAY_LABELS, type InstallmentReceipt, type LoanInstallmentPayType } from '@/shared/domain/types';
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
@@ -61,7 +61,7 @@ function SummaryBox({ label, value, tone, wide }: { label: string; value: ReactN
 }
 
 export default function LoansScreen() {
-  const { data, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, deleteInstallmentReceipt, addLoanCheck, deleteLoanCheck } = useApp();
+  const { data, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, updateInstallmentReceipt, deleteInstallmentReceipt, addLoanCheck, deleteLoanCheck } = useApp();
   const { user } = useAuth();
   const role = user?.role ?? 'member';
   /** فقط حسابدار وام ثبت/ویرایش/حذف می‌کند و فیش قسط می‌گذارد */
@@ -84,6 +84,7 @@ export default function LoansScreen() {
   const [receiptTracking, setReceiptTracking] = useState('');
   const [receiptNotes, setReceiptNotes] = useState('');
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [editingReceiptId, setEditingReceiptId] = useState<string | null>(null);
   // ثبت چک اقساط (شماره صیادی / تاریخ / بنام / مبلغ / عکس سند)
   const [checkOpen, setCheckOpen] = useState(false);
   const [checkLoanId, setCheckLoanId] = useState<string | null>(null);
@@ -239,17 +240,41 @@ export default function LoansScreen() {
     closeForm();
   };
 
+  const resetReceiptForm = () => {
+    setReceiptOpen(false);
+    setEditingReceiptId(null);
+    setReceiptLoanId(null);
+    setReceiptDate(null);
+    setReceiptAmount('');
+    setReceiptTracking('');
+    setReceiptNotes('');
+    setReceiptError(null);
+  };
+
+  const openReceiptEdit = (rc: InstallmentReceipt) => {
+    setEditingReceiptId(rc.id);
+    setReceiptLoanId(rc.loanId);
+    setReceiptDate(rc.date);
+    setReceiptAmount(String(rc.amount));
+    setReceiptTracking(rc.trackingNumber ?? '');
+    setReceiptNotes(rc.notes ?? '');
+    setReceiptError(null);
+    setReceiptOpen(true);
+  };
+
   const handleSaveReceipt = () => {
     const amount = parseAmount(normalizeDigits(receiptAmount));
     if (!amount || amount <= 0) return setReceiptError('مبلغ رسید را درست وارد کنید.');
-    const result = addInstallmentReceipt({
+    const input = {
       loanId: receiptLoanId ?? '',
       date: receiptDate,
       amount,
       trackingNumber: receiptTracking.trim() || null,
       notes: receiptNotes.trim(),
-    });
+    };
+    const result = editingReceiptId ? updateInstallmentReceipt(editingReceiptId, input) : addInstallmentReceipt(input);
     if (!result.ok) return setReceiptError(result.error);
+    setEditingReceiptId(null);
     setReceiptOpen(false);
     setReceiptLoanId(null);
     setReceiptDate(null);
@@ -495,7 +520,9 @@ export default function LoansScreen() {
             label="＋ ثبت رسید قسط"
             variant="secondary"
             onPress={() => {
-              setReceiptOpen((v) => !v);
+              if (receiptOpen) return resetReceiptForm();
+              setEditingReceiptId(null);
+              setReceiptOpen(true);
               setReceiptError(null);
             }}
           />
@@ -519,7 +546,7 @@ export default function LoansScreen() {
 
         {receiptOpen ? (
           <Card style={{ gap: Spacing.two }}>
-            <SectionTitle>ثبت رسید قسط (وصول واقعی)</SectionTitle>
+            <SectionTitle>{editingReceiptId ? 'ویرایش رسید قسط' : 'ثبت رسید قسط (وصول واقعی)'}</SectionTitle>
             <ThemedText type="small" themeColor="textSecondary">
               فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود؛ بدون فیش مبلغی حدس زده نمی‌شود.
             </ThemedText>
@@ -539,8 +566,8 @@ export default function LoansScreen() {
               </ThemedText>
             ) : null}
             <View style={styles.formActions}>
-              <AppButton label="ثبت رسید" onPress={handleSaveReceipt} style={{ flex: 1 }} />
-              <AppButton label="انصراف" variant="ghost" onPress={() => setReceiptOpen(false)} style={{ flex: 1 }} />
+              <AppButton label={editingReceiptId ? 'ذخیرهٔ ویرایش' : 'ثبت رسید'} onPress={handleSaveReceipt} style={{ flex: 1 }} />
+              <AppButton label="انصراف" variant="ghost" onPress={resetReceiptForm} style={{ flex: 1 }} />
             </View>
           </Card>
         ) : null}
@@ -704,13 +731,16 @@ export default function LoansScreen() {
                     </ThemedText>
                   </View>
                   {canEdit ? (
-                    <AppButton
-                      label="حذف"
-                      variant="ghost"
-                      onPress={() =>
-                        confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
-                      }
-                    />
+                    <View style={{ flexDirection: 'row', gap: Spacing.one }}>
+                      <AppButton label="ویرایش" variant="ghost" onPress={() => openReceiptEdit(rc)} />
+                      <AppButton
+                        label="حذف"
+                        variant="ghost"
+                        onPress={() =>
+                          confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
+                        }
+                      />
+                    </View>
                   ) : null}
                 </View>
               );

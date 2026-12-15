@@ -10,7 +10,7 @@ import { todayISO } from '@/shared/utils/jalali';
 import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
 import { planSync, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
-import { fundSummaryOf } from '@/shared/domain/calc';
+import { fundSummaryOf, withReceiptPaidCounts } from '@/shared/domain/calc';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
@@ -115,6 +115,7 @@ export interface AppApi {
   updateExpense: (id: string, patch: Partial<ExpenseInput>) => void;
   deleteExpense: (id: string) => void;
   addInstallmentReceipt: (input: InstallmentReceiptInput) => { ok: true } | { ok: false; error: string };
+  updateInstallmentReceipt: (id: string, input: InstallmentReceiptInput) => { ok: true } | { ok: false; error: string };
   deleteInstallmentReceipt: (id: string) => void;
   /** ثبت چک اقساط وام (شماره صیادی / تاریخ چک / بنام / مبلغ / عکس سند) */
   addLoanCheck: (input: LoanCheckInput) => { ok: true } | { ok: false; error: string };
@@ -291,9 +292,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // نمای مشتق‌شده: شمار اقساط پرداخت‌شده از روی فیش‌ها (ذخیره و همگام‌سازی همان داده‌های خام می‌ماند)
+  const derivedData = useMemo(() => withReceiptPaidCounts(data), [data]);
+
   const api = useMemo<AppApi>(
     () => ({
-      data,
+      data: derivedData,
       hydrated,
 
       addMember: (input) => {
@@ -542,6 +546,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
           trackingNumber: input.trackingNumber || null,
         };
         setData((prev) => ({ ...prev, installmentReceipts: [...prev.installmentReceipts, receipt] }));
+        return { ok: true };
+      },
+
+      updateInstallmentReceipt: (id, input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
+        if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
+        if (!input.date || !input.trackingNumber) {
+          return { ok: false, error: 'وصول واقعی فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود.' };
+        }
+        setData((prev) => ({
+          ...prev,
+          installmentReceipts: prev.installmentReceipts.map((rc) =>
+            rc.id === id ? { ...rc, ...input, trackingNumber: input.trackingNumber || null } : rc,
+          ),
+        }));
         return { ok: true };
       },
 
@@ -855,7 +874,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       },
     }),
-    [data, hydrated],
+    [data, derivedData, hydrated],
   );
 
   useEffect(() => {

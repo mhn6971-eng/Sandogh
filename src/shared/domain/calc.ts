@@ -435,6 +435,21 @@ export function effectivePaidInstallments(loan: Loan, receipts: InstallmentRecei
 }
 
 /**
+ * نمای یکدست برای همهٔ صفحه‌ها و گزارش‌ها: شمار اقساط پرداخت‌شدهٔ هر وام از روی فیش‌ها هم به‌روز می‌شود
+ * (هر فیشی که جمعش از مبلغ قسط بگذرد، قسط را «پرداخت‌شده» می‌کند). داده‌های ذخیره‌شده دست‌نخورده می‌ماند.
+ */
+export function withReceiptPaidCounts(data: AppData): AppData {
+  if (data.installmentReceipts.length === 0) return data;
+  return {
+    ...data,
+    loans: data.loans.map((loan) => {
+      const eff = effectivePaidInstallments(loan, data.installmentReceipts);
+      return eff === loan.paidInstallments ? loan : { ...loan, paidInstallments: eff };
+    }),
+  };
+}
+
+/**
  * جریمهٔ دیرکرد اقساط = مبلغ ثابت ریالی × تعداد ماه‌های تأخیر هر قسطِ معوق.
  * مبلغ (ریال) در «تنظیمات» قابل انتخاب است؛ پیش‌فرض ۰ = بدون جریمه.
  */
