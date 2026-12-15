@@ -1,8 +1,13 @@
-# ساخت فایل نصب ویندوز (exe) — فقط دستی (workflow_dispatch) تا انتشار وب را تغییر ندهد
+# ساخت فایل نصب ویندوز (exe) — فقط با تغییر پوشهٔ desktop یا اجرای دستی؛ انتشار وب را تغییر نمی‌دهد
 name: Build Windows desktop app
 
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/61e113e6-sandogh]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-desktop.yml'
 
 permissions:
   contents: read
