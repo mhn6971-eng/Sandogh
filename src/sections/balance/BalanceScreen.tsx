@@ -162,6 +162,9 @@ export default function BalanceScreen() {
         </Card>
 
         <AppButton label="📖 تراکنش‌های صندوق" variant="secondary" onPress={() => router.push('/fund-transactions')} />
+        {user?.role !== 'member' ? (
+          <AppButton label="🧭 از قلم افتادگی یا اشتباهات" variant="secondary" onPress={() => router.push('/mistakes')} />
+        ) : null}
 
         <AppButton
           label={showDetails ? '🔍 بستن جزئیات بیشتر' : '🔍 جزئیات بیشتر (اختیاری)'}
