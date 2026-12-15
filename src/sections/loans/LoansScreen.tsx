@@ -3,7 +3,7 @@
  * اصل و سود جدا؛ وام = بدهی وام‌گیرنده، نه پول نقد.
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -85,6 +85,8 @@ export default function LoansScreen() {
   const [receiptNotes, setReceiptNotes] = useState('');
   const [receiptImage, setReceiptImage] = useState<string | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  // فرم ثبت/ویرایش رسید بالای صفحه است؛ هنگام ویرایش از پایین لیست به بالا می‌رویم تا فرم دیده شود
+  const pageScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [editingReceiptId, setEditingReceiptId] = useState<string | null>(null);
   // ثبت چک اقساط (شماره صیادی / تاریخ / بنام / مبلغ / عکس سند)
@@ -280,6 +282,7 @@ export default function LoansScreen() {
     setReceiptImage(rc.receiptImage ?? null);
     setReceiptError(null);
     setReceiptOpen(true);
+    pageScrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   const handleSaveReceipt = () => {
@@ -445,7 +448,7 @@ export default function LoansScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView ref={pageScrollRef} contentContainerStyle={styles.content}>
         <ScreenHeader
           title="وام‌ها"
           subtitle="ثبت قرارداد، گزارش اقساط و معوقه"
