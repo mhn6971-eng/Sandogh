@@ -1,0 +1,38 @@
+# ساخت فایل نصب ویندوز (exe) — فقط دستی (workflow_dispatch) تا انتشار وب را تغییر ندهد
+name: Build Windows desktop app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build web export (root path)
+        run: node scripts/build-web.mjs
+        env:
+          EXPO_BASE_URL: /
+          NODE_OPTIONS: --max-old-space-size=4096
+      - name: Copy web build into desktop shell
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path desktop/app | Out-Null
+          Copy-Item -Recurse -Force dist/* desktop/app/
+      - name: Install desktop tooling
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Package Windows installer
+        working-directory: desktop
+        run: npx electron-builder --win nsis --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandogh-windows-installer
+          path: desktop/release/*.exe
