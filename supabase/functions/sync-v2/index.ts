@@ -363,7 +363,21 @@ Deno.serve(async (req) => {
     if (role === 'manager' || role === 'accountant') {
       const { accounts, ...rest } = data;
       void accounts;
-      return json({ ok: true, revision, role, mustChangePassword: profile.must_change_password === true, data: rest });
+      // فهرست حساب‌های فعال مدیر/حسابدار — فقط نام کاربری و نقش؛ رمز هرگز ارسال نمی‌شود
+      const { data: staff } = await admin
+        .from('fund_user_profiles')
+        .select('username,role')
+        .in('role', ['manager', 'accountant'])
+        .eq('is_active', true);
+      const roster = (staff ?? []).map((p) => ({
+        username: String(p.username),
+        role: String(p.role),
+        passwordHash: '',
+        mustChangePassword: false,
+        email: '',
+        memberId: null,
+      }));
+      return json({ ok: true, revision, role, mustChangePassword: profile.must_change_password === true, data: { ...rest, accounts: roster } });
     }
     if (role === 'member') {
       const view = memberCode ? memberView(data, memberCode) : null;
