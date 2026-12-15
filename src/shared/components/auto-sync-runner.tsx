@@ -20,7 +20,7 @@ import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export const AUTO_SYNC_INTERVAL_MS = 3 * 60 * 1000; // همگام‌سازی داده‌ها: هر ۳ دقیقه (تغییرها خودشان ~۲.۵ ثانیه بعد ارسال می‌شوند)
-export const VERSION_CHECK_INTERVAL_MS = 15 * 60 * 1000; // بررسی نسخهٔ جدید برنامه: هر ۱۵ دقیقه
+export const VERSION_CHECK_INTERVAL_MS = 30 * 1000; // بررسی نسخهٔ جدید برنامه (فایل کوچک version.json): هر ۳۰ ثانیه
 export const AUTO_BACKUP_INTERVAL_MS = 15 * 60 * 1000; // پشتیبان درایو/بله و فیش‌های درایو: هر ۱۵ دقیقه
 export const SYNC_STATUS_KEY = 'sandogh-shab:auto-sync-status:v1';
 
@@ -65,7 +65,6 @@ export function AutoSyncRunner() {
   const theme = useTheme();
   const busyRef = useRef(false);
   const lastBackupRef = useRef(0);
-  const lastVersionRef = useRef(0);
   const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
   /** تازه‌ترین داده/تابع — تا چرخهٔ ۳۰ ثانیه‌ای هرگز نسخهٔ کهنه را push/پشتیبانی نکند */
@@ -74,6 +73,35 @@ export function AutoSyncRunner() {
     latestRef.current = { data, syncData };
   });
 
+  // بررسی نسخه جدا از همگام‌سازی: هر ۳۰ ثانیه (فایل کوچک) تا نسخهٔ جدید زود برسد
+  useEffect(() => {
+    if (!user || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const checkVersion = async () => {
+      try {
+        const ver = await checkPublishedVersion();
+        if (!ver.newer) return;
+        setUpdateReady(true);
+        // بروزرسانی خودکار نسخه — مگر کاربر در حال تایپ باشد
+        if (!updateTimerRef.current) {
+          updateTimerRef.current = setTimeout(() => {
+            updateTimerRef.current = null;
+            const el = typeof document !== 'undefined' ? document.activeElement : null;
+            const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
+            if (!typing) void hardRefresh();
+          }, 10000);
+        }
+      } catch {
+        /* وضعیت نسخه فرعی است */
+      }
+    };
+    const first = setTimeout(() => void checkVersion(), 4000);
+    const timer = setInterval(() => void checkVersion(), VERSION_CHECK_INTERVAL_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [user]);
+
   useEffect(() => {
     if (!user || Platform.OS !== 'web' || typeof window === 'undefined') return;
 
@@ -81,25 +109,6 @@ export function AutoSyncRunner() {
       if (busyRef.current) return;
       busyRef.current = true;
       const parts: string[] = [];
-      try {
-        const dueVersion = Date.now() - lastVersionRef.current > VERSION_CHECK_INTERVAL_MS;
-        const ver = dueVersion ? await checkPublishedVersion() : { newer: false };
-        if (dueVersion) lastVersionRef.current = Date.now();
-        if (ver.newer) {
-          setUpdateReady(true);
-          // بروزرسانی خودکار نسخه — مگر کاربر در حال تایپ باشد
-          if (!updateTimerRef.current) {
-            updateTimerRef.current = setTimeout(() => {
-              updateTimerRef.current = null;
-              const el = typeof document !== 'undefined' ? document.activeElement : null;
-              const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
-              if (!typing) void hardRefresh();
-            }, 10000);
-          }
-        }
-      } catch {
-        /* وضعیت نسخه فرعی است */
-      }
       try {
         const message = await latestRef.current.syncData();
         parts.push(message);
