@@ -62,6 +62,8 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
   const [editDate, setEditDate] = useState<ISODate | null>(null);
   const [editTracking, setEditTracking] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editMethod, setEditMethod] = useState<PaymentMethod | null>(null);
+  const [editReceipt, setEditReceipt] = useState<string | null>(null);
   const submitLock = useRef(false);
   // چشمک زدن کارت واریزِ انتخاب‌شده از هشدار «بررسی»
   const [blinkOn, setBlinkOn] = useState(false);
@@ -102,7 +104,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
     today: todayISO(),
   });
 
-  const pickImage = async () => {
+  const pickImage = async (apply: (uri: string) => void = setReceiptImage) => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -116,7 +118,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
         alertDialog('حجم عکس زیاد است', 'عکس فیش حجم زیادی دارد؛ لطفاً عکس کوچک‌تری انتخاب کنید.');
         return;
       }
-      setReceiptImage(uri);
+      apply(uri);
     } catch {
       alertDialog('خطا', 'انتخاب عکس ممکن نشد.');
     }
@@ -139,6 +141,8 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
     setEditDate(p.depositDate);
     setEditTracking(p.trackingNumber ?? '');
     setEditNotes(p.notes);
+    setEditMethod(p.method ?? null);
+    setEditReceipt(p.receiptImage ?? null);
   };
 
   const handleUpdatePayment = () => {
@@ -153,6 +157,8 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
       depositDate: editDate,
       trackingNumber: editTracking.trim() || null,
       notes: editNotes.trim(),
+      method: editMethod,
+      receiptImage: editReceipt,
     });
     setEditId(null);
   };
@@ -313,7 +319,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
               <AppButton label="حذف عکس" variant="ghost" onPress={() => setReceiptImage(null)} />
             </View>
           ) : (
-            <AppButton label="📎 انتخاب عکس فیش" variant="secondary" onPress={pickImage} />
+            <AppButton label="📎 انتخاب عکس فیش" variant="secondary" onPress={() => void pickImage()} />
           )}
         </View>
 
@@ -436,6 +442,43 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                     <AmountField label="مبلغ (ریال)" value={editAmountText} onChangeText={setEditAmountText} />
                     <JalaliDatePicker label="تاریخ واریز" value={editDate} onChange={setEditDate} />
                     <TextField label="شمارهٔ پیگیری" value={editTracking} onChangeText={setEditTracking} placeholder="اختیاری" />
+                    <View style={{ gap: Spacing.one }}>
+                      <ThemedText type="smallBold" themeColor="textSecondary">روش واریز</ThemedText>
+                      <View style={styles.methodRow}>
+                        {PAYMENT_METHODS.map((m) => {
+                          const active = editMethod === m.key;
+                          return (
+                            <Pressable
+                              key={m.key}
+                              accessibilityRole="button"
+                              onPress={() => setEditMethod(active ? null : m.key)}
+                              style={[
+                                styles.methodPill,
+                                {
+                                  backgroundColor: active ? theme.primary : theme.backgroundElement,
+                                  borderColor: active ? theme.primary : theme.border,
+                                },
+                              ]}>
+                              <ThemedText type="smallBold" style={{ color: active ? theme.onPrimary : theme.textSecondary }}>
+                                {m.label}
+                              </ThemedText>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                    <View style={{ gap: Spacing.one }}>
+                      <ThemedText type="smallBold" themeColor="textSecondary">عکس فیش</ThemedText>
+                      {editReceipt ? (
+                        <View style={styles.receiptRow}>
+                          <Image source={{ uri: editReceipt }} style={styles.receiptThumb} resizeMode="cover" />
+                          <AppButton label="حذف عکس" variant="ghost" onPress={() => setEditReceipt(null)} />
+                          <AppButton label="تعویض عکس" variant="secondary" onPress={() => void pickImage(setEditReceipt)} />
+                        </View>
+                      ) : (
+                        <AppButton label="📎 افزودن عکس فیش" variant="secondary" onPress={() => void pickImage(setEditReceipt)} />
+                      )}
+                    </View>
                     <TextField label="توضیحات" value={editNotes} onChangeText={setEditNotes} multiline />
                     <View style={styles.reviewActions}>
                       <AppButton label="ذخیرهٔ ویرایش" onPress={handleUpdatePayment} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
