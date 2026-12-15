@@ -11,8 +11,8 @@
  */
 
 import type { AppData, Loan, Payment } from './types';
-import { ERA_START, compareYearMonth, dueOfMember, loanInstallment, memberActiveInMonth, paidOfMember, pendingOfMember } from './calc';
-import { addJalaliMonths, isoToJalali, type ISODate } from '@/shared/utils/jalali';
+import { ERA_START, compareYearMonth, dueOfMember, memberActiveInMonth, paidOfMember, pendingOfMember } from './calc';
+import { isoToJalali, type ISODate } from '@/shared/utils/jalali';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
 
 export type MistakeCategory = 'payment' | 'loan' | 'expense' | 'balance' | 'data';
@@ -53,13 +53,6 @@ const SEVERITY_ORDER: Record<MistakeSeverity, number> = { error: 0, warning: 1, 
 function jalaliOf(iso: ISODate | null | undefined): { year: number; month: number } | null {
   if (!iso) return null;
   const d = isoToJalali(iso);
-  return { year: d.jy, month: d.jm };
-}
-
-/** سررسید قسط n یک وام (شمسی) — همان قاعدهٔ calc: یک ماه پس از واریز وام */
-function dueMonthOfInstallment(loan: Loan, n: number): { year: number; month: number } | null {
-  if (!loan.disbursedAt || n < 1) return null;
-  const d = addJalaliMonths(isoToJalali(loan.disbursedAt), n);
   return { year: d.jy, month: d.jm };
 }
 
@@ -206,23 +199,6 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
       if (!u || !memberUsernames.has(u)) {
         add({ ...loanBase, severity: 'error', year: disbursed?.year ?? null, month: disbursed?.month ?? null, title: 'وام عضو به هیچ عضوی وصل نیست', detail: `وام ${loan.id} (${loan.borrowerName}) عضو صندوق است ولی کد عضو آن در فهرست نیست.`, amount: loan.principal }, `orphanloan:${loan.id}`);
       }
-    }
-
-    const receipts = data.installmentReceipts.filter((rc) => rc.loanId === loan.id);
-    const total = receipts.reduce((s, rc) => s + rc.amount, 0);
-    const inst = loanInstallment(loan);
-    if (inst > 0) {
-      const implied = Math.min(loan.installments, Math.floor(total / inst));
-      if (implied < loan.paidInstallments) {
-        const at = dueMonthOfInstallment(loan, loan.paidInstallments);
-        add({ ...loanBase, severity: 'warning', year: at?.year ?? null, month: at?.month ?? null, title: 'قسط اعلامی بدون فیش کافی', detail: `وام ${loan.id}: ${toFaDigits(loan.paidInstallments)} قسط اعلام شده ولی جمع فیش‌ها فقط ${toFaDigits(implied)} قسط را پوشش می‌دهد. فیش جا افتاده یا شمار اشتباه است.`, amount: (loan.paidInstallments - implied) * inst }, `noreceipt:${loan.id}`);
-      } else if (implied > loan.paidInstallments && loan.paidInstallments < loan.installments) {
-        const last = receipts.filter((rc) => rc.date).map((rc) => jalaliOf(rc.date))[0] ?? null;
-        add({ ...loanBase, severity: 'info', year: last?.year ?? null, month: last?.month ?? null, title: 'فیش‌ها بیشتر از شمار اعلامی', detail: `وام ${loan.id}: فیش‌ها ${toFaDigits(implied)} قسط را پوشش می‌دهند ولی ${toFaDigits(loan.paidInstallments)} قسط اعلام شده. شمار را به‌روز کنید.`, amount: (implied - loan.paidInstallments) * inst }, `overreceipt:${loan.id}`);
-      }
-    }
-    if (loan.status === 'settled' && loan.paidInstallments < loan.installments) {
-      add({ ...loanBase, severity: 'warning', year: disbursed?.year ?? null, month: disbursed?.month ?? null, title: 'تسویه‌شده ولی اقساط کامل نیست', detail: `وام ${loan.id} تسویه شده ولی ${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)} قسط ثبت شده.`, amount: null }, `settled:${loan.id}`);
     }
   }
 

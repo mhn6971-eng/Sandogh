@@ -106,17 +106,15 @@ test('واریزی برای عضوِ ناموجود: خطا', () => {
   assert.ok(items.some((i) => i.title === 'واریزی بدون عضو' && i.severity === 'error'));
 });
 
-test('فیش‌های جاافتاده: قسط اعلامی بیشتر از جمع فیش‌ها', () => {
+test('اقساط اعلامی بدون فیش: هشدار نمی‌دهد', () => {
   const loan = {
     id: 'L1', borrowerName: 'x', memberUsername: null, borrowerType: 'other', principal: 3000, profit: 0,
     installments: 3, disbursedAt: '2026-08-01', paidInstallments: 2, notes: '', status: 'active',
   };
   const receipts = [{ id: 'r1', loanId: 'L1', date: '2026-10-01', amount: 1000, trackingNumber: 'x', notes: '' }];
   const items = findMistakes(base({ loans: [loan] as never, installmentReceipts: receipts as never }), TODAY_AZAR);
-  const hit = items.find((i) => i.title === 'قسط اعلامی بدون فیش کافی');
-  assert.ok(hit);
-  assert.equal(hit!.amount, 1000);
-  assert.equal(hit!.category, 'loan');
+  // اقساط (تعداد اعلامی در برابر فیش) جزو اشتباهات نیست؛ وام‌های پرداخت‌شده بی‌فیش هشدار نمی‌دهند
+  assert.equal(items.filter((i) => i.category === 'loan' && i.title.includes('قسط')).length, 0);
 });
 
 test('فیش برای وام ناموجود: خطا', () => {
