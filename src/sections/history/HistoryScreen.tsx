@@ -45,13 +45,74 @@ const ROLE_NAMES: Record<string, string> = {
   member: ROLE_LABELS.member,
 };
 
+/** نام فارسی تنظیمات و فیلدها برای نمایش «چه چیزی تغییر کرد» */
+const SETTING_LABELS: Record<string, string> = {
+  paymentReviewers: 'مسئول بررسی واریزها',
+  announcedAccountBalance: 'مانده در حساب صندوق',
+  plannedExpenseNextMonth: 'هزینهٔ برنامه‌ای ماه بعد',
+  monthlyRatePerShare: 'نرخ ماهانهٔ هر سهم',
+  basePerShareUntilAban1405: 'پایهٔ هر سهم تا آبان',
+  totalContractualProfit: 'سود کل قراردادها',
+  profitMonths: 'تعداد ماه‌های تقسیم سود',
+  latePenaltyRialPerMonth: 'جریمهٔ دیرکرد',
+  defaultLoanProfitRate: 'درصد سود پیش‌فرض وام',
+  defaultLoanProfitRateOther: 'درصد سود وام خارج از صندوق',
+  fundName: 'نام صندوق',
+  statuteArticles: 'متن اساسنامه',
+  lockedMonths: 'ماه‌های قفل‌شده',
+  autoDriveBackup: 'پشتیبان خودکار درایو',
+  driveFolderId: 'پوشهٔ پشتیبان درایو',
+  driveClientId: 'کلاینت پشتیبان درایو',
+  baleBotToken: 'توکن ربات بله',
+  baleChannelId: 'کانال بله',
+  baleBackupChannel: 'کانال پشتیبان بله',
+  cloudUrl: 'آدرس سرور',
+  textSize: 'اندازهٔ متن',
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  amount: 'مبلغ',
+  review: 'وضعیت بررسی',
+  reviewedAt: 'تاریخ بررسی',
+  depositDate: 'تاریخ واریز',
+  method: 'روش واریز',
+  trackingNumber: 'شمارهٔ پیگیری',
+  receiptImage: 'عکس فیش',
+  notes: 'توضیحات',
+  year: 'سال',
+  month: 'ماه',
+  principal: 'اصل وام',
+  profit: 'سود وام',
+  installments: 'تعداد اقساط',
+  paidInstallments: 'اقساط پرداخت‌شده',
+  status: 'وضعیت',
+  closedAt: 'تاریخ تسویه',
+  fullName: 'نام و نام خانوادگی',
+  fatherName: 'نام پدر',
+  phone: 'شماره تماس',
+  nationalId: 'کد ملی',
+  shares: 'تعداد سهم',
+  joinedAt: 'تاریخ عضویت',
+  disbursedAt: 'تاریخ واریز وام',
+  date: 'تاریخ',
+  title: 'عنوان',
+  category: 'دسته',
+  body: 'متن',
+  reply: 'پاسخ',
+};
+
+const labelOf = (map: Record<string, string>, key: string) => map[key] ?? key;
+
 function describe(row: AuditRowView): string {
   const nd = (row.new_data ?? {}) as { summary?: string; changed?: string[] };
   const od = (row.old_data ?? {}) as { summary?: string };
   const parts: string[] = [];
   if (nd.summary) parts.push(nd.summary);
   else if (od.summary) parts.push(od.summary);
-  if (Array.isArray(nd.changed) && nd.changed.length > 0) parts.push(`فیلدها: ${nd.changed.join('، ')}`);
+  if (Array.isArray(nd.changed) && nd.changed.length > 0) {
+    const map = row.entity_table === 'fund_state.settings' ? SETTING_LABELS : FIELD_LABELS;
+    parts.push(`تغییر: ${nd.changed.map((k) => labelOf(map, k)).join('، ')}`);
+  }
   return parts.join(' — ') || '—';
 }
 

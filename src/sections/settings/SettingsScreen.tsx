@@ -4,7 +4,6 @@
  * ۴) مدیریت وام‌ها (چک و ویرایش مبلغ‌ها، درصد سود، اقساط) · ۵) بله (ارسال خروجی‌ها)
  */
 
-import { FEATURES } from '@/shared/config/features';
 import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -100,7 +99,6 @@ export default function SettingsScreen() {
         <FinancialValuesCard />
         <FundLoanCard />
         <MembersManager />
-        <AccountsManager />
         <ReviewersCard />
         <LoansManager />
         <BaleCard />
@@ -224,9 +222,7 @@ function ReviewersCard() {
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>👤 مسئول بررسی واریزها</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        هشدار «واریزهای در انتظار بررسی» فقط برای «یک مدیر + یک حسابدار» می‌رود، نه همه. اگر انتخاب نکنید، خودکار «نفر اول»
-        هر نقش (بر اساس نام کاربری) مسئول است ({targets.manager} و {targets.accountant}). با تأیید هر واریز توسط هر کدام،
-        برای دیگری هم بسته می‌شود.
+        این دو نفر هشدار «واریزهای در انتظار بررسی» را می‌بینند. اگر انتخاب نکنید، «نفر اول» هر نقش (بر اساس نام کاربری) مسئول است.
       </ThemedText>
       <SelectField
         label="مدیر مسئول"
@@ -331,72 +327,6 @@ function DriveBackupCard() {
           onPress={() => updateSettings({ autoDriveBackup: !data.settings.autoDriveBackup })}
         />
       </View>
-    </Card>
-  );
-}
-
-/* ------------------------------------------ مدیریت حساب‌های ورود (رمز/ایمیل) */
-
-function AccountsManager() {
-  const { data, setAccountEmail, resetAccountPassword } = useApp();
-  const theme = useTheme();
-  const [emails, setEmails] = useState<Record<string, string>>({});
-
-  const accounts = [...data.accounts].sort((a, b) => a.username.localeCompare(b.username));
-
-  return (
-    <Card style={{ gap: Spacing.two }}>
-      <SectionTitle>حساب‌های ورود</SectionTitle>
-      <ThemedText type="small" themeColor="textSecondary">
-        رمز اولیهٔ مدیرها و اعضا «۱۲۳۴» است و با اولین ورود باید عوض شود. با «بازنشانی رمز»، رمز به «۱۲۳۴» برمی‌گردد.
-      </ThemedText>
-      {accounts.map((a) => (
-        <View key={a.username} style={{ gap: Spacing.one, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: Spacing.one }}>
-          <ThemedText type="smallBold">
-            {a.username} — {ROLE_LABELS[a.role]}
-            {a.memberId ? ` (${data.members.find((m) => m.id === a.memberId)?.fullName ?? ''})` : ''}
-            {a.mustChangePassword ? ' · رمز اولیه' : ''}
-          </ThemedText>
-          <View style={{ flexDirection: 'row-reverse', gap: Spacing.one, alignItems: 'flex-end' }}>
-            <View style={{ flex: 1 }}>
-              <TextField
-                label="ایمیل بازیابی"
-                value={emails[a.username] ?? a.email ?? ''}
-                onChangeText={(t) => setEmails({ ...emails, [a.username]: t })}
-                autoCapitalize="none"
-                keyboardType="email-address"
-              />
-            </View>
-            <AppButton
-              label="ذخیره"
-              variant="ghost"
-              onPress={() => {
-                setAccountEmail(a.username, emails[a.username] ?? a.email ?? '');
-                alertDialog('ذخیره شد ✓', `ایمیل بازیابی «${a.username}» ذخیره شد.`);
-              }}
-              style={{ paddingVertical: Spacing.two, paddingHorizontal: Spacing.three }}
-            />
-            <AppButton
-              label="بازنشانی رمز"
-              variant="danger"
-              onPress={() =>
-                FEATURES.SUPABASE_AUTH
-                  ? alertDialog('بازنشانی رمز', 'بازنشانی رمز اعضا از این بخش فعلاً انجام نمی‌شود؛ با تیم فنی هماهنگ کنید.')
-                  : confirmDialog(
-                  'بازنشانی رمز',
-                  `رمز «${a.username}» به ۱۲۳۴ برمی‌گردد و کاربر در ورود بعدی باید رمز جدید تعریف کند؟`,
-                  () => {
-                    resetAccountPassword(a.username);
-                    alertDialog('انجام شد ✓', `رمز «${a.username}» به ۱۲۳۴ بازنشانی شد.`);
-                  },
-                  { confirmLabel: 'بازنشانی' },
-                )
-              }
-              style={{ paddingVertical: Spacing.two, paddingHorizontal: Spacing.three }}
-            />
-          </View>
-        </View>
-      ))}
     </Card>
   );
 }

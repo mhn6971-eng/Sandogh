@@ -201,11 +201,6 @@ export default function LoginScreen() {
 
           <AppButton label="فراموشی رمز عبور؟" variant="ghost" onPress={() => router.push('/forgot-password')} />
 
-          {FEATURES.SUPABASE_AUTH ? null : (
-            <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-              رمز اولیهٔ اعضا و مدیرها: ۱۲۳۴ — با اولین ورود، رمز جدید (۴ تا ۸ رقم) تعریف کنید.
-            </ThemedText>
-          )}
           </>
         </Card>
         <DesignerCredit />
