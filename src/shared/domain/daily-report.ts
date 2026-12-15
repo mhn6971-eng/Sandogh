@@ -92,7 +92,7 @@ export function loanInstallments(data: AppData, today: ISODate): { overdue: Loan
       if (row.status === 'paid') continue;
       const d = row.due;
       const dueISO = jalaliToISO(d);
-      const item: LoanInstallmentRow = { borrower, loanId: loan.id, n: row.n, dueLabel: `${d.jd}/${d.jm}/${d.jy}`, amount: row.amount, dueISO };
+      const item: LoanInstallmentRow = { borrower, loanId: loan.id, n: row.n, dueLabel: `${d.jy}/${d.jm}/${d.jd}`, amount: row.amount, dueISO };
       if (dueISO < today) overdue.push(item);
       else if (dueISO <= horizon) upcoming.push(item);
     }
