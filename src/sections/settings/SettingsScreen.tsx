@@ -28,7 +28,7 @@ import type { Loan, Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
 import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
-import { buildDailyReport } from '@/shared/domain/daily-report';
+import { buildDailyReportChunks } from '@/shared/domain/daily-report';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -1063,8 +1063,13 @@ function BaleCard() {
     setTesting(kind);
     try {
       if (kind === 'overdue') {
-        const result = await sendBaleText({ token, channelId: overdueChannel }, buildDailyReport(data, todayISO()));
-        alertDialog(baleSendOutcome(result).title, baleSendOutcome(result).message);
+        let last = { ok: true, confirmed: true } as Awaited<ReturnType<typeof sendBaleText>>;
+        for (const chunk of buildDailyReportChunks(data, todayISO())) {
+          last = await sendBaleText({ token, channelId: overdueChannel }, chunk);
+          if (!last.ok && !last.uncertain) break;
+        }
+        const outcome = baleSendOutcome(last);
+        alertDialog(outcome.title, outcome.message);
         return;
       }
       const target = { token, channelId: kind === 'reports' ? channelId : backupChannel };

@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import { useAuth } from '@/shared/domain/auth';
-import { buildDailyReport } from '@/shared/domain/daily-report';
+import { buildDailyReportChunks } from '@/shared/domain/daily-report';
 import { useApp } from '@/shared/domain/store';
 import { baleConfigured, sendBaleText } from '@/shared/utils/bale';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -40,9 +40,16 @@ export function DailyOverdueReportRunner() {
       const s = latestRef.current.settings;
       const target = { token: s.baleBotToken, channelId: s.baleOverdueChannel ?? '' };
       if (!baleConfigured(target)) return;
-      const result = await sendBaleText(target, buildDailyReport(latestRef.current, today));
-      // «نامشخص» یعنی احتمالاً رسیده؛ دوباره نمی‌فرستیم تا تکراری نشود
-      if (result.ok || result.uncertain) {
+      let finished = true;
+      for (const chunk of buildDailyReportChunks(latestRef.current, today)) {
+        const result = await sendBaleText(target, chunk);
+        // «نامشخص» یعنی احتمالاً رسیده؛ دوباره نمی‌فرستیم تا تکراری نشود
+        if (!(result.ok || result.uncertain)) {
+          finished = false;
+          break;
+        }
+      }
+      if (finished) {
         try {
           localStorage.setItem(LAST_KEY, dayKey);
         } catch {

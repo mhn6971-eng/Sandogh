@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildDailyReport, REPORT_MAX_CHARS } from '../src/shared/domain/daily-report';
+import { buildDailyReport, buildDailyReportChunks, REPORT_CHUNK_CHARS } from '../src/shared/domain/daily-report';
 
 test('گزارش: بدون عقب‌افتادگی پیام «همه به‌موقع» می‌دهد', () => {
   const data = { members: [], payments: [], loans: [], installmentReceipts: [], settings: { monthlyRatePerShare: 0 } } as never;
   const text = buildDailyReport(data, '2026-12-16');
   assert.match(text, /همه واریزها به‌موقع است/);
   assert.match(text, /قسط معوقی نیست/);
-  assert.ok(text.length <= REPORT_MAX_CHARS);
+  assert.ok(buildDailyReportChunks(data, '2026-12-16').every((c) => c.length <= REPORT_CHUNK_CHARS + 200));
 });
 
 test('گزارش: عضو با کسری واریز نام و مبلغ را نشان می‌دهد', () => {
@@ -20,5 +20,19 @@ test('گزارش: عضو با کسری واریز نام و مبلغ را نشا
     settings: { monthlyRatePerShare: 1000, lockedMonths: [] },
   } as never;
   const text = buildDailyReport(data, '2026-12-16');
-  assert.match(text, /علی تست \(A1\)/);
+  assert.match(text, /علی تست \(کد A1\)/);
+  assert.match(text, /۱٬۰۰۰ ریال/);
+  assert.doesNotMatch(text, /ریال ریال/);
+});
+
+test('گزارش: جمع‌بندی ماه‌به‌ماه و پیام‌های چندتایی بدون شکستن بلوک نفرات', () => {
+  const members = Array.from({ length: 80 }, (_, i) => ({
+    id: `m${i}`, fullName: `عضو شمارهٔ ${i}`, code: `C${i}`, shares: 1, status: 'active', joinedAt: '2026-01-01', username: `u${i}`,
+  }));
+  const data = { members, payments: [], loans: [], installmentReceipts: [], settings: { monthlyRatePerShare: 1000, lockedMonths: [] } } as never;
+  const chunks = buildDailyReportChunks(data, '2026-12-16');
+  assert.ok(chunks.length > 1);
+  const all = chunks.join('\n');
+  for (let i = 0; i < 80; i += 1) assert.ok(all.includes(`عضو شمارهٔ ${i} (کد C${i})`), `عضو ${i}`);
+  assert.ok(chunks.every((c) => c.length <= REPORT_CHUNK_CHARS + 200));
 });

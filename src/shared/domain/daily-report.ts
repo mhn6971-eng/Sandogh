@@ -1,21 +1,29 @@
 /**
  * گزارش روزانهٔ «اقساط معوق و واریزها» برای کانال بله (خالص و قابل آزمون).
- * - واریز: هر عضو در هر ماه از شروع دوره که مقرر داشته و تأیید‌شده کمتر است (کسری)، با جمع کسری.
- * - وام: هر قسطِ گذشته و پرداخت‌نشده (سررسیدِ قبل از امروز).
+ * - واریز: برای هر عضو، ماه‌به‌ماهِ کسری (مقرر منهای تأییدشده) از شروع دوره.
+ * - وام: هر قسطِ گذشته و پرداخت‌نشده، با سررسید و مبلغ.
+ * خروجی = چند پیام (هر کدام زیر حد بله)، تا هیچ نفری وسط دو پیام نیفتد.
  */
 
 import { ERA_START, compareYearMonth, dueOfMember, installmentSchedule, memberActiveInMonth, paidOfMember } from '@/shared/domain/calc';
 import type { AppData, ISODate } from '@/shared/domain/types';
-import { formatRial, toFaDigits } from '@/shared/utils/format';
+import { formatRialOnly, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, JALALI_MONTHS } from '@/shared/utils/jalali';
 
-export const REPORT_MAX_CHARS = 3800;
+/** حد هر پیام (کمی زیر ۴۰۹۶ کاراکتر بله) */
+export const REPORT_CHUNK_CHARS = 3400;
+
+export interface DepositMonth {
+  year: number;
+  month: number;
+  short: number;
+}
 
 export interface DepositArrear {
   memberId: string;
   name: string;
   code: string;
-  months: number;
+  months: DepositMonth[];
   owed: number;
 }
 
@@ -29,26 +37,18 @@ export interface LoanArrear {
 
 export function depositArrears(data: AppData, today: ISODate): DepositArrear[] {
   const now = isoToJalali(today);
-  const byMember = new Map<string, DepositArrear>();
+  const out: DepositArrear[] = [];
   for (const member of data.members) {
+    const row: DepositArrear = { memberId: member.id, name: member.fullName.trim(), code: member.code.trim(), months: [], owed: 0 };
     let y: number = ERA_START.year;
     let m: number = ERA_START.month;
     while (compareYearMonth(y, m, now.jy, now.jm) <= 0) {
       if (memberActiveInMonth(member, y, m)) {
         const due = dueOfMember(data.settings, member, y, m);
-        const paid = paidOfMember(data.payments, member.id, y, m);
-        const short = due - paid;
+        const short = due - paidOfMember(data.payments, member.id, y, m);
         if (due > 0 && short > 0) {
-          const row = byMember.get(member.id) ?? {
-            memberId: member.id,
-            name: member.fullName.trim(),
-            code: member.code.trim(),
-            months: 0,
-            owed: 0,
-          };
-          row.months += 1;
+          row.months.push({ year: y, month: m, short });
           row.owed += short;
-          byMember.set(member.id, row);
         }
       }
       m += 1;
@@ -57,8 +57,9 @@ export function depositArrears(data: AppData, today: ISODate): DepositArrear[] {
         y += 1;
       }
     }
+    if (row.owed > 0) out.push(row);
   }
-  return [...byMember.values()].sort((a, b) => b.owed - a.owed);
+  return out.sort((a, b) => b.owed - a.owed);
 }
 
 export function loanArrears(data: AppData, today: ISODate): LoanArrear[] {
@@ -78,34 +79,69 @@ export function loanArrears(data: AppData, today: ISODate): LoanArrear[] {
   return out;
 }
 
-export function buildDailyReport(data: AppData, today: ISODate): string {
+const RULE = '━━━━━━━━━━━━━━';
+
+/** مبلغ با ارقام فارسی و واحد «ریال» (یک‌بار) */
+function money(v: number): string {
+  return toFaDigits(formatRialOnly(v)).replace(/,/g, '٬');
+}
+
+/** خروجی: فهرست پیام‌ها (هر کدام زیر حد مجاز). پیام اول شامل سربرگ است. */
+export function buildDailyReportChunks(data: AppData, today: ISODate): string[] {
   const t = isoToJalali(today);
+  const dateLabel = toFaDigits(`${t.jy}/${String(t.jm).padStart(2, '0')}/${String(t.jd).padStart(2, '0')}`);
   const deposits = depositArrears(data, today);
   const loans = loanArrears(data, today);
   const depositTotal = deposits.reduce((s, r) => s + r.owed, 0);
   const loanTotal = loans.reduce((s, r) => s + r.amount, 0);
 
-  const lines: string[] = [];
-  lines.push(`📣 گزارش روزانهٔ صندوق — ${toFaDigits(`${t.jy}/${String(t.jm).padStart(2, '0')}/${String(t.jd).padStart(2, '0')}`)}`);
-  lines.push('');
-  lines.push(`💰 واریزهای عقب‌افتاده (${toFaDigits(deposits.length)} نفر):`);
-  if (deposits.length === 0) lines.push('  همه واریزها به‌موقع است.');
-  for (const r of deposits) {
-    const who = r.code ? `${r.name} (${r.code})` : r.name;
-    lines.push(`  • ${who} — ${toFaDigits(r.months)} ماه — ${formatRial(r.owed)} ریال`);
-  }
-  if (deposits.length > 0) lines.push(`  جمع کسری واریز: ${formatRial(depositTotal)} ریال`);
-  lines.push('');
-  lines.push(`🏦 اقساط معوق وام‌ها (${toFaDigits(loans.length)} قسط):`);
-  if (loans.length === 0) lines.push('  قسط معوقی نیست.');
-  for (const r of loans) {
-    lines.push(`  • ${r.borrower} — قسط ${toFaDigits(r.n)} (سررسید ${toFaDigits(r.dueLabel)}) — ${formatRial(r.amount)} ریال`);
-  }
-  if (loans.length > 0) lines.push(`  جمع معوق اقساط: ${formatRial(loanTotal)} ریال`);
-  lines.push('');
-  lines.push(`ماه جاری: ${JALALI_MONTHS[t.jm - 1]} ${toFaDigits(t.jy)}`);
+  // هر «بلوک» یک نفر یا یک قسط است؛ بلوک‌ها هرگز وسط دو پیام شکسته نمی‌شوند
+  const blocks: string[] = [];
+  deposits.forEach((r, i) => {
+    const who = r.code ? `${r.name} (کد ${r.code})` : r.name;
+    const lines = [`${toFaDigits(i + 1)}. ${who}`];
+    for (const mo of r.months) {
+      lines.push(`   • ${JALALI_MONTHS[mo.month - 1]} ${toFaDigits(mo.year)}: ${money(mo.short)}`);
+    }
+    lines.push(`   ▸ جمع بدهی: ${money(r.owed)}`);
+    blocks.push(lines.join('\n'));
+  });
+  const loanBlocks = loans.map((r, i) =>
+    [
+      `${toFaDigits(i + 1)}. ${r.borrower} (وام ${r.loanId})`,
+      `   • قسط ${toFaDigits(r.n)} — سررسید ${toFaDigits(r.dueLabel)}`,
+      `   ▸ مبلغ: ${money(r.amount)}`,
+    ].join('\n'),
+  );
 
-  let text = lines.join('\n');
-  if (text.length > REPORT_MAX_CHARS) text = `${text.slice(0, REPORT_MAX_CHARS)}\n…(ادامه در برنامه)`;
-  return text;
+  const header = [`📣 گزارش روزانهٔ صندوق — ${dateLabel}`, RULE];
+  const depositHeader = `💰 واریزهای عقب‌افتاده: ${toFaDigits(deposits.length)} نفر — جمع کسری ${money(depositTotal)}`;
+  const loanHeader = `🏦 اقساط معوق وام‌ها: ${toFaDigits(loans.length)} قسط — جمع ${money(loanTotal)}`;
+
+  const sections: string[][] = [];
+  sections.push([depositHeader, RULE, ...(blocks.length ? blocks : ['همه واریزها به‌موقع است.'])]);
+  sections.push([loanHeader, RULE, ...(loanBlocks.length ? loanBlocks : ['قسط معوقی نیست.'])]);
+
+  // بسته‌بندی بلوک‌ها در پیام‌ها
+  const messages: string[] = [];
+  let current = header.join('\n');
+  const push = (chunk: string) => {
+    if (current.length + chunk.length + 2 > REPORT_CHUNK_CHARS && current !== '') {
+      messages.push(current);
+      current = `(ادامه) ${dateLabel}`;
+    }
+    current = `${current}\n\n${chunk}`;
+  };
+  for (const section of sections) {
+    // سربرگ بخش + بلوک‌ها
+    push(section.slice(0, 2).join('\n'));
+    for (const block of section.slice(2)) push(block);
+  }
+  messages.push(current);
+  return messages;
+}
+
+/** تک‌پیام (برای سازگاری) — همهٔ قطعات با هم */
+export function buildDailyReport(data: AppData, today: ISODate): string {
+  return buildDailyReportChunks(data, today).join('\n\n');
 }
