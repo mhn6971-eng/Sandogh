@@ -137,7 +137,7 @@ export interface AppApi {
   /** بازیابی داده‌ها از فایل پشتیبان (JSON) */
   restoreBackup: (text: string) => { ok: true } | { ok: false; error: string };
   /** ذخیرهٔ تنظیمات بله (توکن + کانال) — فقط حسابدار */
-  setBaleSettings: (input: { token: string; channelId: string; backupChannel?: string }) => void;
+  setBaleSettings: (input: { token: string; channelId: string; backupChannel?: string; overdueChannel?: string }) => void;
   /** تغییر رمز یک حساب (هش ذخیره می‌شود) */
   setAccountPassword: (username: string, passwordHash: string, mustChange: boolean) => void;
   /** ثبت/ویرایش ایمیل بازیابی یک حساب */
@@ -602,9 +602,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
       },
 
-      setBaleSettings: ({ token, channelId, backupChannel }) => {
+      setBaleSettings: ({ token, channelId, backupChannel, overdueChannel }) => {
         if (blockReadOnly()) return;
-        setData((prev) => ({ ...prev, settings: { ...prev.settings, baleBotToken: token.trim(), baleChannelId: channelId.trim(), ...(backupChannel !== undefined ? { baleBackupChannel: backupChannel.trim() } : {}) } }));
+        setData((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            baleBotToken: token.trim(),
+            baleChannelId: channelId.trim(),
+            ...(backupChannel !== undefined ? { baleBackupChannel: backupChannel.trim() } : {}),
+            ...(overdueChannel !== undefined ? { baleOverdueChannel: overdueChannel.trim() } : {}),
+          },
+        }));
       },
 
       setAccountPassword: (username, passwordHash, mustChange) => {

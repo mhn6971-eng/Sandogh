@@ -203,6 +203,8 @@ export interface FundSettings {
   baleChannelId: string;
   /** کانال مخصوص بک‌آپ برنامه در بله */
   baleBackupChannel: string;
+  /** کانال «اقساط معوق و واریزها» — گزارش روزانهٔ خودکار (ساعت ۸ صبح) و ارسال دستی */
+  baleOverdueChannel: string;
   /** آدرس پروژهٔ Supabase برای همگام‌سازی ابری */
   cloudUrl: string;
   /** توکن همگام‌سازی ابری (سری — از تابع sync صادر می‌شود) */

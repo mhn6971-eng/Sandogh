@@ -42,6 +42,7 @@ export const SETTINGS: AppData['settings'] = {
   baleBotToken: '', // توکن ربات بله — در «تنظیمات» توسط حسابدار وارد می‌شود
   baleChannelId: '', // کانال گزارشات بله (فیش‌ها و PDFها)
   baleBackupChannel: '', // کانال مخصوص بک‌آپ برنامه در بله
+  baleOverdueChannel: '',
   textSize: 'normal' as const, // اندازهٔ متن — در «تنظیمات» قابل تغییر (نرمال/درشت)
   cloudUrl: 'https://eetqijxiskgyagqtsmcp.supabase.co', // پروژهٔ Supabase صندوق
   cloudSyncToken: '', // بدون توکن ثابت — همگام‌سازی با ورود کاربر
