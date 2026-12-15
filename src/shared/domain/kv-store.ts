@@ -99,3 +99,46 @@ export async function kvSet(key: string, value: string): Promise<void> {
 export function __resetKvForTests(): void {
   dbPromise = null;
 }
+
+/* ——— نگهداری دستگاه‌ی پوشهٔ پشتیبان (FileSystemDirectoryHandle) در IndexedDB ——— */
+
+const HANDLE_STORE = 'handles';
+
+function openHandleDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+      if (!db.objectStoreNames.contains(HANDLE_STORE)) db.createObjectStore(HANDLE_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function saveFolderHandle(handle: unknown): Promise<void> {
+  const db = await openHandleDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(HANDLE_STORE, 'readwrite');
+    tx.objectStore(HANDLE_STORE).put(handle, 'backup-folder');
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+export async function loadFolderHandle(): Promise<unknown | null> {
+  try {
+    const db = await openHandleDb();
+    const value = await new Promise<unknown>((resolve, reject) => {
+      const req = db.transaction(HANDLE_STORE, 'readonly').objectStore(HANDLE_STORE).get('backup-folder');
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return value;
+  } catch {
+    return null;
+  }
+}
