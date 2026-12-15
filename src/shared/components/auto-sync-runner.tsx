@@ -20,7 +20,7 @@ import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export const AUTO_SYNC_INTERVAL_MS = 3 * 60 * 1000; // همگام‌سازی داده‌ها: هر ۳ دقیقه (تغییرها خودشان ~۲.۵ ثانیه بعد ارسال می‌شوند)
-export const VERSION_CHECK_INTERVAL_MS = 30 * 1000; // بررسی نسخهٔ جدید برنامه (فایل کوچک version.json): هر ۳۰ ثانیه
+export const VERSION_CHECK_INTERVAL_MS = 5 * 60 * 1000; // بررسی نسخهٔ جدید برنامه (فایل کوچک version.json): هر ۵ دقیقه
 export const AUTO_BACKUP_INTERVAL_MS = 15 * 60 * 1000; // پشتیبان درایو/بله و فیش‌های درایو: هر ۱۵ دقیقه
 export const SYNC_STATUS_KEY = 'sandogh-shab:auto-sync-status:v1';
 
