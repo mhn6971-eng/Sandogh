@@ -1,5 +1,5 @@
 /**
- * پوستهٔ دسکتاپ: فایل‌های برنامهٔ وب را از پوشهٔ app/ داخل خودش با یک سرور محلی (127.0.0.1) نشان می‌دهد.
+ * پوستهٔ دسکتاپ: نسخهٔ وب منتشرشده (پوشهٔ docs) را از app/ با یک سرور محلی (127.0.0.1) زیر مسیر /Sandogh نشان می‌دهد.
  * پورت ثابت است تا آدرس (و در نتیجه IndexedDB) بین اجراها یکی بماند.
  */
 const { app, BrowserWindow, shell } = require('electron');
@@ -25,10 +25,21 @@ const TYPES = {
   '.map': 'application/json',
 };
 
+const BASE = '/Sandogh';
+
 function serve() {
   return http.createServer((req, res) => {
     const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-    let file = path.normalize(path.join(ROOT, urlPath));
+    if (urlPath === '/' || urlPath === '') {
+      res.writeHead(302, { Location: `${BASE}/` }).end();
+      return;
+    }
+    if (!urlPath.startsWith(`${BASE}/`) && urlPath !== BASE) {
+      res.writeHead(404).end();
+      return;
+    }
+    const rel = urlPath.slice(BASE.length) || '/';
+    let file = path.normalize(path.join(ROOT, rel));
     if (!file.startsWith(ROOT)) {
       res.writeHead(403).end();
       return;
@@ -53,7 +64,7 @@ function createWindow() {
     if (!url.startsWith(`http://127.0.0.1:${PORT}`)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.loadURL(`http://127.0.0.1:${PORT}/`);
+  win.loadURL(`http://127.0.0.1:${PORT}${BASE}/`);
 }
 
 app.whenReady().then(() => {

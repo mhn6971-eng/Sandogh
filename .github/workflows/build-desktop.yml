@@ -20,17 +20,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
-      - name: Build web export (root path)
-        run: node scripts/build-web.mjs
-        env:
-          EXPO_BASE_URL: /
-          NODE_OPTIONS: --max-old-space-size=4096
-      - name: Copy web build into desktop shell
+      - name: Copy published web build (docs/) into desktop shell
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path desktop/app | Out-Null
-          Copy-Item -Recurse -Force dist/* desktop/app/
+          Copy-Item -Recurse -Force docs/* desktop/app/
       - name: Install desktop tooling
         working-directory: desktop
         run: npm install --no-audit --no-fund
