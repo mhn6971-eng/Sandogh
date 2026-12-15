@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildDailyReport, buildDailyReportChunks, REPORT_CHUNK_CHARS } from '../src/shared/domain/daily-report';
+import { buildDailyReport, buildDailyReportChunks, loanInstallments, REPORT_CHUNK_CHARS } from '../src/shared/domain/daily-report';
 
 test('گزارش: بدون عقب‌افتادگی پیام «همه به‌موقع» می‌دهد', () => {
   const data = { members: [], payments: [], loans: [], installmentReceipts: [], settings: { monthlyRatePerShare: 0 } } as never;
@@ -35,4 +35,18 @@ test('گزارش: جمع‌بندی ماه‌به‌ماه و پیام‌های 
   const all = chunks.join('\n');
   for (let i = 0; i < 80; i += 1) assert.ok(all.includes(`عضو شمارهٔ ${i} (کد C${i})`), `عضو ${i}`);
   assert.ok(chunks.every((c) => c.length <= REPORT_CHUNK_CHARS + 200));
+});
+
+test('گزارش: قسط ۵ روز آینده جدا می‌آید و قسط معوق با آن قاطی نمی‌شود', () => {
+  const loan = { id: 'وام-01', borrowerName: 'حسن', borrowerType: 'member', memberUsername: 'ali', principal: 10000000, profit: 0, installments: 12, disbursedAt: '2026-11-01', paidInstallments: 0, notes: '', status: 'active' };
+  const data = { members: [], payments: [], loans: [loan], installmentReceipts: [], settings: { monthlyRatePerShare: 1000, lockedMonths: [] } } as never;
+  const near = loanInstallments(data, '2026-12-28');
+  assert.equal(near.overdue.length, 1);
+  assert.equal(near.upcoming.length, 1);
+  assert.equal(near.upcoming[0].n, 2);
+  const text = buildDailyReport(data, '2026-12-28');
+  assert.match(text, /قسط‌های ۵ روز آینده/);
+  assert.match(text, /قسط ۲ — سررسید/);
+  const far = loanInstallments(data, '2026-12-16');
+  assert.equal(far.upcoming.length, 0);
 });

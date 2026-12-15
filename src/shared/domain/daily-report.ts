@@ -8,7 +8,7 @@
 import { ERA_START, compareYearMonth, dueOfMember, installmentSchedule, memberActiveInMonth, paidOfMember } from '@/shared/domain/calc';
 import type { AppData, ISODate } from '@/shared/domain/types';
 import { formatRialOnly, toFaDigits } from '@/shared/utils/format';
-import { isoToJalali, JALALI_MONTHS } from '@/shared/utils/jalali';
+import { isoToJalali, JALALI_MONTHS, jalaliToISO } from '@/shared/utils/jalali';
 
 /** حد هر پیام (کمی زیر ۴۰۹۶ کاراکتر بله) */
 export const REPORT_CHUNK_CHARS = 3400;
@@ -62,21 +62,47 @@ export function depositArrears(data: AppData, today: ISODate): DepositArrear[] {
   return out.sort((a, b) => b.owed - a.owed);
 }
 
-export function loanArrears(data: AppData, today: ISODate): LoanArrear[] {
-  const t = isoToJalali(today);
-  const out: LoanArrear[] = [];
+/** تعداد روزِ پیش‌نگری قسط‌های آینده */
+export const UPCOMING_DAYS = 5;
+
+export interface LoanInstallmentRow {
+  borrower: string;
+  loanId: string;
+  n: number;
+  dueLabel: string;
+  amount: number;
+  dueISO: ISODate;
+}
+
+function addDaysISO(iso: ISODate, days: number): ISODate {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** قسط‌های پرداخت‌نشده: معوق (سررسید گذشته) و نزدیک (امروز تا UPCOMING_DAYS روز آینده) */
+export function loanInstallments(data: AppData, today: ISODate): { overdue: LoanInstallmentRow[]; upcoming: LoanInstallmentRow[] } {
+  const horizon = addDaysISO(today, UPCOMING_DAYS);
+  const overdue: LoanInstallmentRow[] = [];
+  const upcoming: LoanInstallmentRow[] = [];
   for (const loan of data.loans) {
     if (loan.status === 'cancelled') continue;
     const borrower = loan.borrowerName.trim() || loan.id;
     for (const row of installmentSchedule(loan, today, data.installmentReceipts)) {
-      if (row.status !== 'due') continue;
+      if (row.status === 'paid') continue;
       const d = row.due;
-      const before = d.jy < t.jy || (d.jy === t.jy && d.jm < t.jm) || (d.jy === t.jy && d.jm === t.jm && d.jd < t.jd);
-      if (!before) continue;
-      out.push({ borrower, loanId: loan.id, n: row.n, dueLabel: `${d.jd}/${d.jm}/${d.jy}`, amount: row.amount });
+      const dueISO = jalaliToISO(d);
+      const item: LoanInstallmentRow = { borrower, loanId: loan.id, n: row.n, dueLabel: `${d.jd}/${d.jm}/${d.jy}`, amount: row.amount, dueISO };
+      if (dueISO < today) overdue.push(item);
+      else if (dueISO <= horizon) upcoming.push(item);
     }
   }
-  return out;
+  const byDue = (a: LoanInstallmentRow, b: LoanInstallmentRow) => a.dueISO.localeCompare(b.dueISO);
+  return { overdue: overdue.sort(byDue), upcoming: upcoming.sort(byDue) };
+}
+
+export function loanArrears(data: AppData, today: ISODate): LoanArrear[] {
+  return loanInstallments(data, today).overdue.map((r) => ({ borrower: r.borrower, loanId: r.loanId, n: r.n, dueLabel: r.dueLabel, amount: r.amount }));
 }
 
 const RULE = '━━━━━━━━━━━━━━';
@@ -91,9 +117,10 @@ export function buildDailyReportChunks(data: AppData, today: ISODate): string[] 
   const t = isoToJalali(today);
   const dateLabel = toFaDigits(`${t.jy}/${String(t.jm).padStart(2, '0')}/${String(t.jd).padStart(2, '0')}`);
   const deposits = depositArrears(data, today);
-  const loans = loanArrears(data, today);
+  const { overdue: loans, upcoming } = loanInstallments(data, today);
   const depositTotal = deposits.reduce((s, r) => s + r.owed, 0);
   const loanTotal = loans.reduce((s, r) => s + r.amount, 0);
+  const upcomingTotal = upcoming.reduce((s, r) => s + r.amount, 0);
 
   // هر «بلوک» یک نفر یا یک قسط است؛ بلوک‌ها هرگز وسط دو پیام شکسته نمی‌شوند
   const blocks: string[] = [];
@@ -118,9 +145,19 @@ export function buildDailyReportChunks(data: AppData, today: ISODate): string[] 
   const depositHeader = `💰 واریزهای عقب‌افتاده: ${toFaDigits(deposits.length)} نفر — جمع کسری ${money(depositTotal)}`;
   const loanHeader = `🏦 اقساط معوق وام‌ها: ${toFaDigits(loans.length)} قسط — جمع ${money(loanTotal)}`;
 
+  const upcomingHeader = `⏳ قسط‌های ${toFaDigits(UPCOMING_DAYS)} روز آینده: ${toFaDigits(upcoming.length)} قسط — جمع ${money(upcomingTotal)}`;
+  const upcomingBlocks = upcoming.map((r, i) =>
+    [
+      `${toFaDigits(i + 1)}. ${r.borrower} (وام ${r.loanId})`,
+      `   • قسط ${toFaDigits(r.n)} — سررسید ${toFaDigits(r.dueLabel)}`,
+      `   ▸ مبلغ: ${money(r.amount)}`,
+    ].join('\n'),
+  );
+
   const sections: string[][] = [];
   sections.push([depositHeader, RULE, ...(blocks.length ? blocks : ['همه واریزها به‌موقع است.'])]);
   sections.push([loanHeader, RULE, ...(loanBlocks.length ? loanBlocks : ['قسط معوقی نیست.'])]);
+  sections.push([upcomingHeader, RULE, ...(upcomingBlocks.length ? upcomingBlocks : ['قسط نزدیکی در این بازه نیست.'])]);
 
   // بسته‌بندی بلوک‌ها در پیام‌ها
   const messages: string[] = [];
