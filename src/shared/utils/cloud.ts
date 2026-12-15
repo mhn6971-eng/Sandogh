@@ -82,15 +82,6 @@ export async function cloudHistoryV2(url: string, accessToken: string): Promise<
   }
 }
 
-/** ثبت «ورود» در گزارش تغییرات (بی‌اثر روی داده‌ها) */
-export async function cloudLoginEventV2(url: string, accessToken: string): Promise<void> {
-  try {
-    await fetch(`${syncV2Url(url)}?event=login`, { method: 'GET', headers: headersV2(accessToken) });
-  } catch {
-    // ثبت ورود نباید ورود را خراب کند
-  }
-}
-
 export async function cloudGetV2(url: string, accessToken: string): Promise<{ ok: true; snapshot: CloudSnapshotV2 } | { ok: false; error: string }> {
   try {
     const res = await fetch(syncV2Url(url), { method: 'GET', headers: headersV2(accessToken) });

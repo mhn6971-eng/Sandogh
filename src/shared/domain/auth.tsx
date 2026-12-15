@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { setStoreReadOnly, setSyncAccessProvider, useApp } from './store';
 import { FEATURES } from '@/shared/config/features';
-import { cloudGetV2, cloudLoginEventV2 } from '@/shared/utils/cloud';
+import { cloudGetV2 } from '@/shared/utils/cloud';
 import {
   changeOwnPassword,
   clearSbSession,
@@ -168,7 +168,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     lastSavedRef.current = Date.now();
     // اطلاعات این کاربر را از سرور بیاور (برای عضو فقط داده‌های خودش)
     await syncData().catch(() => {});
-    void accessToken().then((t) => (t ? cloudLoginEventV2(url, t) : undefined));
     return { ok: true, role: next.role };
   };
 

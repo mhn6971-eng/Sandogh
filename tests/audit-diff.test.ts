@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diffFund, loginRow } from '../supabase/functions/sync-v2/audit';
+import { diffFund, isReportable } from '../supabase/functions/sync-v2/audit';
 
 const base = () => ({
   settings: { monthlyRatePerShare: 40, cloudUrl: 'x' },
@@ -60,8 +60,36 @@ test('settings change records key names but not values', () => {
   assert.equal(JSON.stringify(rows[0]).includes('50'), false);
 });
 
-test('login row', () => {
-  const r = loginRow('ADMIN');
-  assert.equal(r.operation, 'LOGIN');
-  assert.equal((r.new_data as { actor: string }).actor, 'ADMIN');
+test('viewing/read-marking messages is not reported', () => {
+  const a = base();
+  const b = base();
+  b.messages = [{ id: 'msg1', fromUsername: 'N001', read: true }] as never;
+  assert.deepEqual(diffFund(a, b, 'N001'), []);
+});
+
+test('non-financial settings (text size, folder, statute) are not reported', () => {
+  const a = base();
+  const b = base();
+  (b.settings as Record<string, unknown>).textSize = 'large';
+  (b.settings as Record<string, unknown>).driveFolderId = 'abc';
+  assert.deepEqual(diffFund(a, b, 'ADMIN'), []);
+});
+
+test('deposit add/delete and balance settings are reported', () => {
+  const a = base();
+  const b = base();
+  b.payments.push({ id: 'p9', memberId: 'm1', amount: 1, year: 1405, month: 11, review: 'pending' } as never);
+  (b.settings as Record<string, unknown>).announcedAccountBalance = 5;
+  const rows = diffFund(a, b, 'ADMIN');
+  assert.equal(rows.length, 2);
+  assert.ok(rows.some((r) => r.entity_table === 'fund_state.payments' && r.operation === 'INSERT'));
+  assert.ok(rows.some((r) => r.entity_table === 'fund_state.settings'));
+});
+
+test('isReportable filters old noise rows', () => {
+  assert.equal(isReportable('fund_state.messages', { actor: 'x' }, null), false);
+  assert.equal(isReportable('fund_state.session', { actor: 'x' }, null), false);
+  assert.equal(isReportable('fund_state.payments', { actor: 'x' }, null), true);
+  assert.equal(isReportable('fund_state.settings', { actor: 'x', changed: ['textSize'] }, null), false);
+  assert.equal(isReportable('fund_state.settings', { actor: 'x', changed: ['monthlyRatePerShare'] }, null), true);
 });

@@ -126,8 +126,10 @@ function memberView(data: Doc, memberCode: string) {
 // Each row records WHO (actor username + role), WHAT (collection + item id), and a SHORT
 // summary. Values of settings and personal fields are never copied — only keys that changed.
 
+// deno-lint-ignore no-explicit-any
+type Doc = Record<string, any>;
 
-type AuditOp = 'INSERT' | 'UPDATE' | 'DELETE' | 'LOGIN';
+type AuditOp = 'INSERT' | 'UPDATE' | 'DELETE';
 
 interface AuditRow {
   entity_table: string;
@@ -144,10 +146,44 @@ const AUDITED_COLLECTIONS = [
   'installmentReceipts',
   'expenses',
   'loanChecks',
-  'messages',
-  'loanRequests',
   'balanceReviews',
 ] as const;
+
+/** فقط تنظیماتی که به موجودی و محاسبهٔ صندوق مربوط‌اند ثبت می‌شوند (نه متن، رنگ، پوشه و…) */
+const REPORTED_SETTINGS = [
+  'announcedAccountBalance',
+  'plannedExpenseNextMonth',
+  'monthlyRatePerShare',
+  'basePerShareUntilAban1405',
+  'totalContractualProfit',
+  'profitMonths',
+  'latePenaltyRialPerMonth',
+  'defaultLoanProfitRate',
+  'defaultLoanProfitRateOther',
+  'fundLoanMonthlyInstallment',
+  'fundLoanMonths',
+  'fundLoanStartYear',
+  'fundLoanStartMonth',
+  'fundLoanPaidMonths',
+  'fundLoanInstallments',
+  'onLoanPrincipal',
+  'onLoanMonths',
+  'onLoanRatePercent',
+  'onLoanInstallments',
+] as const;
+
+/** جداول/ردیف‌های غیرِ تغییرِ مالی (پیام، درخواست، ورود) هرگز در گزارش نمی‌آیند */
+const EXCLUDED_TABLES = new Set(['fund_state.messages', 'fund_state.loanRequests', 'fund_state.session']);
+
+/** آیا این ردیف در «ثبت تغییرات» نشان داده شود؟ (برای فیلتر ردیف‌های قدیمی هم استفاده می‌شود) */
+function isReportable(entityTable: string, newData: Doc | null, oldData: Doc | null): boolean {
+  if (EXCLUDED_TABLES.has(entityTable)) return false;
+  if (entityTable === 'fund_state.settings') {
+    const changed: unknown = (newData ?? oldData)?.changed;
+    return Array.isArray(changed) && changed.some((k) => (REPORTED_SETTINGS as readonly string[]).includes(String(k)));
+  }
+  return true;
+}
 
 /** فیلدهایی که با هر همگام‌سازی خودبه‌خود عوض می‌شوند و گزارش نمی‌شوند */
 const NOISE_KEYS = new Set(['syncedAt', 'updatedAt', 'revision', 'created_at', 'updated_at']);
@@ -246,10 +282,10 @@ function diffFund(before: Doc, after: Doc, actor: string): AuditRow[] {
     }
   }
 
-  // تنظیمات: فقط نام کلیدهای تغییرکرده (مقدار ثبت نمی‌شود)
+  // تنظیمات مالی: فقط نام کلیدهای تغییرکرده (مقدار ثبت نمی‌شود)
   const bs = (before.settings ?? {}) as Doc;
   const as = (after.settings ?? {}) as Doc;
-  const keys = changedKeys(bs, as);
+  const keys = changedKeys(bs, as).filter((k) => (REPORTED_SETTINGS as readonly string[]).includes(k));
   if (keys.length > 0) {
     rows.push({
       entity_table: 'fund_state.settings',
@@ -261,16 +297,6 @@ function diffFund(before: Doc, after: Doc, actor: string): AuditRow[] {
   }
 
   return rows;
-}
-
-function loginRow(actor: string): AuditRow {
-  return {
-    entity_table: 'fund_state.session',
-    entity_id: actor,
-    operation: 'LOGIN',
-    old_data: null,
-    new_data: { actor, summary: 'ورود به برنامه' },
-  };
 }
 
 
@@ -315,15 +341,6 @@ Deno.serve(async (req) => {
 
   if (req.method === 'GET') {
     const params = new URL(req.url).searchParams;
-    const actorName = String(profile.username ?? '').toUpperCase();
-    if (params.get('event') === 'login') {
-      const { error: logErr } = await admin.from('fund_audit_log').insert({
-        actor_user_id: authData.user.id,
-        actor_role: role,
-        ...loginRow(actorName),
-      });
-      return json({ ok: !logErr });
-    }
     if (params.get('history') === '1') {
       if (role !== 'accountant') return json({ ok: false, error: 'forbidden' }, 403);
       const { data: logs, error: logsErr } = await admin
@@ -338,7 +355,9 @@ Deno.serve(async (req) => {
         const { data: people } = await admin.from('fund_user_profiles').select('user_id,username').in('user_id', ids);
         for (const pr of people ?? []) names.set(String(pr.user_id), String(pr.username));
       }
-      const rows = (logs ?? []).map((l) => ({ ...l, actor_name: names.get(String(l.actor_user_id)) ?? null }));
+      const rows = (logs ?? [])
+        .filter((l) => isReportable(String(l.entity_table), l.new_data as Doc | null, l.old_data as Doc | null))
+        .map((l) => ({ ...l, actor_name: names.get(String(l.actor_user_id)) ?? null }));
       return json({ ok: true, rows });
     }
     if (role === 'manager' || role === 'accountant') {

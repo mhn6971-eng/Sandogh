@@ -5,7 +5,7 @@
 // deno-lint-ignore no-explicit-any
 export type Doc = Record<string, any>;
 
-export type AuditOp = 'INSERT' | 'UPDATE' | 'DELETE' | 'LOGIN';
+export type AuditOp = 'INSERT' | 'UPDATE' | 'DELETE';
 
 export interface AuditRow {
   entity_table: string;
@@ -22,10 +22,44 @@ export const AUDITED_COLLECTIONS = [
   'installmentReceipts',
   'expenses',
   'loanChecks',
-  'messages',
-  'loanRequests',
   'balanceReviews',
 ] as const;
+
+/** فقط تنظیماتی که به موجودی و محاسبهٔ صندوق مربوط‌اند ثبت می‌شوند (نه متن، رنگ، پوشه و…) */
+export const REPORTED_SETTINGS = [
+  'announcedAccountBalance',
+  'plannedExpenseNextMonth',
+  'monthlyRatePerShare',
+  'basePerShareUntilAban1405',
+  'totalContractualProfit',
+  'profitMonths',
+  'latePenaltyRialPerMonth',
+  'defaultLoanProfitRate',
+  'defaultLoanProfitRateOther',
+  'fundLoanMonthlyInstallment',
+  'fundLoanMonths',
+  'fundLoanStartYear',
+  'fundLoanStartMonth',
+  'fundLoanPaidMonths',
+  'fundLoanInstallments',
+  'onLoanPrincipal',
+  'onLoanMonths',
+  'onLoanRatePercent',
+  'onLoanInstallments',
+] as const;
+
+/** جداول/ردیف‌های غیرِ تغییرِ مالی (پیام، درخواست، ورود) هرگز در گزارش نمی‌آیند */
+const EXCLUDED_TABLES = new Set(['fund_state.messages', 'fund_state.loanRequests', 'fund_state.session']);
+
+/** آیا این ردیف در «ثبت تغییرات» نشان داده شود؟ (برای فیلتر ردیف‌های قدیمی هم استفاده می‌شود) */
+export function isReportable(entityTable: string, newData: Doc | null, oldData: Doc | null): boolean {
+  if (EXCLUDED_TABLES.has(entityTable)) return false;
+  if (entityTable === 'fund_state.settings') {
+    const changed: unknown = (newData ?? oldData)?.changed;
+    return Array.isArray(changed) && changed.some((k) => (REPORTED_SETTINGS as readonly string[]).includes(String(k)));
+  }
+  return true;
+}
 
 /** فیلدهایی که با هر همگام‌سازی خودبه‌خود عوض می‌شوند و گزارش نمی‌شوند */
 const NOISE_KEYS = new Set(['syncedAt', 'updatedAt', 'revision', 'created_at', 'updated_at']);
@@ -124,10 +158,10 @@ export function diffFund(before: Doc, after: Doc, actor: string): AuditRow[] {
     }
   }
 
-  // تنظیمات: فقط نام کلیدهای تغییرکرده (مقدار ثبت نمی‌شود)
+  // تنظیمات مالی: فقط نام کلیدهای تغییرکرده (مقدار ثبت نمی‌شود)
   const bs = (before.settings ?? {}) as Doc;
   const as = (after.settings ?? {}) as Doc;
-  const keys = changedKeys(bs, as);
+  const keys = changedKeys(bs, as).filter((k) => (REPORTED_SETTINGS as readonly string[]).includes(k));
   if (keys.length > 0) {
     rows.push({
       entity_table: 'fund_state.settings',
@@ -139,14 +173,4 @@ export function diffFund(before: Doc, after: Doc, actor: string): AuditRow[] {
   }
 
   return rows;
-}
-
-export function loginRow(actor: string): AuditRow {
-  return {
-    entity_table: 'fund_state.session',
-    entity_id: actor,
-    operation: 'LOGIN',
-    old_data: null,
-    new_data: { actor, summary: 'ورود به برنامه' },
-  };
 }
