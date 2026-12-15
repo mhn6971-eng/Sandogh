@@ -15,3 +15,18 @@ test('kv: مقدار بزرگ (چند مگابایت) ذخیره می‌شود',
   await kvSet('big', big);
   assert.equal((await kvGet('big'))?.length, big.length);
 });
+
+import { createDeviceKey, decryptWithDeviceKey, encryptWithDeviceKey } from '../src/shared/utils/local-vault';
+import { loadDeviceKey, saveDeviceKey } from '../src/shared/domain/kv-store';
+
+test('کلید دستگاه در IndexedDB ذخیره و دوباره خوانده می‌شود، و پشتیبان خودکار رمزگشایی می‌شود', async () => {
+  const key = await createDeviceKey();
+  await saveDeviceKey(key);
+  const loaded = (await loadDeviceKey()) as CryptoKey;
+  assert.ok(loaded);
+  const text = await encryptWithDeviceKey('{"members":[]}', loaded);
+  assert.ok(!text.includes('members'));
+  assert.equal(await decryptWithDeviceKey(text, loaded), '{"members":[]}');
+  const other = await createDeviceKey();
+  assert.equal(await decryptWithDeviceKey(text, other), null);
+});

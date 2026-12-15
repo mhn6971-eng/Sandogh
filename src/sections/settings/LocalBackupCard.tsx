@@ -11,7 +11,7 @@ import { useApp } from '@/shared/domain/store';
 import { buildBackupJson } from '@/shared/utils/backup';
 import { alertDialog } from '@/shared/utils/dialog';
 import { decryptVault, encryptVault } from '@/shared/utils/local-vault';
-import { currentBackupFolder, ensureWritable, localFolderSupported, pickBackupFolder, vaultFileName, writeVaultFile } from '@/shared/utils/local-backup';
+import { currentBackupFolder, ensureWritable, localFolderSupported, pickBackupFolder, readAutoBackup, readAutoStatus, vaultFileName, writeVaultFile } from '@/shared/utils/local-backup';
 import { Spacing } from '@/theme/theme';
 
 export function LocalBackupCard() {
@@ -58,6 +58,21 @@ export function LocalBackupCard() {
     }
   };
 
+  const autoText = () => {
+    const st = readAutoStatus();
+    if (!st) return 'پشتیبان خودکار: هنوز اجرا نشده (هر ۵ دقیقه، وقتی برنامه باز است).';
+    const t = new Date(st.at).toLocaleTimeString('fa-IR');
+    return st.ok ? `پشتیبان خودکار: آخرین بار ساعت ${t} ذخیره شد.` : `پشتیبان خودکار: آخرین تلاش (${t}) ناموفق بود.`;
+  };
+
+  const restoreAuto = async () => {
+    const plain = await readAutoBackup();
+    if (!plain) return alertDialog('پیدا نشد', 'پشتیبان خودکار قابل خواندن نیست (پوشه یا کلید این سیستم در دسترس نیست).');
+    const r = restoreBackup(plain);
+    if (!r.ok) return alertDialog('بازیابی ناموفق', r.error);
+    alertDialog('بازیابی انجام شد', 'اطلاعات از پشتیبان خودکار برگردانده شد.');
+  };
+
   const restoreFromFile = () => {
     if (!password) return alertDialog('رمز لازم است', 'رمز ورود یا کد بازیابی همان فایل را وارد کنید، سپس فایل را انتخاب کنید.');
     const input = document.createElement('input');
@@ -94,7 +109,11 @@ export function LocalBackupCard() {
           <TextField label="رمز ورود (برای رمزنگاری)" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
           <TextField label="تکرار رمز" value={password2} onChangeText={setPassword2} secureTextEntry autoCapitalize="none" />
           <AppButton label={busy ? 'در حال ذخیره…' : '💾 ساخت پشتیبان رمزدار الان'} onPress={() => void backupNow()} disabled={busy} />
+          <ThemedText type="small" themeColor="textSecondary">
+            {autoText()}
+          </ThemedText>
           <AppButton label="♻️ بازیابی از فایل پشتیبان" variant="ghost" onPress={restoreFromFile} />
+          <AppButton label="♻️ بازیابی از پشتیبان خودکار (همین سیستم)" variant="ghost" onPress={restoreAuto} />
         </>
       )}
     </Card>

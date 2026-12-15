@@ -127,3 +127,28 @@ export async function decryptVault(fileText: string, secret: string): Promise<st
     return null;
   }
 }
+
+/* ——— پشتیبان خودکار: رمزنگاری با «کلید دستگاه» (غیرقابل‌استخراج، داخل IndexedDB همین مرورگر) ——— */
+
+export const DEVICE_VAULT_FORMAT = 'sandogh-device-vault';
+
+export async function createDeviceKey(): Promise<CryptoKey> {
+  return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+export async function encryptWithDeviceKey(plainText: string, key: CryptoKey): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, new TextEncoder().encode(plainText));
+  return JSON.stringify({ format: DEVICE_VAULT_FORMAT, version: 1, savedAt: new Date().toISOString(), iv: toB64(iv), data: toB64(new Uint8Array(ct)) });
+}
+
+export async function decryptWithDeviceKey(fileText: string, key: CryptoKey): Promise<string | null> {
+  try {
+    const f = JSON.parse(fileText) as { format?: string; iv?: string; data?: string };
+    if (f.format !== DEVICE_VAULT_FORMAT || !f.iv || !f.data) return null;
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(f.iv) as BufferSource }, key, fromB64(f.data) as BufferSource);
+    return new TextDecoder().decode(pt);
+  } catch {
+    return null;
+  }
+}

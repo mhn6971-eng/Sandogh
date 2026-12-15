@@ -1,7 +1,7 @@
 {
   "name": "sandogh-desktop",
   "productName": "صندوق شب‌زنده‌داران",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "پوستهٔ دسکتاپ ویندوز برای برنامهٔ صندوق (کار آفلاین)",
   "main": "main.js",
