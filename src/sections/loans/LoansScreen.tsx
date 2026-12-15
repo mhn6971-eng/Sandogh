@@ -751,38 +751,48 @@ export default function LoansScreen() {
         {visibleReceipts.length > 0 ? (
           <Card style={{ gap: Spacing.two }}>
             <SectionTitle>رسیدهای قسط ثبت‌شده</SectionTitle>
-            {visibleReceipts.map((rc) => {
-              const loan = data.loans.find((l) => l.id === rc.loanId);
-              return (
-                <View key={rc.id} style={styles.receiptRow}>
-                  {rc.receiptImage ? (
-                    <Pressable onPress={() => setReceiptPreview(rc.receiptImage ?? null)}>
-                      <Image source={{ uri: rc.receiptImage }} style={styles.receiptThumb} resizeMode="cover" />
-                    </Pressable>
-                  ) : null}
-                  <View style={{ flex: 1, gap: 2 }}>
+            {[...visibleReceipts]
+              .sort((a, b) => a.loanId.localeCompare(b.loanId) || (b.date ?? '').localeCompare(a.date ?? ''))
+              .map((rc, i) => {
+                const loan = data.loans.find((l) => l.id === rc.loanId);
+                return (
+                  <View
+                    key={rc.id}
+                    style={[styles.receiptItem, { borderTopColor: theme.border }, i === 0 ? { borderTopWidth: 0 } : null]}
+                  >
                     <ThemedText type="smallBold">
-                      {rc.loanId} — {loan?.borrowerName ?? '؟'} · <Money value={rc.amount} />
+                      {rc.loanId} · {loan?.borrowerName ?? '؟'}
+                    </ThemedText>
+                    <ThemedText type="small">
+                      <Money value={rc.amount} /> · {rc.date ? formatJalaliShort(rc.date) : '—'}
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
-                      {rc.date ? formatJalaliShort(rc.date) : '—'} · پیگیری: {rc.trackingNumber || '—'}
+                      پیگیری: {rc.trackingNumber || '—'}
                     </ThemedText>
-                  </View>
-                  {canEdit ? (
-                    <View style={{ flexDirection: 'row', gap: Spacing.one }}>
-                      <AppButton label="ویرایش" variant="ghost" onPress={() => openReceiptEdit(rc)} />
-                      <AppButton
-                        label="حذف"
-                        variant="ghost"
-                        onPress={() =>
-                          confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
-                        }
-                      />
+                    <View style={styles.receiptActions}>
+                      {rc.receiptImage ? (
+                        <AppButton
+                          label="📷 عکس فیش"
+                          variant="ghost"
+                          onPress={() => setReceiptPreview(rc.receiptImage ?? null)}
+                        />
+                      ) : null}
+                      {canEdit ? (
+                        <>
+                          <AppButton label="ویرایش" variant="ghost" onPress={() => openReceiptEdit(rc)} />
+                          <AppButton
+                            label="حذف"
+                            variant="ghost"
+                            onPress={() =>
+                              confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
+                            }
+                          />
+                        </>
+                      ) : null}
                     </View>
-                  ) : null}
-                </View>
-              );
-            })}
+                  </View>
+                );
+              })}
           </Card>
         ) : null}
 
@@ -1001,7 +1011,9 @@ const styles = StyleSheet.create({
   rowActions: { width: '100%', flexDirection: 'row', gap: Spacing.one, flexWrap: 'wrap' },
   rowButton: { paddingHorizontal: Spacing.two },
   receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
+  receiptItem: { gap: 2, paddingVertical: Spacing.two, borderTopWidth: 1 },
   receiptThumb: { width: 64, height: 64, borderRadius: 8 },
+  receiptActions: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one, marginTop: Spacing.one },
   previewImage: { width: '100%', height: 480, borderRadius: 8 },
   checkThumb: { width: 56, height: 56, borderRadius: 8, resizeMode: 'cover' },
   checkImagePreview: { width: '100%', height: 200, borderRadius: 8, resizeMode: 'contain' },
