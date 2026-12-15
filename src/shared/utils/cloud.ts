@@ -58,6 +58,39 @@ function headersV2(accessToken: string): Record<string, string> {
   };
 }
 
+/** گزارش تغییرات (فقط حسابدار) */
+export interface AuditRowView {
+  id: number;
+  occurred_at: string;
+  actor_name: string | null;
+  actor_role: string | null;
+  entity_table: string;
+  entity_id: string | null;
+  operation: string;
+  old_data: Record<string, unknown> | null;
+  new_data: Record<string, unknown> | null;
+}
+
+export async function cloudHistoryV2(url: string, accessToken: string): Promise<{ ok: true; rows: AuditRowView[] } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`${syncV2Url(url)}?history=1`, { method: 'GET', headers: headersV2(accessToken) });
+    const body = await res.json();
+    if (!res.ok || !body?.ok) return { ok: false, error: String(body?.error ?? res.status) };
+    return { ok: true, rows: Array.isArray(body.rows) ? (body.rows as AuditRowView[]) : [] };
+  } catch {
+    return { ok: false, error: 'network' };
+  }
+}
+
+/** ثبت «ورود» در گزارش تغییرات (بی‌اثر روی داده‌ها) */
+export async function cloudLoginEventV2(url: string, accessToken: string): Promise<void> {
+  try {
+    await fetch(`${syncV2Url(url)}?event=login`, { method: 'GET', headers: headersV2(accessToken) });
+  } catch {
+    // ثبت ورود نباید ورود را خراب کند
+  }
+}
+
 export async function cloudGetV2(url: string, accessToken: string): Promise<{ ok: true; snapshot: CloudSnapshotV2 } | { ok: false; error: string }> {
   try {
     const res = await fetch(syncV2Url(url), { method: 'GET', headers: headersV2(accessToken) });

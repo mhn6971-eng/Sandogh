@@ -81,6 +81,7 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <ScreenHeader title="تنظیمات" subtitle="موجودی، مقادیر مالی، اعضا، وام‌ها و بله">
           <AppButton label="📜 اساسنامه" variant="secondary" onPress={() => router.push('/statute')} />
+          <AppButton label="🕘 تاریخچه تغییرات" variant="secondary" onPress={() => router.push('/history')} />
           <AppButton label="راهنمای برنامه" variant="secondary" onPress={() => showOnboarding()} />
           <AppButton
             label="خروج از حساب"

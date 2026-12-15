@@ -197,6 +197,11 @@ export function setSyncAccessProvider(fn: (() => Promise<string | null>) | null)
 }
 
 let storeReadOnly = false;
+/** نشست فعلی Supabase برای فراخوانی‌های مستقیم (مثل گزارش تغییرات) */
+export async function getSyncAccess(): Promise<string | null> {
+  return syncAccessProvider ? syncAccessProvider() : null;
+}
+
 export function setStoreReadOnly(value: boolean): void {
   storeReadOnly = value;
 }
