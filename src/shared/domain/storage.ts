@@ -1,9 +1,9 @@
 /**
- * ذخیره‌سازی محلی داده‌ها روی دستگاه (AsyncStorage).
+ * ذخیره‌سازی محلی داده‌ها روی دستگاه (IndexedDB در وب، AsyncStorage در بقیه).
  * برای نسخهٔ آینده فقط همین لایه با Supabase جایگزین می‌شود.
  */
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { kvGet, kvSet } from './kv-store';
 
 import { seedAccounts, seedData, seedLoans, SETTINGS } from './seed';
 import type { AppAccount, AppData, AppNotification, BalanceReview, Expense, InstallmentReceipt, Loan, LoanCheck, LoanRequest, Member, Payment, StatuteArticle, UserMessage } from './types';
@@ -364,7 +364,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
 
 export async function loadData(): Promise<AppData> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const raw = await kvGet(STORAGE_KEY);
     if (!raw) return seedData();
     return sanitizeAppData(JSON.parse(raw)) ?? seedData();
   } catch {
@@ -373,7 +373,7 @@ export async function loadData(): Promise<AppData> {
 }
 
 export async function saveData(data: AppData): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  await kvSet(STORAGE_KEY, JSON.stringify(data));
 }
 
 /* ------------------------------- وضعیت همگام‌سازی ابری (revision + تغییرات محلی) */
@@ -392,7 +392,7 @@ export interface CloudMeta {
 
 export async function loadCloudMeta(): Promise<CloudMeta> {
   try {
-    const raw = await AsyncStorage.getItem(CLOUD_META_KEY);
+    const raw = await kvGet(CLOUD_META_KEY);
     if (!raw) return { revision: 0, dirty: true };
     const parsed = JSON.parse(raw) as Partial<CloudMeta>;
     return {
@@ -405,13 +405,13 @@ export async function loadCloudMeta(): Promise<CloudMeta> {
 }
 
 export async function saveCloudMeta(meta: CloudMeta): Promise<void> {
-  await AsyncStorage.setItem(CLOUD_META_KEY, JSON.stringify(meta));
+  await kvSet(CLOUD_META_KEY, JSON.stringify(meta));
 }
 
 /** پشتیبان خودکار از نسخهٔ سرور، پیش از بازنویسی با تغییرات محلی (برخورد نسخه) */
 export async function saveConflictBackup(data: unknown): Promise<void> {
   try {
-    await AsyncStorage.setItem(CLOUD_CONFLICT_KEY, JSON.stringify({ savedAt: new Date().toISOString(), data }));
+    await kvSet(CLOUD_CONFLICT_KEY, JSON.stringify({ savedAt: new Date().toISOString(), data }));
   } catch {
     // اگر پشتیبان ذخیره نشود، همگام‌سازی متوقف می‌شود (در store بررسی می‌شود)
     throw new Error('conflict-backup-failed');
