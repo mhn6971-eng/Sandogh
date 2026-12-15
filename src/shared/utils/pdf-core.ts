@@ -6,6 +6,9 @@
 // نسخهٔ ESM مستقیم: نسخهٔ node کتابخانه با باندل سرور (SSR) ناسازگار است
 import { jsPDF } from 'jspdf/dist/jspdf.es.min.js';
 
+/** حاشیه‌های صفحه (میلی‌متر) — هم در ساخت PDF و هم در محاسبهٔ ارتفاع هر صفحه استفاده می‌شود */
+export const PDF_MARGINS = { x: 9, top: 8, bottom: 10 } as const;
+
 export interface PdfImage {
   dataUrl: string;
   widthPx: number;
@@ -121,10 +124,10 @@ export function buildPdfFromImage(image: PdfImage): InstanceType<typeof jsPDF> {
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
 
-  // حاشیهٔ استاندارد A4 — محتوا لبه‌به‌لبهٔ کاغذ چاپ نمی‌شود
-  const MARGIN_X = 12;
-  const MARGIN_TOP = 10;
-  const MARGIN_BOTTOM = 12;
+  // حاشیهٔ A4 — کم‌ولی‌کافی (برای صرفه‌جویی در کاغذ، محتوا لبه‌به‌لبهٔ کاغذ چاپ نمی‌شود)
+  const MARGIN_X = PDF_MARGINS.x;
+  const MARGIN_TOP = PDF_MARGINS.top;
+  const MARGIN_BOTTOM = PDF_MARGINS.bottom;
   const printableW = pageWidth - MARGIN_X * 2;
   const printableH = pageHeight - MARGIN_TOP - MARGIN_BOTTOM;
 

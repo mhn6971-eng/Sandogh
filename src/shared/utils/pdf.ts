@@ -11,7 +11,7 @@
 
 import { jsPDF } from 'jspdf/dist/jspdf.es.min.js';
 
-import { captureStyleFor, desaturateInPlace, inkSampleCount, planSlices } from '@/shared/utils/pdf-core';
+import { PDF_MARGINS, captureStyleFor, desaturateInPlace, inkSampleCount, planSlices } from '@/shared/utils/pdf-core';
 
 export interface PdfResult {
   url: string;
@@ -19,10 +19,10 @@ export interface PdfResult {
 }
 
 /** عرض ثابت عکس‌برداری (پیکسل) — کیفیت خروجی روی همهٔ دستگاه‌ها یکسان */
-const CAPTURE_WIDTH_PX = 900;
-/** ارتفاع محتوای هر صفحهٔ A4 با این عرض — داخل «جعبهٔ قابل‌چاپ» (با حاشیهٔ ۱۲/۱۰/۱۲ میلی‌متر):
- *  عمودی: (297−22) × 900/(210−24) ≈ 1330px · افقی: (210−22) × 900/(297−24) ≈ 620px */
-const PAGE_CONTENT_PX = ((297 - 22) * CAPTURE_WIDTH_PX) / (210 - 24);
+const CAPTURE_WIDTH_PX = 1000;
+/** ارتفاع محتوای هر صفحهٔ A4 با این عرض — داخل «جعبهٔ قابل‌چاپ» (حاشیه‌ها در PDF_MARGINS):
+ *  عمودی ≈ (297−18) × 1000/(210−18) ≈ 1450px · افقی ≈ (210−18) × 1000/(297−18) ≈ 690px */
+const PAGE_CONTENT_PX = ((297 - PDF_MARGINS.top - PDF_MARGINS.bottom) * CAPTURE_WIDTH_PX) / (210 - 2 * PDF_MARGINS.x);
 const PIXEL_RATIO = 2;
 
 export function resolveElement(element: unknown): HTMLElement | null {
@@ -96,7 +96,7 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
   // جهت صفحه خودکار: جدول «پهن» (۵ ستون به بالا) افقی؛ محتوای دراز/باریک عمودی و چندصفحه‌ای
   const landscape = maxCells >= 5;
   // ارتفاع محتوای هر صفحه با جهت انتخابی — داخل جعبهٔ قابل‌چاپ
-  const pageContentPx = landscape ? ((210 - 22) * CAPTURE_WIDTH_PX) / (297 - 24) : PAGE_CONTENT_PX;
+  const pageContentPx = landscape ? ((210 - PDF_MARGINS.top - PDF_MARGINS.bottom) * CAPTURE_WIDTH_PX) / (297 - 2 * PDF_MARGINS.x) : PAGE_CONTENT_PX;
   // برش‌ها روی شکاف بین عناصر می‌افتند تا متن/ردیفی بین دو کاغذ نیفتد؛
   // اگر بالای برشی ردیف عنوان ستون باشد، همان هدر در ابتدای آن صفحه تکرار می‌شود
   const slices = planSlices(totalHeight, pageContentPx, cutPoints, headers);
@@ -138,7 +138,7 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
       desaturateInPlace(img.data);
       ctx.putImageData(img, 0, 0);
     }
-    return { dataUrl: canvas.toDataURL('image/jpeg', 0.95), heightPx: h, blank };
+    return { dataUrl: canvas.toDataURL('image/jpeg', 0.9), heightPx: h, blank };
   };
 
   /** هدرِ جدولی که کاملاً بالای این برش قرار دارد — برای تکرار در ابتدای صفحهٔ PDF */
