@@ -4,7 +4,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -83,6 +83,8 @@ export default function LoansScreen() {
   const [receiptAmount, setReceiptAmount] = useState('');
   const [receiptTracking, setReceiptTracking] = useState('');
   const [receiptNotes, setReceiptNotes] = useState('');
+  const [receiptImage, setReceiptImage] = useState<string | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [editingReceiptId, setEditingReceiptId] = useState<string | null>(null);
   // ثبت چک اقساط (شماره صیادی / تاریخ / بنام / مبلغ / عکس سند)
@@ -248,7 +250,24 @@ export default function LoansScreen() {
     setReceiptAmount('');
     setReceiptTracking('');
     setReceiptNotes('');
+    setReceiptImage(null);
     setReceiptError(null);
+  };
+
+  const pickReceiptImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, base64: true });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      if (uri.length > MAX_IMAGE_CHARS) {
+        alertDialog('حجم عکس زیاد است', 'عکس فیش حجم زیادی دارد؛ لطفاً عکس کوچک‌تری انتخاب کنید.');
+        return;
+      }
+      setReceiptImage(uri);
+    } catch {
+      alertDialog('خطا', 'انتخاب عکس ممکن نشد.');
+    }
   };
 
   const openReceiptEdit = (rc: InstallmentReceipt) => {
@@ -258,6 +277,7 @@ export default function LoansScreen() {
     setReceiptAmount(String(rc.amount));
     setReceiptTracking(rc.trackingNumber ?? '');
     setReceiptNotes(rc.notes ?? '');
+    setReceiptImage(rc.receiptImage ?? null);
     setReceiptError(null);
     setReceiptOpen(true);
   };
@@ -271,6 +291,7 @@ export default function LoansScreen() {
       amount,
       trackingNumber: receiptTracking.trim() || null,
       notes: receiptNotes.trim(),
+      receiptImage,
     };
     const result = editingReceiptId ? updateInstallmentReceipt(editingReceiptId, input) : addInstallmentReceipt(input);
     if (!result.ok) return setReceiptError(result.error);
@@ -560,6 +581,15 @@ export default function LoansScreen() {
             />
             <TextField label="شمارهٔ پیگیری فیش" value={receiptTracking} onChangeText={setReceiptTracking} />
             <TextField label="یادداشت" value={receiptNotes} onChangeText={setReceiptNotes} />
+            {receiptImage ? (
+              <View style={styles.receiptRow}>
+                <Image source={{ uri: receiptImage }} style={styles.receiptThumb} resizeMode="cover" />
+                <AppButton label="تعویض عکس" variant="secondary" onPress={() => void pickReceiptImage()} />
+                <AppButton label="حذف عکس" variant="ghost" onPress={() => setReceiptImage(null)} />
+              </View>
+            ) : (
+              <AppButton label="📎 افزودن عکس فیش" variant="secondary" onPress={() => void pickReceiptImage()} />
+            )}
             {receiptError ? (
               <ThemedText type="small" style={{ color: theme.danger }}>
                 {receiptError}
@@ -722,6 +752,11 @@ export default function LoansScreen() {
               const loan = data.loans.find((l) => l.id === rc.loanId);
               return (
                 <View key={rc.id} style={styles.receiptRow}>
+                  {rc.receiptImage ? (
+                    <Pressable onPress={() => setReceiptPreview(rc.receiptImage ?? null)}>
+                      <Image source={{ uri: rc.receiptImage }} style={styles.receiptThumb} resizeMode="cover" />
+                    </Pressable>
+                  ) : null}
                   <View style={{ flex: 1, gap: 2 }}>
                     <ThemedText type="smallBold">
                       {rc.loanId} — {loan?.borrowerName ?? '؟'} · <Money value={rc.amount} />
@@ -924,6 +959,11 @@ export default function LoansScreen() {
             </Card>
           );
         })()}
+        <Modal visible={!!receiptPreview} transparent animationType="fade" onRequestClose={() => setReceiptPreview(null)}>
+          <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', padding: Spacing.three }} onPress={() => setReceiptPreview(null)}>
+            {receiptPreview ? <Image source={{ uri: receiptPreview }} style={styles.previewImage} resizeMode="contain" /> : null}
+          </Pressable>
+        </Modal>
         <LoanScheduleModal
           loan={data.loans.find((l) => l.id === scheduleLoanId) ?? null}
           onClose={() => setScheduleLoanId(null)}
@@ -958,6 +998,8 @@ const styles = StyleSheet.create({
   rowActions: { width: '100%', flexDirection: 'row', gap: Spacing.one, flexWrap: 'wrap' },
   rowButton: { paddingHorizontal: Spacing.two },
   receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
+  receiptThumb: { width: 64, height: 64, borderRadius: 8 },
+  previewImage: { width: '100%', height: 480, borderRadius: 8 },
   checkThumb: { width: 56, height: 56, borderRadius: 8, resizeMode: 'cover' },
   checkImagePreview: { width: '100%', height: 200, borderRadius: 8, resizeMode: 'contain' },
   inlineEditPanel: {

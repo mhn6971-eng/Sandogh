@@ -86,6 +86,7 @@ export interface InstallmentReceiptInput {
   amount: number;
   trackingNumber: string | null;
   notes: string;
+  receiptImage?: string | null;
 }
 
 export interface AppApi {

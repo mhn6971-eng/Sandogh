@@ -126,6 +126,8 @@ export interface InstallmentReceipt {
   amount: number;
   trackingNumber: string | null;
   notes: string;
+  /** عکس فیش واریز (data URI) — اختیاری، مانند فیش واریز ماهانه */
+  receiptImage?: string | null;
 }
 
 /** چک ثبت‌شده برای اقساط وام — با شماره صیادی، تاریخ، بنام و عکس سند (در ارشیو اقساط) */
