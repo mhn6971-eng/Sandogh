@@ -135,6 +135,10 @@ export default function BalanceScreen() {
           <InfoRow label="جمع هزینه‌ها" value=<Money value={report.expensesTotal} /> tone={theme.danger} />
           <InfoRow label="موجودی خالص" value=<Money value={report.netBalance} /> strong tone={theme.primary} />
           <InfoRow label="جمع (حساب + اقساط دست مردم) منهای هزینه" value=<Money value={report.grossBalance} /> strong tone={theme.primary} />
+          {/* یادداشت دستی — در هیچ محاسبه‌ای لحاظ نمی‌شود */}
+          <ThemedText type="small" themeColor="textSecondary">
+            یادداشت: اختلاف با حساب شخصی ۲۴۶٬۸۰۰٬۰۰۰ ریال — بررسی نشده (در محاسبات لحاظ نشده است)
+          </ThemedText>
         </Card>
 
         {/* ۲) وام‌ها و اقساط — جدا از پول حساب */}
