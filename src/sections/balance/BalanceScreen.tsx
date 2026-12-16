@@ -26,6 +26,7 @@ import {
 import { annualReport } from '@/shared/domain/charts';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
+import { confirmDialog } from '@/shared/utils/dialog';
 import { useToday } from '@/shared/utils/clock';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
@@ -120,8 +121,16 @@ export default function BalanceScreen() {
             onPress={() => {
               if (editing) {
                 const v = parseAmount(normalizeDigits(balanceText));
-                if (v !== null && v >= 0) setAnnouncedBalance(v);
-                setEditing(false);
+                if (v === null || v < 0) return;
+                confirmDialog(
+                  'ذخیرهٔ مانده در حساب',
+                  'مانده در حساب صندوق با مبلغ واردشده تغییر کند؟',
+                  () => {
+                    setAnnouncedBalance(v);
+                    setEditing(false);
+                  },
+                  { confirmLabel: 'ذخیره', destructive: false },
+                );
               } else {
                 setBalanceText(String(report.announcedBalance));
                 setEditing(true);
