@@ -331,6 +331,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       baleChannelId: str(saved.baleChannelId),
       baleBackupChannel: str(saved.baleBackupChannel ?? ''),
       baleOverdueChannel: str(saved.baleOverdueChannel ?? ''),
+      overdueReportSentDay: str(saved.overdueReportSentDay ?? ''),
       // ترمیم خودکار: اگر توکن/آدرس خراب شده باشد (مثلاً با فیلد مبلغ ذخیره شده)، پیش‌فرض صندوق جایگزین می‌شود
       cloudUrl: /^https?:\/\//.test(str(saved.cloudUrl)) ? str(saved.cloudUrl) : SETTINGS.cloudUrl,
       // توکن ثابت دیگر استفاده نمی‌شود (حذف شد)

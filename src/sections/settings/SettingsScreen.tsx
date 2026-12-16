@@ -1048,7 +1048,7 @@ function BackupCard() {
 }
 
 function BaleCard() {
-  const { data, setBaleSettings } = useApp();
+  const { data, setBaleSettings, updateSettings } = useApp();
   const theme = useTheme();
 
   const [token, setToken] = useState(data.settings.baleBotToken);
@@ -1068,6 +1068,8 @@ function BaleCard() {
           last = await sendBaleText({ token, channelId: overdueChannel }, chunk);
           if (!last.ok && !last.uncertain) break;
         }
+        // ارسال دستی گزارش امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
+        if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: todayISO() });
         const outcome = baleSendOutcome(last);
         alertDialog(outcome.title, outcome.message);
         return;

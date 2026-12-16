@@ -36,6 +36,7 @@ export const SETTINGS: AppData['settings'] = {
   baleChannelId: '', // کانال گزارشات بله (فیش‌ها و PDFها)
   baleBackupChannel: '', // کانال مخصوص بک‌آپ برنامه در بله
   baleOverdueChannel: '', // کانال اقساط معوق و واریزها
+  overdueReportSentDay: '', // آخرین روزی که گزارش اقساط معوق ارسال شده
   textSize: 'normal' as const, // اندازهٔ متن — در «تنظیمات» قابل تغییر (نرمال/درشت)
   cloudUrl: 'https://eetqijxiskgyagqtsmcp.supabase.co', // پروژهٔ Supabase صندوق
   cloudSyncToken: '', // بدون توکن ثابت — همگام‌سازی با ورود کاربر

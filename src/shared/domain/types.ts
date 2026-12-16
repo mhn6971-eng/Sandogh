@@ -207,6 +207,8 @@ export interface FundSettings {
   baleBackupChannel: string;
   /** کانال «اقساط معوق و واریزها» — گزارش روزانهٔ خودکار (ساعت ۸ صبح) و ارسال دستی */
   baleOverdueChannel: string;
+  /** تاریخ (ISO) آخرین ارسال گزارش روزانهٔ اقساط به کانال — برای جلوگیری از ارسال تکراری روی همهٔ دستگاه‌ها */
+  overdueReportSentDay: string;
   /** آدرس پروژهٔ Supabase برای همگام‌سازی ابری */
   cloudUrl: string;
   /** توکن همگام‌سازی ابری (سری — از تابع sync صادر می‌شود) */
