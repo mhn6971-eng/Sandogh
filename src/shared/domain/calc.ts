@@ -431,7 +431,8 @@ export function effectivePaidInstallments(loan: Loan, receipts: InstallmentRecei
   const installment = loanInstallment(loan);
   if (installment <= 0) return loan.paidInstallments;
   const total = receipts.filter((rc) => rc.loanId === loan.id).reduce((s, rc) => s + rc.amount, 0);
-  return Math.min(loan.installments, Math.max(loan.paidInstallments, Math.floor(total / installment)));
+  // شمار دستی قبلی + هر قسطی که فیش‌هایش کامل شده (فیش‌ها روی شمار دستی اضافه می‌شوند، جایگزین آن نمی‌شوند)
+  return Math.min(loan.installments, loan.paidInstallments + Math.floor(total / installment));
 }
 
 /**
