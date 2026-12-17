@@ -63,7 +63,7 @@ export function depositArrears(data: AppData, today: ISODate): DepositArrear[] {
 }
 
 /** تعداد روزِ پیش‌نگری قسط‌های آینده */
-export const UPCOMING_DAYS = 5;
+export const UPCOMING_DAYS = 3;
 
 export interface LoanInstallmentRow {
   borrower: string;

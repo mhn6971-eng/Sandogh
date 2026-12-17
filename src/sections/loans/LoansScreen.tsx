@@ -28,8 +28,10 @@ import { LOAN_INSTALLMENT_PAY_LABELS, type InstallmentReceipt, type LoanInstallm
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
+import { baleConfigured, baleSendOutcome, sendBaleText, type BaleSendResult } from '@/shared/utils/bale';
+import { buildDailyReportChunks } from '@/shared/domain/daily-report';
 import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
-import { formatJalaliShort, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
+import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 const EMPTY_LOAN: LoanInput = {
   id: '',
@@ -61,7 +63,7 @@ function SummaryBox({ label, value, tone, wide }: { label: string; value: ReactN
 }
 
 export default function LoansScreen() {
-  const { data, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, updateInstallmentReceipt, deleteInstallmentReceipt, addLoanCheck, deleteLoanCheck } = useApp();
+  const { data, updateSettings, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, updateInstallmentReceipt, deleteInstallmentReceipt, addLoanCheck, deleteLoanCheck } = useApp();
   const { user } = useAuth();
   const role = user?.role ?? 'member';
   /** فقط حسابدار وام ثبت/ویرایش/حذف می‌کند و فیش قسط می‌گذارد */
@@ -292,6 +294,25 @@ export default function LoansScreen() {
     setReceiptOpen(true);
   };
 
+  /** ارسال دستی گزارش «اقساط معوق و واریزها» به کانال بله (همان گزارش ارسال خودکار) */
+  const sendOverdueNow = async () => {
+    const target = { token: data.settings.baleBotToken, channelId: data.settings.baleOverdueChannel ?? '' };
+    if (!baleConfigured(target)) {
+      alertDialog('کانال بله تنظیم نشده', 'توکن ربات و شناسهٔ کانال «اقساط معوق و واریزها» را در تنظیمات (بخش بله) ذخیره کنید.');
+      return;
+    }
+    const today = todayISO();
+    let last: BaleSendResult = { ok: true, confirmed: true } as BaleSendResult;
+    for (const chunk of buildDailyReportChunks(data, today)) {
+      last = await sendBaleText(target, chunk);
+      if (!last.ok && !last.uncertain) break;
+    }
+    // ارسال دستی امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
+    if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: today });
+    const outcome = baleSendOutcome(last);
+    alertDialog(outcome.title, outcome.message);
+  };
+
   const handleSaveReceipt = () => {
     const amount = parseAmount(normalizeDigits(receiptAmount));
     if (!amount || amount <= 0) return setReceiptError('مبلغ رسید را درست وارد کنید.');
@@ -501,6 +522,7 @@ export default function LoansScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <AppButton label="🧮 ماشین‌حساب وام" variant="secondary" onPress={() => router.push('/loan-calc')} />
+            {canEdit ? <AppButton label="📣 ارسال اقساط معوق به بله" variant="secondary" onPress={() => void sendOverdueNow()} /> : null}
             <PdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
             <SendPdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
           </View>
