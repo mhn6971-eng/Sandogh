@@ -350,7 +350,9 @@ export default function LoansScreen() {
     };
     confirmDialog(
       editingReceiptId ? 'ذخیرهٔ ویرایش رسید' : 'ثبت رسید قسط',
-      editingReceiptId ? 'تغییرات این رسید ذخیره شود؟' : 'این رسید قسط ثبت شود؟',
+      editingReceiptId
+        ? 'تغییرات این رسید ذخیره شود؟'
+        : `این رسید قسط ثبت شود؟ موجودی حساب ${formatRial(amount)} بیشتر و طلب از وام همین مقدار کم می‌شود.`,
       commit,
       { confirmLabel: 'ذخیره', destructive: false },
     );
@@ -626,16 +628,6 @@ export default function LoansScreen() {
         {canEdit ? (
         <View style={styles.headerButtons}>
           <AppButton label={formOpen ? 'بستن فرم' : '＋ ثبت وام'} onPress={() => (formOpen ? closeForm() : openAdd())} />
-          <AppButton
-            label="＋ ثبت رسید قسط"
-            variant="secondary"
-            onPress={() => {
-              if (receiptOpen) return resetReceiptForm();
-              setEditingReceiptId(null);
-              setReceiptOpen(true);
-              setReceiptError(null);
-            }}
-          />
         </View>
         ) : null}
 
