@@ -638,13 +638,6 @@ export default function LoansScreen() {
           </Card>
         ) : null}
 
-        {receiptOpen && !editingReceiptId ? (
-          <Card style={{ gap: Spacing.two }}>
-            <SectionTitle>ثبت رسید قسط (وصول واقعی)</SectionTitle>
-            {receiptFormBody}
-          </Card>
-        ) : null}
-
         {data.loans.length === 0 ? (
           <EmptyState title="وامی ثبت نشده" message="با دکمهٔ «＋ ثبت وام» قرارداد جدید ثبت کنید." />
         ) : (
@@ -743,6 +736,12 @@ export default function LoansScreen() {
                   <View style={[styles.inlineEditPanel, { borderTopColor: theme.border }]}>
                     <SectionTitle>{`ویرایش «${loan.id}» — ${loan.borrowerName}`}</SectionTitle>
                     {loanFormBody}
+                  </View>
+                ) : null}
+                {receiptOpen && !editingReceiptId && receiptLoanId === loan.id ? (
+                  <View style={[styles.inlineEditPanel, { borderTopColor: theme.border }]}>
+                    <SectionTitle>{`ثبت پرداخت قسط — ${loan.id} · ${loan.borrowerName}`}</SectionTitle>
+                    {receiptFormBody}
                   </View>
                 ) : null}
               </Card>
