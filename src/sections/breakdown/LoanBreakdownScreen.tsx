@@ -88,6 +88,8 @@ export default function LoanBreakdownScreen() {
       return {
         label: LOAN_STATE_LABELS[st],
         count: list.length,
+        // کل مانده واقعی همهٔ وام‌های این وضعیت (برای جمع «کلی»)
+        fullRemaining: list.reduce((s, r) => s + r.schedule.remainingTotal, 0),
         // عقب‌افتاده: فقط واریزی همان ماه (نه کل مانده وام)؛ بقیه: کل مانده
         remaining:
           st === 'overdue'
@@ -100,7 +102,8 @@ export default function LoanBreakdownScreen() {
     const total = {
       label: 'کلی',
       count: parts.reduce((s, p) => s + p.count, 0),
-      remaining: parts.reduce((s, p) => s + p.remaining, 0),
+      // جمع «کلی» = کل مانده همهٔ وام‌ها (شامل عقب‌افتاده‌ها)
+      remaining: parts.reduce((s, p) => s + p.fullRemaining, 0),
       overdue: parts.reduce((s, p) => s + p.overdue, 0),
     };
     return [...parts, total];
