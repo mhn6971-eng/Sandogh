@@ -88,13 +88,7 @@ export default function LoanBreakdownScreen() {
       return {
         label: LOAN_STATE_LABELS[st],
         count: list.length,
-        // کل مانده واقعی همهٔ وام‌های این وضعیت (برای جمع «کلی»)
-        fullRemaining: list.reduce((s, r) => s + r.schedule.remainingTotal, 0),
-        // عقب‌افتاده: فقط واریزی همان ماه (نه کل مانده وام)؛ بقیه: کل مانده
-        remaining:
-          st === 'overdue'
-            ? list.reduce((s, r) => s + monthReceipts(data.installmentReceipts, r.loan.id, year, month).total, 0)
-            : list.reduce((s, r) => s + r.schedule.remainingTotal, 0),
+        remaining: list.reduce((s, r) => s + r.schedule.remainingTotal, 0),
         overdue: list.reduce((s, r) => s + r.schedule.overdueAmount, 0),
       };
     };
@@ -103,16 +97,14 @@ export default function LoanBreakdownScreen() {
       label: 'کلی',
       count: parts.reduce((s, p) => s + p.count, 0),
       // جمع «کلی» = کل مانده همهٔ وام‌ها (شامل عقب‌افتاده‌ها)
-      remaining: parts.reduce((s, p) => s + p.fullRemaining, 0),
+      remaining: parts.reduce((s, p) => s + p.remaining, 0),
       overdue: parts.reduce((s, p) => s + p.overdue, 0),
     };
     return [...parts, total];
   }, [data.loans, year, month, today, data.installmentReceipts]);
   const isOverdueTab = state === 'overdue';
   const paidThisMonth = (loanId: string) => monthReceipts(data.installmentReceipts, loanId, year, month).total;
-  const totalRemaining = isOverdueTab
-    ? rows.reduce((s, r) => s + paidThisMonth(r.loan.id), 0)
-    : rows.reduce((s, r) => s + r.schedule.remainingTotal, 0);
+  const totalRemaining = rows.reduce((s, r) => s + r.schedule.remainingTotal, 0);
   const totalOverdue = rows.reduce((s, r) => s + r.schedule.overdueAmount, 0);
   const title = `وام‌های ${LOAN_STATE_LABELS[state]}`;
 
@@ -173,7 +165,7 @@ export default function LoanBreakdownScreen() {
               <ThemedText type="smallBold">{formatNumber(rows.length)}</ThemedText>
             </View>
             <View style={styles.summaryBox}>
-              <ThemedText type="small" themeColor="textSecondary">{isOverdueTab ? 'واریزی همین ماه' : 'جمع مانده'}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">جمع مانده</ThemedText>
               <ThemedText type="smallBold"><Money value={totalRemaining} /></ThemedText>
             </View>
             <View style={styles.summaryBox}>
@@ -224,7 +216,7 @@ export default function LoanBreakdownScreen() {
             <SummaryAllTable rows={summaryRows} />
           </View>
           {isOverdueTab ? (
-            <TableHead cells={['شماره وام', 'وام‌گیرنده', 'واریزی همین ماه', 'قسط', 'معوق همین ماه', 'اقساط']} widths={[1.2, 2, 1.6, 1.4, 1.4, 1]} />
+            <TableHead cells={['شماره وام', 'وام‌گیرنده', 'مانده', 'قسط', 'معوق همین ماه', 'اقساط']} widths={[1.2, 2, 1.6, 1.4, 1.4, 1]} />
           ) : (
             <TableHead cells={['شماره وام', 'وام‌گیرنده', 'اصل', 'مانده', 'قسط', 'معوق', 'اقساط']} widths={[1.2, 2, 1.6, 1.6, 1.4, 1.4, 1]} />
           )}
@@ -248,7 +240,7 @@ export default function LoanBreakdownScreen() {
               )}
               {isOverdueTab ? (
                 <View style={{ flex: 1.6 }}>
-                  <ThemedText type="small"><Money value={paidThisMonth(loan.id)} /></ThemedText>
+                  <ThemedText type="small"><Money value={schedule.remainingTotal} /></ThemedText>
                 </View>
               ) : null}
               <View style={{ flex: 1.4 }}>
