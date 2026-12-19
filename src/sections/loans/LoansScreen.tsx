@@ -681,17 +681,6 @@ export default function LoansScreen() {
                           style={styles.rowButton}
                         />
                         <AppButton
-                          label="فسخ و بایگانی"
-                          variant="ghost"
-                          onPress={() =>
-                            confirmDialog('فسخ و بایگانی', `${loan.id} فسخ و به «سابقهٔ وام‌ها» منتقل می‌شود.`, () => closeLoan(loan.id, 'cancelled'), {
-                              confirmLabel: 'فسخ شد',
-                              destructive: true,
-                            })
-                          }
-                          style={styles.rowButton}
-                        />
-                        <AppButton
                           label="حذف کامل"
                           variant="danger"
                           onPress={() =>
