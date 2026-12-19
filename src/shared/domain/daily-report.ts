@@ -113,7 +113,7 @@ function money(v: number): string {
 }
 
 /** جداکنندهٔ بین دو نفر/دو قسط داخل یک بخش */
-const SEP = '__________________________';
+const SEP = '━━━━━━━━━━━';
 
 /** خروجی: فهرست پیام‌ها (هر کدام زیر حد مجاز). پیام اول شامل سربرگ است. */
 export function buildDailyReportChunks(data: AppData, today: ISODate): string[] {
