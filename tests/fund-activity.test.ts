@@ -1,0 +1,48 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { activityLines, faSummary, isMoneyRow, tehranWhen, type ActivityRow } from '../src/shared/domain/fund-activity';
+
+const row = (over: Partial<ActivityRow>): ActivityRow => ({
+  id: 1,
+  occurred_at: '2026-12-16T06:30:00.000Z',
+  actor_name: 'حسابدار',
+  actor_role: 'accountant',
+  entity_table: 'fund_state.installmentReceipts',
+  operation: 'INSERT',
+  old_data: null,
+  new_data: { summary: 'فیش قسط · وام وام-13 · 60000000 ریال' },
+  ...over,
+});
+
+test('فقط تغییرهای مبلغی می‌آیند؛ تنظیمات بدون مانده حذف می‌شود', () => {
+  assert.equal(isMoneyRow(row({})), true);
+  assert.equal(isMoneyRow(row({ entity_table: 'fund_state.members' })), false);
+  assert.equal(isMoneyRow(row({ entity_table: 'fund_state.settings', new_data: { changed: ['fundName'] } })), false);
+  assert.equal(isMoneyRow(row({ entity_table: 'fund_state.settings', new_data: { changed: ['announcedAccountBalance'] } })), true);
+});
+
+test('زمان تهران: ۰۶:۳۰ UTC می‌شود ۱۰:۰۰ به وقت تهران با تاریخ شمسی', () => {
+  // ۱۶ دسامبر ۲۰۲۶ = ۲۵ آذر ۱۴۰۵؛ تهران = UTC+۳:۳۰
+  assert.equal(tehranWhen('2026-12-16T06:30:00.000Z'), '۱۴۰۵/۰۹/۲۵ — ساعت ۱۰:۰۰');
+});
+
+test('عددهای بلند با جداکنندهٔ فارسی و بقیه فارسی', () => {
+  assert.equal(faSummary('وام-13 · 60000000 ریال'), 'وام-۱۳ · ۶۰٬۰۰۰٬۰۰۰ ریال');
+});
+
+test('خط تراکنش: مرتب از جدید به قدیم، با نوع، متن و ثبت‌کننده', () => {
+  const lines = activityLines([
+    row({ id: 1, occurred_at: '2026-12-15T10:00:00.000Z' }),
+    row({ id: 2, occurred_at: '2026-12-16T06:30:00.000Z', entity_table: 'fund_state.settings', new_data: { changed: ['announcedAccountBalance'], summary: 'مانده در حساب' }, operation: 'UPDATE' }),
+  ]);
+  assert.equal(lines[0].id, 2);
+  assert.equal(lines[0].isBalance, true);
+  assert.equal(lines[0].text, 'مانده صندوق: مانده در حساب — تغییر کرد');
+  assert.equal(lines[1].actor, 'حسابدار');
+  assert.equal(lines[1].text, 'فیش قسط · وام وام-۱۳ · ۶۰٬۰۰۰٬۰۰۰ ریال — ثبت شد');
+});
+
+test('تاریخ ISO در خلاصه شمسی می‌شود و مبلغ‌ها سه‌رقمی جدا', () => {
+  assert.equal(faSummary('تاریخ 2026-12-16 · 60000000 ریال'), 'تاریخ ۱۴۰۵/۰۹/۲۵ · ۶۰٬۰۰۰٬۰۰۰ ریال');
+});

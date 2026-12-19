@@ -121,17 +121,15 @@ function memberView(data: Doc, memberCode: string) {
   };
 }
 
-// ——— ممیزی: نسخهٔ داخلی audit.ts (برای استقرار یک‌فایلی). هر تغییری در audit.ts باید اینجا هم اعمال شود. ———
+// ——— ممیزی: نسخهٔ داخلی audit.ts (برای استقرار یک‌فایلی؛ همین منطق است). ———
 // Audit trail for fund_state changes: pure functions (no I/O) so they can be tested.
 // Each row records WHO (actor username + role), WHAT (collection + item id), and a SHORT
 // summary. Values of settings and personal fields are never copied — only keys that changed.
 
-// deno-lint-ignore no-explicit-any
-type Doc = Record<string, any>;
 
-type AuditOp = 'INSERT' | 'UPDATE' | 'DELETE';
+export type AuditOp = 'INSERT' | 'UPDATE' | 'DELETE';
 
-interface AuditRow {
+export interface AuditRow {
   entity_table: string;
   entity_id: string;
   operation: AuditOp;
@@ -139,7 +137,7 @@ interface AuditRow {
   new_data: Doc | null;
 }
 
-const AUDITED_COLLECTIONS = [
+export const AUDITED_COLLECTIONS = [
   'members',
   'payments',
   'loans',
@@ -150,7 +148,7 @@ const AUDITED_COLLECTIONS = [
 ] as const;
 
 /** فقط تنظیماتی که به موجودی و محاسبهٔ صندوق مربوط‌اند ثبت می‌شوند (نه متن، رنگ، پوشه و…) */
-const REPORTED_SETTINGS = [
+export const REPORTED_SETTINGS = [
   'announcedAccountBalance',
   'plannedExpenseNextMonth',
   'monthlyRatePerShare',
@@ -176,7 +174,7 @@ const REPORTED_SETTINGS = [
 const EXCLUDED_TABLES = new Set(['fund_state.messages', 'fund_state.loanRequests', 'fund_state.session']);
 
 /** آیا این ردیف در «ثبت تغییرات» نشان داده شود؟ (برای فیلتر ردیف‌های قدیمی هم استفاده می‌شود) */
-function isReportable(entityTable: string, newData: Doc | null, oldData: Doc | null): boolean {
+export function isReportable(entityTable: string, newData: Doc | null, oldData: Doc | null): boolean {
   if (EXCLUDED_TABLES.has(entityTable)) return false;
   if (entityTable === 'fund_state.settings') {
     const changed: unknown = (newData ?? oldData)?.changed;
@@ -190,18 +188,82 @@ const NOISE_KEYS = new Set(['syncedAt', 'updatedAt', 'revision', 'created_at', '
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
-function summarize(collection: string, item: Doc): string {
+/** نام‌ها برای خلاصه: عضو (کد و نام) و وام (نام وام‌گیرنده و قرارداد) از داده‌های همین تغییر */
+export interface Ctx {
+  members: Map<string, Doc>;
+  loans: Map<string, Doc>;
+}
+
+function buildCtx(before: Doc, after: Doc): Ctx {
+  const members = new Map<string, Doc>();
+  const loans = new Map<string, Doc>();
+  for (const doc of [before, after]) {
+    for (const m of itemsOf(doc, 'members').values()) members.set(String(m.id), m);
+    for (const l of itemsOf(doc, 'loans').values()) loans.set(String(l.id), l);
+  }
+  return { members, loans };
+}
+
+function memberLabel(ctx: Ctx, memberId: unknown): string {
+  const m = ctx.members.get(str(memberId));
+  if (!m) return str(memberId);
+  return `${str(m.code ?? m.username)} — ${str(m.fullName)}`;
+}
+
+function borrowerOf(ctx: Ctx, loanId: unknown): string {
+  const l = ctx.loans.get(str(loanId));
+  return l ? str(l.borrowerName ?? l.memberUsername) : '';
+}
+
+/** تعداد اقساط تیک‌خورده = دستی + فیش‌ها (هم‌ارز با منطق برنامه) */
+export function paidOf(loan: Doc, receipts: Doc[]): number {
+  const n = Number(loan.installments) || 0;
+  const m = Number(loan.paidInstallments) || 0;
+  const principal = Number(loan.principal) || 0;
+  const profit = Number(loan.profit) || 0;
+  if (n <= 0) return m;
+  const inst = (principal + profit) / n;
+  if (inst <= 0) return m;
+  const sum = receipts
+    .filter((r) => str(r.loanId) === str(loan.id))
+    .reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  return Math.min(n, m + Math.floor(sum / inst));
+}
+
+/** فیش قسط: از کدام قسط به کدام قسط رسید (قبل و بعد از این تغییر) */
+function receiptPaid(loanId: string, before: Doc, after: Doc): { from: number; to: number } | null {
+  const bLoan = itemsOf(before, 'loans').get(loanId);
+  const aLoan = itemsOf(after, 'loans').get(loanId);
+  if (!bLoan && !aLoan) return null;
+  const bReceipts = Array.isArray(before.installmentReceipts) ? (before.installmentReceipts as Doc[]) : [];
+  const aReceipts = Array.isArray(after.installmentReceipts) ? (after.installmentReceipts as Doc[]) : [];
+  const from = paidOf((bLoan ?? aLoan) as Doc, bReceipts);
+  const to = paidOf((aLoan ?? bLoan) as Doc, aReceipts);
+  return { from, to };
+}
+
+export function summarize(collection: string, item: Doc, ctx: Ctx = { members: new Map(), loans: new Map() }): string {
   switch (collection) {
     case 'members':
       return `عضو ${str(item.code ?? item.username)} — ${str(item.fullName)}`;
-    case 'payments':
-      return `واریزی ${str(item.memberId)} · ${str(item.amount)} ریال · ${str(item.year)}/${str(item.month)}`;
-    case 'loans':
-      return `وام ${str(item.memberUsername)} · ${str(item.principal)} ریال`;
-    case 'installmentReceipts':
-      return `فیش قسط · وام ${str(item.loanId)} · ${str(item.amount)} ریال`;
-    case 'expenses':
-      return `هزینه · ${str(item.amount)} ریال`;
+    case 'payments': {
+      const date = item.depositDate ? ` · تاریخ واریز ${str(item.depositDate)}` : '';
+      return `واریزی ${memberLabel(ctx, item.memberId)} · ${str(item.amount)} ریال · ${str(item.year)}/${str(item.month)}${date}`;
+    }
+    case 'loans': {
+      const who = str(item.borrowerName ?? item.memberUsername);
+      return `وام ${str(item.id)} · ${who} · اصل ${str(item.principal)} ریال · ${str(item.installments)} قسط · پرداخت‌شده ${str(item.paidInstallments)}`;
+    }
+    case 'installmentReceipts': {
+      const who = borrowerOf(ctx, item.loanId);
+      const date = item.date ? ` · تاریخ ${str(item.date)}` : '';
+      const track = item.trackingNumber ? ` · پیگیری ${str(item.trackingNumber)}` : '';
+      return `فیش قسط · وام ${str(item.loanId)}${who ? ` (${who})` : ''} · ${str(item.amount)} ریال${date}${track}`;
+    }
+    case 'expenses': {
+      const date = item.date ? ` · ${str(item.date)}` : '';
+      return `هزینه «${str(item.title)}» · ${str(item.amount)} ریال${date}`;
+    }
     case 'loanChecks':
       return `چک وام · ${str(item.amount)} ریال`;
     case 'messages':
@@ -243,8 +305,17 @@ function itemsOf(doc: Doc, collection: string): Map<string, Doc> {
 }
 
 /** تفاوت دو نسخهٔ داده به ردیف‌های گزارش. actor = نام کاربری کسی که تغییر را ثبت کرد. */
-function diffFund(before: Doc, after: Doc, actor: string): AuditRow[] {
+export function diffFund(before: Doc, after: Doc, actor: string): AuditRow[] {
   const rows: AuditRow[] = [];
+  const ctx = buildCtx(before, after);
+
+  /** برای فیش قسط: شمارهٔ قسطی که این فیش پر کرد (از ... به ...) */
+  const withPaid = (collection: string, item: Doc, summary: string): string => {
+    if (collection !== 'installmentReceipts') return summary;
+    const p = receiptPaid(str(item.loanId), before, after);
+    if (!p || p.from === p.to) return summary;
+    return `${summary} · قسط ${p.to} (از ${p.from} به ${p.to})`;
+  };
 
   for (const collection of AUDITED_COLLECTIONS) {
     const prev = itemsOf(before, collection);
@@ -257,15 +328,22 @@ function diffFund(before: Doc, after: Doc, actor: string): AuditRow[] {
           entity_id: id,
           operation: 'INSERT',
           old_data: null,
-          new_data: { actor, summary: summarize(collection, item) },
+          new_data: { actor, summary: withPaid(collection, item, summarize(collection, item, ctx)) },
         });
       } else if (comparable(old) !== comparable(item)) {
+        const changed = changedKeys(old, item);
+        const nd: Doc = { actor, summary: withPaid(collection, item, summarize(collection, item, ctx)), changed };
+        // وام: شمار قسط‌های دستی قبل و بعد
+        if (collection === 'loans' && changed.includes('paidInstallments')) {
+          nd.paid_from = Number(old.paidInstallments) || 0;
+          nd.paid_to = Number(item.paidInstallments) || 0;
+        }
         rows.push({
           entity_table: `fund_state.${collection}`,
           entity_id: id,
           operation: 'UPDATE',
-          old_data: { actor, summary: summarize(collection, old) },
-          new_data: { actor, summary: summarize(collection, item), changed: changedKeys(old, item) },
+          old_data: { actor, summary: summarize(collection, old, ctx) },
+          new_data: nd,
         });
       }
     }
@@ -275,24 +353,33 @@ function diffFund(before: Doc, after: Doc, actor: string): AuditRow[] {
           entity_table: `fund_state.${collection}`,
           entity_id: id,
           operation: 'DELETE',
-          old_data: { actor, summary: summarize(collection, old) },
+          old_data: { actor, summary: withPaid(collection, old, summarize(collection, old, ctx)) },
           new_data: null,
         });
       }
     }
   }
 
-  // تنظیمات مالی: فقط نام کلیدهای تغییرکرده (مقدار ثبت نمی‌شود)
+  // تنظیمات مالی: نام کلیدهای تغییرکرده؛ برای مانده در حساب مبلغ قبل و بعد (دقیق، حتی ۱ ریال)
   const bs = (before.settings ?? {}) as Doc;
   const as = (after.settings ?? {}) as Doc;
   const keys = changedKeys(bs, as).filter((k) => (REPORTED_SETTINGS as readonly string[]).includes(k));
   if (keys.length > 0) {
+    const nd: Doc = { actor, changed: keys };
+    if (keys.includes('announcedAccountBalance')) {
+      const from = Number(bs.announcedAccountBalance) || 0;
+      const to = Number(as.announcedAccountBalance) || 0;
+      const diff = to - from;
+      nd.from = from;
+      nd.to = to;
+      nd.summary = `مانده در حساب از ${from} به ${to} ریال (تفاوت ${diff >= 0 ? '+' : ''}${diff})`;
+    }
     rows.push({
       entity_table: 'fund_state.settings',
       entity_id: 'settings',
       operation: 'UPDATE',
       old_data: { actor },
-      new_data: { actor, changed: keys },
+      new_data: nd,
     });
   }
 
