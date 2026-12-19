@@ -45,3 +45,20 @@ test('شمار دستی + فیش همچنان جمع می‌شود (داده خ�
   const manual = { ...loan, paidInstallments: 1 } as Loan;
   assert.equal(effectivePaidInstallments(manual, [receipt]), 2);
 });
+
+test('پرداخت کمتر از قسط، طلب را به‌اندازهٔ مبلغ واقعی کم می‌کند (نه کل قسط)', async () => {
+  const { loanRemainingAmount } = await import('../src/shared/domain/calc');
+  // قسط ۶۰۰ میلیون، ۱۰ قسط، بدون شمار دستی؛ فقط یک فیش ۶۰ میلیونی
+  const partial = { ...loan, principal: 5_000_000_000, profit: 1_000_000_000, installments: 10, paidInstallments: 0 } as Loan;
+  const rc = { ...receipt, amount: 60_000_000 } as InstallmentReceipt;
+  const derived = withReceiptPaidCounts({ loans: [partial], installmentReceipts: [rc] } as unknown as AppData).loans[0];
+  assert.equal(derived.paidInstallments, 0);
+  assert.equal(loanRemainingAmount(derived), 6_000_000_000 - 60_000_000);
+});
+
+test('پرداخت کامل قسط: طلب همان قبلی (۹ قسط × قسط)', async () => {
+  const { loanRemainingAmount } = await import('../src/shared/domain/calc');
+  const data = { loans: [loan], installmentReceipts: [receipt] } as unknown as AppData;
+  const dl = withReceiptPaidCounts(data).loans[0];
+  assert.equal(loanRemainingAmount(dl), 9 * 600_000_000);
+});

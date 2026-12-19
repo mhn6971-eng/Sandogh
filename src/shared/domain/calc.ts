@@ -429,6 +429,21 @@ export function loanInstallment(loan: Loan): number {
  */
 /** وام‌هایی که شمار اقساطشان از قبل با فیش‌ها به‌روز شده (خروجی withReceiptPaidCounts) — فیش دوباره شمرده نمی‌شود */
 const receiptDerivedLoans = new WeakSet<Loan>();
+/** پایهٔ محاسبهٔ طلب: شمار دستی اولیه و جمع واقعی فیش‌های همان وام (پرداخت کمتر از قسط هم کم می‌کند) */
+const receiptBasis = new WeakMap<Loan, { manual: number; receiptTotal: number }>();
+
+/**
+ * طلب باقی‌مانده (اصل + سود) یک وام.
+ * برای وام‌های با فیش: همهٔ قسط‌های مانده منهای جمع واقعی فیش‌ها (هر پرداخت، حتی کمتر از قسط، طلب را کم می‌کند).
+ * برای داده‌های خام بدون فیش: شمار قسط‌های مانده × مبلغ قسط.
+ */
+export function loanRemainingAmount(loan: Loan): number {
+  const inst = loanInstallment(loan);
+  const basis = receiptBasis.get(loan);
+  if (!basis) return Math.max(0, loan.installments - loan.paidInstallments) * inst;
+  const owed = Math.max(0, loan.installments - basis.manual) * inst;
+  return Math.max(0, owed - basis.receiptTotal);
+}
 
 export function effectivePaidInstallments(loan: Loan, receipts: InstallmentReceipt[]): number {
   if (receiptDerivedLoans.has(loan)) return loan.paidInstallments;
@@ -449,8 +464,12 @@ export function withReceiptPaidCounts(data: AppData): AppData {
     ...data,
     loans: data.loans.map((loan) => {
       const eff = effectivePaidInstallments(loan, data.installmentReceipts);
-      const derived = eff === loan.paidInstallments ? loan : { ...loan, paidInstallments: eff };
+      const receiptTotal = data.installmentReceipts
+        .filter((rc) => rc.loanId === loan.id)
+        .reduce((s, rc) => s + rc.amount, 0);
+      const derived: Loan = { ...loan, paidInstallments: eff };
       receiptDerivedLoans.add(derived);
+      receiptBasis.set(derived, { manual: loan.paidInstallments, receiptTotal });
       return derived;
     }),
   };
@@ -513,8 +532,9 @@ export function loanSchedule(loan: Loan, year: number, month: number, today: ISO
   const perProfit = loan.installments > 0 ? loan.profit / loan.installments : 0;
 
   const remainingCount = Math.max(0, loan.installments - loan.paidInstallments);
-  const remainingTotal = remainingCount * installment;
-  const unpaidPrincipal = remainingCount * perPrincipal;
+  const remainingTotal = loanRemainingAmount(loan);
+  // سهم اصل از طلب باقی‌مانده (با همان نسبت اصل به کل قسط)
+  const unpaidPrincipal = installment > 0 ? remainingTotal * (perPrincipal / installment) : 0;
   const paidProfitPortion = loan.paidInstallments * perProfit;
 
   // روز بررسی ماه گزارش (همان «روز بررسی» شیت اکسل)
