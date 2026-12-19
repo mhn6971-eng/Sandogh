@@ -739,11 +739,11 @@ export interface SettlementBreakdown {
  * **سود فقط تا امروز** — فقط اصل باقی‌مانده دریافت می‌شود؛ سود ماه‌های آینده بخشیده می‌شود.
  */
 export function settlementBreakdown(loan: Loan): SettlementBreakdown {
-  const remainingCount = Math.max(0, loan.installments - loan.paidInstallments);
-  const perPrincipal = loan.installments > 0 ? loan.principal / loan.installments : 0;
-  const perProfit = loan.installments > 0 ? loan.profit / loan.installments : 0;
-  const unpaidPrincipal = Math.round(remainingCount * perPrincipal);
-  const remainingProfit = Math.round(remainingCount * perProfit);
+  // همان طلب باقی‌مانده‌ای که در کل صندوق حساب می‌شود (پرداخت‌های جزئی هم لحاظ می‌شوند)
+  const remaining = loanRemainingAmount(loan);
+  const principalShare = loan.principal + loan.profit > 0 ? loan.principal / (loan.principal + loan.profit) : 0;
+  const unpaidPrincipal = Math.round(remaining * principalShare);
+  const remainingProfit = Math.round(remaining) - unpaidPrincipal;
   return { unpaidPrincipal, remainingProfit, discount: remainingProfit, total: unpaidPrincipal };
 }
 
