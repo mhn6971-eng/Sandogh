@@ -20,11 +20,11 @@ import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/c
 import { SyncButton } from '@/shared/components/sync-button';
 import { downloadExcel } from '@/shared/utils/excel';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
+import { ERA_START, loanInstallment, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useToday } from '@/shared/utils/clock';
 import { useAuth } from '@/shared/domain/auth';
-import { LOAN_INSTALLMENT_PAY_LABELS, type InstallmentReceipt, type LoanInstallmentPayType } from '@/shared/domain/types';
+import { LOAN_INSTALLMENT_PAY_LABELS, type InstallmentReceipt, type Loan, type LoanInstallmentPayType } from '@/shared/domain/types';
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
@@ -296,6 +296,19 @@ export default function LoansScreen() {
     setReceiptTracking(rc.trackingNumber ?? '');
     setReceiptNotes(rc.notes ?? '');
     setReceiptImage(rc.receiptImage ?? null);
+    setReceiptError(null);
+    setReceiptOpen(true);
+  };
+
+  /** دکمهٔ «پرداخت قسط» داخل هر وام: همان فرم رسید با وام و مبلغ قسط از پیش پر می‌شود */
+  const openInstallmentPayment = (loan: Loan) => {
+    setEditingReceiptId(null);
+    setReceiptLoanId(loan.id);
+    setReceiptDate(todayISO());
+    setReceiptAmount(String(Math.round(loanInstallment(loan))));
+    setReceiptTracking('');
+    setReceiptNotes('');
+    setReceiptImage(null);
     setReceiptError(null);
     setReceiptOpen(true);
   };
@@ -623,14 +636,6 @@ export default function LoansScreen() {
               setReceiptError(null);
             }}
           />
-          <AppButton
-            label="＋ ثبت چک اقساط"
-            variant="secondary"
-            onPress={() => {
-              setCheckOpen((v) => !v);
-              setCheckError(null);
-            }}
-          />
         </View>
         ) : null}
 
@@ -645,45 +650,6 @@ export default function LoansScreen() {
           <Card style={{ gap: Spacing.two }}>
             <SectionTitle>ثبت رسید قسط (وصول واقعی)</SectionTitle>
             {receiptFormBody}
-          </Card>
-        ) : null}
-
-        {checkOpen ? (
-          <Card style={{ gap: Spacing.two }}>
-            <SectionTitle>ثبت چک اقساط</SectionTitle>
-            <ThemedText type="small" themeColor="textSecondary">
-              شماره صیادی، تاریخ چک، بنام و مبلغ ثبت می‌شود؛ عکس سند چک در «ارشیو اقساط» نگهداری می‌شود.
-            </ThemedText>
-            <SelectField label="شماره وام" value={checkLoanId} options={loanOptions} onSelect={setCheckLoanId} />
-            <TextField label="شماره صیادی چک" value={checkSadad} onChangeText={setCheckSadad} placeholder="شمارهٔ صیادی ۱۶ رقمی" />
-            <JalaliDatePicker label="تاریخ چک (شمسی)" value={checkDate} onChange={setCheckDate} />
-            <TextField label="چک بنام چه کسی ثبت شده" value={checkPayee} onChangeText={setCheckPayee} />
-            <AmountField
-              label="مبلغ چک (ریال)"
-              value={checkAmount}
-              onChangeText={setCheckAmount}
-              keyboardType="number-pad"
-            />
-            <View style={{ gap: 6 }}>
-              <ThemedText type="small" themeColor="textSecondary">
-                عکس سند چک (اسکن)
-              </ThemedText>
-              <AppButton
-                label={checkImage ? '✓ عکس انتخاب شد — تعویض' : '📷 انتخاب عکس سند چک'}
-                variant="secondary"
-                onPress={pickCheckImage}
-              />
-              {checkImage ? <Image source={{ uri: checkImage }} style={styles.checkImagePreview} /> : null}
-            </View>
-            {checkError ? (
-              <ThemedText type="small" style={{ color: theme.danger }}>
-                {checkError}
-              </ThemedText>
-            ) : null}
-            <View style={styles.formActions}>
-              <AppButton label="ثبت چک" onPress={handleSaveCheck} style={{ flex: 1 }} />
-              <AppButton label="انصراف" variant="ghost" onPress={() => setCheckOpen(false)} style={{ flex: 1 }} />
-            </View>
           </Card>
         ) : null}
 
@@ -713,6 +679,7 @@ export default function LoansScreen() {
                     <AppButton label="جدول اقساط" variant="ghost" onPress={() => setScheduleLoanId(loan.id)} style={styles.rowButton} />
                     {canEdit ? (
                       <>
+                        <AppButton label="＋ پرداخت قسط" variant="secondary" onPress={() => openInstallmentPayment(loan)} style={styles.rowButton} />
                         <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(loan.id)} style={styles.rowButton} />
                         <AppButton
                           label="تسویه و بایگانی"
