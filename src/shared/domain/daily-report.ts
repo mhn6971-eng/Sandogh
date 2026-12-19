@@ -105,12 +105,15 @@ export function loanArrears(data: AppData, today: ISODate): LoanArrear[] {
   return loanInstallments(data, today).overdue.map((r) => ({ borrower: r.borrower, loanId: r.loanId, n: r.n, dueLabel: r.dueLabel, amount: r.amount }));
 }
 
-const RULE = '━━━━━━━━━━━━━━';
+const RULE = '━━━━━━━━━━━━━━━━━━━━━━━';
 
 /** مبلغ با ارقام فارسی و واحد «ریال» (یک‌بار) */
 function money(v: number): string {
   return toFaDigits(formatRialOnly(v)).replace(/,/g, '٬');
 }
+
+/** جداکنندهٔ بین دو نفر/دو قسط داخل یک بخش */
+const SEP = '__________________________';
 
 /** خروجی: فهرست پیام‌ها (هر کدام زیر حد مجاز). پیام اول شامل سربرگ است. */
 export function buildDailyReportChunks(data: AppData, today: ISODate): string[] {
@@ -123,41 +126,49 @@ export function buildDailyReportChunks(data: AppData, today: ISODate): string[] 
   const upcomingTotal = upcoming.reduce((s, r) => s + r.amount, 0);
 
   // هر «بلوک» یک نفر یا یک قسط است؛ بلوک‌ها هرگز وسط دو پیام شکسته نمی‌شوند
-  const blocks: string[] = [];
-  deposits.forEach((r, i) => {
-    const who = r.code ? `${r.name} (کد ${r.code})` : r.name;
-    const lines = [`${toFaDigits(i + 1)}. ${who}`];
-    for (const mo of r.months) {
-      lines.push(`   • ${JALALI_MONTHS[mo.month - 1]} ${toFaDigits(mo.year)}: ${money(mo.short)}`);
-    }
-    lines.push(`   ▸ جمع بدهی: ${money(r.owed)}`);
-    blocks.push(lines.join('\n'));
-  });
-  const loanBlocks = loans.map((r, i) =>
+  const withSep = (blocks: string[]) => blocks.map((b, i) => (i < blocks.length - 1 ? `${b}\n${SEP}` : b));
+  const depositBlocks = withSep(
+    deposits.map((r, i) => {
+      const who = r.code ? `${r.name} (کد ${r.code})` : r.name;
+      const lines = [`${toFaDigits(i + 1)}. ${who}`];
+      for (const mo of r.months) {
+        lines.push(`   • ${JALALI_MONTHS[mo.month - 1]} ${toFaDigits(mo.year)}: ${money(mo.short)}`);
+      }
+      lines.push(`   ▸ جمع بدهی: ${money(r.owed)}`);
+      return lines.join('\n');
+    }),
+  );
+  const installmentBlock = (r: LoanInstallmentRow, i: number) =>
     [
-      `${toFaDigits(i + 1)}. ${r.borrower} (وام ${r.loanId})`,
+      `${toFaDigits(i + 1)}. ${r.borrower} (شماره ${r.loanId})`,
       `   • قسط ${toFaDigits(r.n)} — سررسید ${toFaDigits(r.dueLabel)}`,
       `   ▸ مبلغ: ${money(r.amount)}`,
-    ].join('\n'),
-  );
+    ].join('\n');
+  const loanBlocks = withSep(loans.map(installmentBlock));
+  const upcomingBlocks = withSep(upcoming.map(installmentBlock));
 
   const header = [`📣 گزارش روزانهٔ صندوق — ${dateLabel}`, RULE];
-  const depositHeader = `💰 واریزهای عقب‌افتاده: ${toFaDigits(deposits.length)} نفر — جمع کسری ${money(depositTotal)}`;
-  const loanHeader = `🏦 اقساط معوق وام‌ها: ${toFaDigits(loans.length)} قسط — جمع ${money(loanTotal)}`;
-
-  const upcomingHeader = `⏳ قسط‌های ${toFaDigits(UPCOMING_DAYS)} روز آینده: ${toFaDigits(upcoming.length)} قسط — جمع ${money(upcomingTotal)}`;
-  const upcomingBlocks = upcoming.map((r, i) =>
-    [
-      `${toFaDigits(i + 1)}. ${r.borrower} (وام ${r.loanId})`,
-      `   • قسط ${toFaDigits(r.n)} — سررسید ${toFaDigits(r.dueLabel)}`,
-      `   ▸ مبلغ: ${money(r.amount)}`,
-    ].join('\n'),
-  );
-
-  const sections: string[][] = [];
-  sections.push([depositHeader, RULE, ...(blocks.length ? blocks : ['همه واریزها به‌موقع است.'])]);
-  sections.push([loanHeader, RULE, ...(loanBlocks.length ? loanBlocks : ['قسط معوقی نیست.'])]);
-  sections.push([upcomingHeader, RULE, ...(upcomingBlocks.length ? upcomingBlocks : ['قسط نزدیکی در این بازه نیست.'])]);
+  const sections: { head: string[]; blocks: string[]; empty: string }[] = [
+    {
+      head: [
+        '💰 واریزهای مقرر ماهیانه',
+        `عقب‌افتاده: ${toFaDigits(deposits.length)} نفر`,
+        `— جمع کسری ${money(depositTotal)}`,
+      ],
+      blocks: depositBlocks,
+      empty: 'همه واریزهای مقرر ماهیانه به‌موقع است.',
+    },
+    {
+      head: [`🏦 اقساط معوق وام‌ها: ${toFaDigits(loans.length)} قسط`, `— جمع اقساط معوق : ${money(loanTotal)}`],
+      blocks: loanBlocks,
+      empty: 'قسط معوقی نیست.',
+    },
+    {
+      head: [`⏳ قسط‌های ${toFaDigits(UPCOMING_DAYS)} روز آینده: ${toFaDigits(upcoming.length)} قسط — جمع ${money(upcomingTotal)}`],
+      blocks: upcomingBlocks,
+      empty: 'قسط نزدیکی در این بازه نیست.',
+    },
+  ];
 
   // بسته‌بندی بلوک‌ها در پیام‌ها
   const messages: string[] = [];
@@ -169,11 +180,12 @@ export function buildDailyReportChunks(data: AppData, today: ISODate): string[] 
     }
     current = `${current}\n\n${chunk}`;
   };
-  for (const section of sections) {
-    // سربرگ بخش + بلوک‌ها
-    push(section.slice(0, 2).join('\n'));
-    for (const block of section.slice(2)) push(block);
-  }
+  sections.forEach((section, idx) => {
+    push([...section.head, RULE].join('\n'));
+    if (section.blocks.length === 0) push(section.empty);
+    for (const block of section.blocks) push(block);
+    if (idx < sections.length - 1) push(RULE);
+  });
   messages.push(current);
   return messages;
 }
