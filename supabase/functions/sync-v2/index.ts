@@ -501,6 +501,16 @@ Deno.serve(async (req) => {
   if (patch.error) return json({ ok: false, error: 'server' }, 500);
   if (!patch.count) return json({ ok: false, error: 'conflict' }, 409);
 
+  // نسخهٔ کامل داده برای هر ذخیره (ثبت بدون استثنا و امکان بازگردانی)
+  const snap = await admin.from('fund_state_history').insert({
+    revision: revision + 1,
+    actor_user_id: authData.user.id,
+    actor_role: role,
+    actor_name: actorName,
+    data: next,
+  });
+  const historyOk = !snap.error;
+
   // گزارش تغییرات: هر کس (عضو، مدیر، حسابدار) هر تغییری ثبت کند، اینجا می‌آید
   const changes = diffFund(data, next, actorName);
   let auditOk = true;
@@ -513,5 +523,5 @@ Deno.serve(async (req) => {
     const { error: insErr } = await admin.from('fund_audit_log').insert(chunk);
     if (insErr) auditOk = false;
   }
-  return json({ ok: true, revision: revision + 1, audit: auditOk });
+  return json({ ok: true, revision: revision + 1, audit: auditOk, history: historyOk });
 });
