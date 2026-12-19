@@ -1,9 +1,9 @@
 /**
  * «تراکنش صندوق» — فقط حسابدار.
- * فهرست تغییرهای مبلغی (واریزی، فیش قسط، هزینه، وام، مانده در حساب) با تاریخ شمسی و ساعت تهران.
+ * تراکنش‌های مبلغی از جدید به قدیم، گروه‌بندی بر اساس ماه و سال شمسی، با فیلتر واریز/برداشت/مانده.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -12,11 +12,26 @@ import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
-import { activityLines, type ActivityRow } from '@/shared/domain/fund-activity';
+import { type ActivityRow, type FeedItem, type FeedKind, faSummary, feedItems } from '@/shared/domain/fund-activity';
 import { getSyncAccess, useApp } from '@/shared/domain/store';
 import { cloudHistoryV2 } from '@/shared/utils/cloud';
+import { toFaDigits } from '@/shared/utils/format';
+import { JALALI_MONTHS } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+
+type Filter = 'all' | 'deposit' | 'withdrawal' | 'balance';
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'همه' },
+  { id: 'deposit', label: 'واریز' },
+  { id: 'withdrawal', label: 'برداشت' },
+  { id: 'balance', label: 'مانده حساب' },
+];
+
+const monthKey = (jy: number, jm: number) => `${jy}-${jm}`;
+const monthName = (jy: number, jm: number) => `${JALALI_MONTHS[jm - 1] ?? ''} ${toFaDigits(jy)}`;
+const money = (n: number) => faSummary(`${Math.round(n)} ریال`);
 
 export default function FundActivityScreen() {
   const { user } = useAuth();
@@ -25,6 +40,8 @@ export default function FundActivityScreen() {
   const [rows, setRows] = useState<ActivityRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [month, setMonth] = useState<string>('all');
 
   const load = useCallback(async () => {
     const token = await getSyncAccess();
@@ -49,6 +66,39 @@ export default function FundActivityScreen() {
     void load();
   }, [user?.role, load]);
 
+  const items: FeedItem[] = useMemo(() => (rows ? feedItems(rows) : []), [rows]);
+
+  // ماه‌های موجود (جدیدترین اول) برای انتخاب
+  const months = useMemo(() => {
+    const seen = new Map<string, { key: string; jy: number; jm: number }>();
+    for (const it of items) {
+      const key = monthKey(it.jy, it.jm);
+      if (!seen.has(key)) seen.set(key, { key, jy: it.jy, jm: it.jm });
+    }
+    return [...seen.values()];
+  }, [items]);
+
+  const visible = useMemo(
+    () =>
+      items.filter(
+        (it) =>
+          (filter === 'all' || it.kind === filter) && (month === 'all' || monthKey(it.jy, it.jm) === month),
+      ),
+    [items, filter, month],
+  );
+
+  // گروه‌بندی بر اساس ماه (ترتیب جدید به قدیم حفظ می‌شود)
+  const groups = useMemo(() => {
+    const out: { key: string; jy: number; jm: number; items: FeedItem[] }[] = [];
+    for (const it of visible) {
+      const key = monthKey(it.jy, it.jm);
+      const last = out[out.length - 1];
+      if (last && last.key === key) last.items.push(it);
+      else out.push({ key, jy: it.jy, jm: it.jm, items: [it] });
+    }
+    return out;
+  }, [visible]);
+
   if (user?.role !== 'accountant') {
     return (
       <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
@@ -57,13 +107,13 @@ export default function FundActivityScreen() {
     );
   }
 
-  const lines = rows ? activityLines(rows) : null;
+  const colorOf = (kind: FeedKind) => (kind === 'deposit' ? theme.success : kind === 'withdrawal' ? theme.danger : theme.textSecondary);
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <ScreenHeader title="تراکنش صندوق" subtitle="هر تغییر مبلغی، با تاریخ و ساعت" />
-        <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+        <View style={styles.row}>
           <AppButton label={loading ? 'در حال دریافت…' : '🔄 به‌روزرسانی'} variant="secondary" onPress={() => void load()} />
           <AppButton label="بازگشت" variant="ghost" onPress={() => router.back()} />
         </View>
@@ -74,21 +124,86 @@ export default function FundActivityScreen() {
           </Card>
         ) : null}
 
-        {lines && lines.length === 0 ? (
-          <EmptyState title="تراکنشی نیست" message="هنوز تغییر مبلغی ثبت نشده است." />
+        <Card style={{ gap: Spacing.two }}>
+          <ThemedText type="smallBold">نوع تراکنش</ThemedText>
+          <View style={styles.chips}>
+            {FILTERS.map((f) => (
+              <AppButton
+                key={f.id}
+                label={f.label}
+                variant={filter === f.id ? 'primary' : 'ghost'}
+                onPress={() => setFilter(f.id)}
+              />
+            ))}
+          </View>
+          <ThemedText type="smallBold">ماه</ThemedText>
+          <View style={styles.chips}>
+            <AppButton label="همه ماه‌ها" variant={month === 'all' ? 'primary' : 'ghost'} onPress={() => setMonth('all')} />
+            {months.map((m) => (
+              <AppButton
+                key={m.key}
+                label={monthName(m.jy, m.jm)}
+                variant={month === m.key ? 'primary' : 'ghost'}
+                onPress={() => setMonth(m.key)}
+              />
+            ))}
+          </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            موجودی فعلی حساب صندوق: {money(data.settings.announcedAccountBalance)}
+          </ThemedText>
+        </Card>
+
+        {rows && visible.length === 0 ? (
+          <EmptyState title="تراکنشی نیست" message="برای این فیلتر تراکنشی ثبت نشده است." />
         ) : null}
 
-        {lines?.map((line) => (
-          <Card key={line.id} style={{ gap: 4 }}>
-            <ThemedText type="small" themeColor="textSecondary">
-              {line.when}
-            </ThemedText>
-            <ThemedText type="smallBold">{line.text}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              ثبت‌کننده: {line.actor}
-            </ThemedText>
-          </Card>
-        ))}
+        {groups.map((g) => {
+          const deposits = g.items.filter((i) => i.kind === 'deposit').reduce((s, i) => s + (i.signedAmount ?? 0), 0);
+          const withdrawals = g.items.filter((i) => i.kind === 'withdrawal').reduce((s, i) => s + Math.abs(i.signedAmount ?? 0), 0);
+          return (
+            <View key={g.key} style={{ gap: Spacing.two }}>
+              <Card style={{ gap: 2 }}>
+                <ThemedText type="smallBold">
+                  {monthName(g.jy, g.jm)} — {toFaDigits(g.items.length)} تراکنش
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  جمع واریز: {money(deposits)} · جمع برداشت: {money(withdrawals)}
+                </ThemedText>
+              </Card>
+              {g.items.map((it) => (
+                <Card key={it.id} style={{ gap: 4 }}>
+                  <ThemedText type="small" themeColor="textSecondary">{it.when}</ThemedText>
+                  <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>{it.typeLabel}</ThemedText>
+                  <ThemedText type="small">{it.title}</ThemedText>
+                  {it.loanId ? (
+                    <ThemedText type="small">
+                      شماره {toFaDigits(it.loanId)}
+                      {it.borrower ? ` (${it.borrower})` : ''}
+                    </ThemedText>
+                  ) : null}
+                  {it.signedAmount !== null ? (
+                    <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>
+                      {it.signedAmount > 0 ? '+' : it.signedAmount < 0 ? '−' : ''} {money(Math.abs(it.signedAmount))}
+                    </ThemedText>
+                  ) : null}
+                  <ThemedText type="small" themeColor="textSecondary">
+                    موجودی حساب صندوق: {it.accountAfter === null ? 'ثبت نشده' : money(it.accountAfter)}
+                  </ThemedText>
+                  {it.loanId ? (
+                    <AppButton
+                      label="رفتن به حساب مربوطه"
+                      variant="ghost"
+                      onPress={() => router.push(`/loans?loan=${encodeURIComponent(it.loanId as string)}`)}
+                    />
+                  ) : null}
+                  <ThemedText type="small" themeColor="textSecondary">
+                    ثبت‌کننده: {it.actor} · {it.op}
+                  </ThemedText>
+                </Card>
+              ))}
+            </View>
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );
@@ -97,4 +212,6 @@ export default function FundActivityScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.six },
+  row: { flexDirection: 'row', gap: Spacing.two },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });

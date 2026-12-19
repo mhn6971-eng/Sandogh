@@ -3,10 +3,10 @@
  * اصل و سود جدا؛ وام = بدهی وام‌گیرنده، نه پول نقد.
  */
 
-import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
@@ -107,6 +107,12 @@ export default function LoansScreen() {
   // جستجو در فهرست وام‌ها (نام، شماره وام، کد عضو) — عضو فقط وام‌های خودش را می‌بیند
   const [loanQuery, setLoanQuery] = useState('');
   const [scheduleLoanId, setScheduleLoanId] = useState<string | null>(null);
+  // لینک «رفتن به حساب مربوطه» از تراکنش صندوق: جدول اقساط همان وام باز می‌شود
+  const openParams = useLocalSearchParams<{ loan?: string }>();
+  useEffect(() => {
+    const id = typeof openParams.loan === 'string' ? openParams.loan : '';
+    if (id) setScheduleLoanId(id);
+  }, [openParams.loan]);
   // عضو فقط وام‌ها، چک‌ها و رسیدهای خودش را می‌بیند (با نام کاربری عضو مقایسه می‌شود)
   const myUsername = useMemo(
     () => (role === 'member' ? (data.members.find((m) => m.id === user?.memberId)?.username ?? null) : null),
