@@ -170,42 +170,39 @@ export default function FundActivityScreen() {
                   جمع واریز: {money(deposits)} · جمع برداشت: {money(withdrawals)}
                 </ThemedText>
               </Card>
-              {g.items.map((it) => (
-                <Card key={it.id} style={{ gap: 4 }}>
-                  <ThemedText type="smallBold">{it.when}</ThemedText>
-                  <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>
-                    {it.typeLabel}
-                  </ThemedText>
-                  <ThemedText type="small">{it.title}</ThemedText>
-                  {it.loanId ? (
-                    <ThemedText type="smallBold">
-                      {`شماره ${toFaDigits(it.loanId)}`}
-                      {it.borrower ? ` (${it.borrower})` : ''}
+              {g.items.map((it) => {
+                const sign = it.signedAmount === null || it.signedAmount === 0 ? '' : it.signedAmount > 0 ? '+' : '−';
+                return (
+                  <Card key={it.id} style={{ gap: 4 }}>
+                    <ThemedText type="smallBold">{it.when}</ThemedText>
+                    <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>
+                      {it.typeLabel}
                     </ThemedText>
-                  ) : null}
-                  {it.signedAmount !== null ? (
-                    <ThemedText type="smallBold">
-                      {it.kind === 'balance'
-                        ? `· تفاوت ${it.signedAmount > 0 ? '+' : it.signedAmount < 0 ? '−' : ''}${money(Math.abs(it.signedAmount))} ریال`
-                        : `· ${money(Math.abs(it.signedAmount))} ریال`}
+                    <ThemedText type="smallBold">{it.title}</ThemedText>
+                    {it.loanId ? (
+                      <ThemedText type="smallBold">
+                        {`شماره ${toFaDigits(it.loanId)}${it.borrower ? ` - ${it.borrower}` : ''}`}
+                      </ThemedText>
+                    ) : null}
+                    {it.signedAmount !== null ? (
+                      <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>
+                        {`${sign} ${money(Math.abs(it.signedAmount))} ریال`}
+                      </ThemedText>
+                    ) : null}
+                    <ThemedText type="small">
+                      {`موجودی حساب صندوق: ${it.accountAfter === null ? 'ثبت نشده' : money(it.accountAfter)}`}
                     </ThemedText>
-                  ) : null}
-                  <ThemedText type="small">
-                    {`موجودی حساب صندوق : ${it.accountAfter === null ? 'ثبت نشده' : faSummary(String(Math.round(it.accountAfter)))}`}
-                  </ThemedText>
-                  <ThemedText type="small">
-                    {`موجودی کل صندوق : ${it.totalAfter === null ? 'از لاگ قابل محاسبه نیست' : faSummary(String(Math.round(it.totalAfter)))}`}
-                  </ThemedText>
-                  {it.loanId ? (
-                    <AppButton
-                      label="رفتن به حساب مربوطه"
-                      variant="ghost"
-                      onPress={() => router.push(`/loans?loan=${encodeURIComponent(it.loanId as string)}`)}
-                    />
-                  ) : null}
-                  <ThemedText type="smallBold">{`ثبت‌کننده: ${it.actor}`}</ThemedText>
-                </Card>
-              ))}
+                    {it.loanId ? (
+                      <AppButton
+                        label="رفتن به حساب مربوطه"
+                        variant="ghost"
+                        onPress={() => router.push(`/loans?loan=${encodeURIComponent(it.loanId as string)}`)}
+                      />
+                    ) : null}
+                    <ThemedText type="small" themeColor="textSecondary">{`ثبت‌کننده: ${it.actor} · ${it.op}`}</ThemedText>
+                  </Card>
+                );
+              })}
             </View>
           );
         })}
