@@ -243,7 +243,7 @@ export function feedItems(rows: ActivityRow[]): FeedItem[] {
         const n = installmentOf(summary);
         kind = del ? 'withdrawal' : 'deposit';
         typeLabel = del ? 'برداشت' : 'واریز';
-        title = (del ? 'حذف فیش قسط' : row.operation === 'UPDATE' ? 'ویرایش فیش قسط' : 'پرداخت قسط') + (n !== null ? ` - قسط شماره ${n}` : ' - قسط شماره ...');
+        title = (del ? 'حذف فیش قسط' : row.operation === 'UPDATE' ? 'ویرایش فیش قسط' : 'پرداخت قسط') + (n !== null ? ` - قسط ${n}` : ' - قسط ***');
         signed = amount === null ? null : del ? -amount : amount;
       } else if (table === 'fund_state.expenses') {
         const t = summary.match(/هزینه «([^»]*)»/)?.[1] ?? '';

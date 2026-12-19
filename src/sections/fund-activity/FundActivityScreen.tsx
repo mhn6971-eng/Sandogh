@@ -15,7 +15,7 @@ import { useAuth } from '@/shared/domain/auth';
 import { type ActivityRow, type FeedItem, type FeedKind, faSummary, feedItems } from '@/shared/domain/fund-activity';
 import { getSyncAccess, useApp } from '@/shared/domain/store';
 import { cloudHistoryV2 } from '@/shared/utils/cloud';
-import { toFaDigits } from '@/shared/utils/format';
+import { formatTomanHuman, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -31,7 +31,11 @@ const FILTERS: { id: Filter; label: string }[] = [
 
 const monthKey = (jy: number, jm: number) => `${jy}-${jm}`;
 const monthName = (jy: number, jm: number) => `${JALALI_MONTHS[jm - 1] ?? ''} ${toFaDigits(jy)}`;
-const money = (n: number) => faSummary(`${Math.round(n)} ریال`);
+const rial = (n: number) => `${faSummary(String(Math.round(Math.abs(n))))} ریال`;
+/** مبلغ ریالی و زیر آن معادل تومانی */
+const amountLines = (n: number) => [rial(n), formatTomanHuman(Math.abs(n))];
+const money = (n: number) => rial(n);
+const UNKNOWN = '***';
 
 export default function FundActivityScreen() {
   const { user } = useAuth();
@@ -172,6 +176,7 @@ export default function FundActivityScreen() {
               </Card>
               {g.items.map((it) => {
                 const sign = it.signedAmount === null || it.signedAmount === 0 ? '' : it.signedAmount > 0 ? '+' : '−';
+                const hasLoan = it.kind !== 'balance' && (it.loanId !== null || it.title.includes('فیش قسط') || it.title.includes('وام'));
                 return (
                   <Card key={it.id} style={{ gap: 4 }}>
                     <ThemedText type="smallBold">{it.when}</ThemedText>
@@ -179,19 +184,26 @@ export default function FundActivityScreen() {
                       {it.typeLabel}
                     </ThemedText>
                     <ThemedText type="smallBold">{it.title}</ThemedText>
-                    {it.loanId ? (
+                    {hasLoan ? (
                       <ThemedText type="smallBold">
-                        {`شماره ${toFaDigits(it.loanId)}${it.borrower ? ` - ${it.borrower}` : ''}`}
+                        {`شماره ${it.loanId ? toFaDigits(it.loanId) : UNKNOWN} - ${it.borrower ?? UNKNOWN}`}
                       </ThemedText>
                     ) : null}
                     {it.signedAmount !== null ? (
-                      <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>
-                        {`${sign} ${money(Math.abs(it.signedAmount))} ریال`}
-                      </ThemedText>
-                    ) : null}
-                    <ThemedText type="small">
-                      {`موجودی حساب صندوق: ${it.accountAfter === null ? 'ثبت نشده' : money(it.accountAfter)}`}
+                      amountLines(it.signedAmount).map((line, i) => (
+                        <ThemedText key={i} type="smallBold" style={{ color: colorOf(it.kind) }}>
+                          {i === 0 ? `${sign} ${line}` : line}
+                        </ThemedText>
+                      ))
+                    ) : (
+                      <ThemedText type="smallBold">{UNKNOWN}</ThemedText>
+                    )}
+                    <ThemedText type="smallBold">
+                      {`موجودی حساب صندوق: ${it.accountAfter === null ? 'ثبت نشده' : rial(it.accountAfter)}`}
                     </ThemedText>
+                    {it.accountAfter !== null ? (
+                      <ThemedText type="smallBold">{formatTomanHuman(it.accountAfter)}</ThemedText>
+                    ) : null}
                     {it.loanId ? (
                       <AppButton
                         label="رفتن به حساب مربوطه"
@@ -199,7 +211,7 @@ export default function FundActivityScreen() {
                         onPress={() => router.push(`/loans?loan=${encodeURIComponent(it.loanId as string)}`)}
                       />
                     ) : null}
-                    <ThemedText type="small" themeColor="textSecondary">{`ثبت‌کننده: ${it.actor} · ${it.op}`}</ThemedText>
+                    <ThemedText type="smallBold">{`ثبت‌کننده: ${it.actor || UNKNOWN} · ${it.op || UNKNOWN}`}</ThemedText>
                   </Card>
                 );
               })}
