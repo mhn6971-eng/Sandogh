@@ -6,7 +6,7 @@ import { buildDailyReport, buildDailyReportChunks, loanInstallments, REPORT_CHUN
 test('گزارش: بدون عقب‌افتادگی پیام «همه به‌موقع» می‌دهد', () => {
   const data = { members: [], payments: [], loans: [], installmentReceipts: [], settings: { monthlyRatePerShare: 0 } } as never;
   const text = buildDailyReport(data, '2026-12-16');
-  assert.match(text, /همه واریزها به‌موقع است/);
+  assert.match(text, /همه واریزهای مقرر ماهیانه به‌موقع است/);
   assert.match(text, /قسط معوقی نیست/);
   assert.ok(buildDailyReportChunks(data, '2026-12-16').every((c) => c.length <= REPORT_CHUNK_CHARS + 200));
 });
@@ -49,4 +49,17 @@ test('گزارش: قسط ۳ روز آینده جدا می‌آید و قسط م�
   assert.match(text, /قسط ۲ — سررسید/);
   const far = loanInstallments(data, '2026-12-16');
   assert.equal(far.upcoming.length, 0);
+});
+
+test('گزارش: قالب جدید — شماره وام، جمع معوق در خط دوم، جداکنندهٔ بین موارد', () => {
+  const loan = { id: 'وام-03', borrowerName: 'عباس براتی', borrowerType: 'member', memberUsername: 'ali', principal: 10000000, profit: 0, installments: 12, disbursedAt: '2026-11-01', paidInstallments: 0, notes: '', status: 'active' };
+  const loan2 = { ...loan, id: 'وام-04', borrowerName: 'مسعود چاوشی' };
+  const data = { members: [], payments: [], loans: [loan, loan2], installmentReceipts: [], settings: { monthlyRatePerShare: 1000, lockedMonths: [] } } as never;
+  const text = buildDailyReport(data, '2026-12-28');
+  assert.match(text, /🏦 اقساط معوق وام‌ها: ۲ قسط\n— جمع اقساط معوق : /);
+  assert.match(text, /۱\. عباس براتی \(شماره وام-03\)/);
+  assert.match(text, /۲\. مسعود چاوشی \(شماره وام-04\)/);
+  assert.match(text, /__________________________/);
+  assert.match(text, /💰 واریزهای مقرر ماهیانه\nعقب‌افتاده: ۰ نفر\n— جمع کسری ۰ ریال/);
+  assert.match(text, /همه واریزهای مقرر ماهیانه به‌موقع است/);
 });
