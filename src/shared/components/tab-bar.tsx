@@ -26,6 +26,7 @@ const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; r
   { name: 'payment-breakdown', label: 'تفکیک واریز', icon: '💳', roles: ['accountant', 'manager'] },
   { name: 'expenses', label: 'هزینه‌ها', icon: '🧾', roles: ['accountant', 'manager'] },
   { name: 'balance', label: 'موجودی', icon: '📈', roles: ['accountant', 'manager'] },
+  { name: 'fund-activity', label: 'تراکنش صندوق', icon: '🧾', roles: ['accountant'] },
   { name: 'cash', label: 'پول ماه', icon: '💵', roles: ['accountant', 'manager'] },
   { name: 'loan-requests', label: 'درخواست وام', icon: '📝', roles: ['accountant', 'manager', 'member'] },
   { name: 'settings', label: 'تنظیمات', icon: '⚙️', roles: ['accountant', 'manager', 'member'] },
