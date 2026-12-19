@@ -10,7 +10,7 @@ import { todayISO } from '@/shared/utils/jalali';
 import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
 import { planSync, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
-import { fundSummaryOf } from '@/shared/domain/calc';
+import { fundSummaryOf, withReceiptPaidCounts } from '@/shared/domain/calc';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
@@ -86,6 +86,7 @@ export interface InstallmentReceiptInput {
   amount: number;
   trackingNumber: string | null;
   notes: string;
+  receiptImage?: string | null;
 }
 
 export interface AppApi {
@@ -115,6 +116,7 @@ export interface AppApi {
   updateExpense: (id: string, patch: Partial<ExpenseInput>) => void;
   deleteExpense: (id: string) => void;
   addInstallmentReceipt: (input: InstallmentReceiptInput) => { ok: true } | { ok: false; error: string };
+  updateInstallmentReceipt: (id: string, input: InstallmentReceiptInput) => { ok: true } | { ok: false; error: string };
   deleteInstallmentReceipt: (id: string) => void;
   /** ثبت چک اقساط وام (شماره صیادی / تاریخ چک / بنام / مبلغ / عکس سند) */
   addLoanCheck: (input: LoanCheckInput) => { ok: true } | { ok: false; error: string };
@@ -137,7 +139,7 @@ export interface AppApi {
   /** بازیابی داده‌ها از فایل پشتیبان (JSON) */
   restoreBackup: (text: string) => { ok: true } | { ok: false; error: string };
   /** ذخیرهٔ تنظیمات بله (توکن + کانال) — فقط حسابدار */
-  setBaleSettings: (input: { token: string; channelId: string; backupChannel?: string }) => void;
+  setBaleSettings: (input: { token: string; channelId: string; backupChannel?: string; overdueChannel?: string }) => void;
   /** تغییر رمز یک حساب (هش ذخیره می‌شود) */
   setAccountPassword: (username: string, passwordHash: string, mustChange: boolean) => void;
   /** ثبت/ویرایش ایمیل بازیابی یک حساب */
@@ -291,9 +293,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // نمای مشتق‌شده: شمار اقساط پرداخت‌شده از روی فیش‌ها (ذخیره و همگام‌سازی همان داده‌های خام می‌ماند)
+  const derivedData = useMemo(() => withReceiptPaidCounts(data), [data]);
+
   const api = useMemo<AppApi>(
     () => ({
-      data,
+      data: derivedData,
       hydrated,
 
       addMember: (input) => {
@@ -541,13 +546,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...input,
           trackingNumber: input.trackingNumber || null,
         };
-        setData((prev) => ({ ...prev, installmentReceipts: [...prev.installmentReceipts, receipt] }));
+        // فیش قسط = پول واقعی وارد حساب: موجودی اعلامی بالا می‌رود، و طلب (اقساط باقی‌مانده) خودکار کم می‌شود
+        setData((prev) => ({
+          ...prev,
+          installmentReceipts: [...prev.installmentReceipts, receipt],
+          settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance + receipt.amount },
+        }));
+        return { ok: true };
+      },
+
+      updateInstallmentReceipt: (id, input) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
+        if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
+        if (!input.date || !input.trackingNumber) {
+          return { ok: false, error: 'وصول واقعی فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود.' };
+        }
+        setData((prev) => {
+          const old = prev.installmentReceipts.find((rc) => rc.id === id);
+          const delta = old ? input.amount - old.amount : 0;
+          return {
+            ...prev,
+            installmentReceipts: prev.installmentReceipts.map((rc) =>
+              rc.id === id ? { ...rc, ...input, trackingNumber: input.trackingNumber || null } : rc,
+            ),
+            settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance + delta },
+          };
+        });
         return { ok: true };
       },
 
       deleteInstallmentReceipt: (id) => {
         if (blockReadOnly()) return;
-        setData((prev) => ({ ...prev, installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id) }));
+        setData((prev) => {
+          const old = prev.installmentReceipts.find((rc) => rc.id === id);
+          return {
+            ...prev,
+            installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id),
+            settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance - (old?.amount ?? 0) },
+          };
+        });
       },
 
       addLoanCheck: (input) => {
@@ -602,9 +639,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setData((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
       },
 
-      setBaleSettings: ({ token, channelId, backupChannel }) => {
+      setBaleSettings: ({ token, channelId, backupChannel, overdueChannel }) => {
         if (blockReadOnly()) return;
-        setData((prev) => ({ ...prev, settings: { ...prev.settings, baleBotToken: token.trim(), baleChannelId: channelId.trim(), ...(backupChannel !== undefined ? { baleBackupChannel: backupChannel.trim() } : {}) } }));
+        setData((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            baleBotToken: token.trim(),
+            baleChannelId: channelId.trim(),
+            ...(backupChannel !== undefined ? { baleBackupChannel: backupChannel.trim() } : {}),
+            ...(overdueChannel !== undefined ? { baleOverdueChannel: overdueChannel.trim() } : {}),
+          },
+        }));
       },
 
       setAccountPassword: (username, passwordHash, mustChange) => {
@@ -846,7 +892,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       },
     }),
-    [data, hydrated],
+    [data, derivedData, hydrated],
   );
 
   useEffect(() => {

@@ -28,6 +28,7 @@ import type { Loan, Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
 import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
+import { buildDailyReportChunks } from '@/shared/domain/daily-report';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -1047,19 +1048,32 @@ function BackupCard() {
 }
 
 function BaleCard() {
-  const { data, setBaleSettings } = useApp();
+  const { data, setBaleSettings, updateSettings } = useApp();
   const theme = useTheme();
 
   const [token, setToken] = useState(data.settings.baleBotToken);
   const [channelId, setChannelId] = useState(data.settings.baleChannelId);
   const [backupChannel, setBackupChannel] = useState(data.settings.baleBackupChannel ?? '');
+  const [overdueChannel, setOverdueChannel] = useState(data.settings.baleOverdueChannel ?? '');
   const [saved, setSaved] = useState(false);
-  const [testing, setTesting] = useState<'reports' | 'backup' | null>(null);
+  const [testing, setTesting] = useState<'reports' | 'backup' | 'overdue' | null>(null);
 
-  const testSend = async (kind: 'reports' | 'backup') => {
+  const testSend = async (kind: 'reports' | 'backup' | 'overdue') => {
     if (testing) return;
     setTesting(kind);
     try {
+      if (kind === 'overdue') {
+        let last = { ok: true, confirmed: true } as Awaited<ReturnType<typeof sendBaleText>>;
+        for (const chunk of buildDailyReportChunks(data, todayISO())) {
+          last = await sendBaleText({ token, channelId: overdueChannel }, chunk);
+          if (!last.ok && !last.uncertain) break;
+        }
+        // ارسال دستی گزارش امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
+        if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: todayISO() });
+        const outcome = baleSendOutcome(last);
+        alertDialog(outcome.title, outcome.message);
+        return;
+      }
       const target = { token, channelId: kind === 'reports' ? channelId : backupChannel };
       const result = await sendBaleText(
         target,
@@ -1082,12 +1096,13 @@ function BaleCard() {
       <TextField label="توکن ربات بله" value={token} onChangeText={(t) => { setToken(t); setSaved(false); }} placeholder="مثال: 123456789:ABCdef…" />
       <TextField label="کانال گزارشات (فیش‌ها و PDF)" value={channelId} onChangeText={(t) => { setChannelId(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
       <TextField label="کانال بک‌آپ برنامه" value={backupChannel} onChangeText={(t) => { setBackupChannel(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
+      <TextField label="کانال اقساط معوق و واریزها" value={overdueChannel} onChangeText={(t) => { setOverdueChannel(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
       <View style={styles.row}>
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
           variant="primary"
           onPress={() => {
-            setBaleSettings({ token, channelId, backupChannel });
+            setBaleSettings({ token, channelId, backupChannel, overdueChannel });
             setSaved(true);
           }}
           style={{ flex: 1 }}
@@ -1098,6 +1113,17 @@ function BaleCard() {
           disabled={testing !== null}
           onPress={() => {
             void testSend('reports');
+          }}
+          style={{ flex: 1 }}
+        />
+        <AppButton
+          label={testing === 'overdue' ? 'در حال ارسال…' : '📣 گزارش اقساط معوق الان'}
+          variant="secondary"
+          disabled={testing !== null}
+          onPress={() => {
+            confirmDialog('ارسال گزارش', 'گزارش اقساط معوق و واریزهای عقب‌افتاده الان به کانال «اقساط معوق و واریزها» فرستاده شود؟', () => {
+              void testSend('overdue');
+            });
           }}
           style={{ flex: 1 }}
         />

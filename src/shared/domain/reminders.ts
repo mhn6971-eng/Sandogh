@@ -91,3 +91,56 @@ export function filterNewSeeds(seeds: ReminderSeed[], existingTags: (string | nu
   const seen = new Set(existingTags.filter(Boolean));
   return seeds.filter((s) => !seen.has(s.tag));
 }
+
+/* ——— اقساط معوق (سررسید گذشته و پرداخت‌نشده) ——— */
+
+/** فقط اقساطی اعلان می‌شوند که سررسیدشان در همین ماه یا ماه قبل شمسی بوده (معوقه‌های خیلی قدیمی شلوغی نسازند) */
+export const OVERDUE_ALERT_MONTHS_BACK = 1;
+
+export interface OverdueAlert {
+  loanId: string;
+  n: number;
+  memberUsername: string;
+  borrowerName: string;
+  amount: number;
+  dueLabel: string;
+}
+
+export function overdueInstallmentAlerts(
+  loans: Loan[],
+  receipts: InstallmentReceipt[],
+  today: ISODate = todayISO(),
+): OverdueAlert[] {
+  const t = isoToJalali(today);
+  const out: OverdueAlert[] = [];
+  for (const loan of loans) {
+    if (loan.borrowerType !== 'member' || !loan.memberUsername) continue;
+    if (loan.status === 'cancelled') continue;
+    for (const row of installmentSchedule(loan, today, receipts)) {
+      if (row.status !== 'due') continue;
+      const d = row.due;
+      // سررسیدِ امروز معوق نیست؛ فقط گذشته
+      const before = d.jy < t.jy || (d.jy === t.jy && d.jm < t.jm) || (d.jy === t.jy && d.jm === t.jm && d.jd < t.jd);
+      if (!before) continue;
+      const monthsBack = (t.jy - d.jy) * 12 + (t.jm - d.jm);
+      if (monthsBack > OVERDUE_ALERT_MONTHS_BACK) continue;
+      out.push({
+        loanId: loan.id,
+        n: row.n,
+        memberUsername: loan.memberUsername,
+        borrowerName: loan.borrowerName,
+        amount: row.amount,
+        dueLabel: `${d.jd}/${d.jm}/${d.jy}`,
+      });
+    }
+  }
+  return out;
+}
+
+export function overdueMemberBody(a: OverdueAlert): string {
+  return `با سلام و احترام، قسط ${a.n} وام شما با سررسید ${a.dueLabel} هنوز پرداخت/ثبت نشده و معوق است. لطفاً هرچه زودتر پرداخت کنید یا فیش آن را ثبت نمایید. با تشکر، مدیر صندوق قرض‌الحسنه شب‌زنده‌داران`;
+}
+
+export function overdueStaffBody(a: OverdueAlert): string {
+  return `قسط معوق: ${a.borrowerName} — قسط ${a.n} وام ${a.loanId} با سررسید ${a.dueLabel} هنوز ثبت/پرداخت نشده است.`;
+}

@@ -431,7 +431,23 @@ export function effectivePaidInstallments(loan: Loan, receipts: InstallmentRecei
   const installment = loanInstallment(loan);
   if (installment <= 0) return loan.paidInstallments;
   const total = receipts.filter((rc) => rc.loanId === loan.id).reduce((s, rc) => s + rc.amount, 0);
-  return Math.min(loan.installments, Math.max(loan.paidInstallments, Math.floor(total / installment)));
+  // شمار دستی قبلی + هر قسطی که فیش‌هایش کامل شده (فیش‌ها روی شمار دستی اضافه می‌شوند، جایگزین آن نمی‌شوند)
+  return Math.min(loan.installments, loan.paidInstallments + Math.floor(total / installment));
+}
+
+/**
+ * نمای یکدست برای همهٔ صفحه‌ها و گزارش‌ها: شمار اقساط پرداخت‌شدهٔ هر وام از روی فیش‌ها هم به‌روز می‌شود
+ * (هر فیشی که جمعش از مبلغ قسط بگذرد، قسط را «پرداخت‌شده» می‌کند). داده‌های ذخیره‌شده دست‌نخورده می‌ماند.
+ */
+export function withReceiptPaidCounts(data: AppData): AppData {
+  if (data.installmentReceipts.length === 0) return data;
+  return {
+    ...data,
+    loans: data.loans.map((loan) => {
+      const eff = effectivePaidInstallments(loan, data.installmentReceipts);
+      return eff === loan.paidInstallments ? loan : { ...loan, paidInstallments: eff };
+    }),
+  };
 }
 
 /**
