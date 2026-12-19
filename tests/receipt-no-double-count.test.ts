@@ -62,3 +62,25 @@ test('پرداخت کامل قسط: طلب همان قبلی (۹ قسط × قس�
   const dl = withReceiptPaidCounts(data).loans[0];
   assert.equal(loanRemainingAmount(dl), 9 * 600_000_000);
 });
+
+test('همهٔ نماهای طلب اقساط یک عدد می‌دهند (جمع وام‌ها = گزارش صندوق = گزارش وام‌ها)', async () => {
+  const calc = await import('../src/shared/domain/calc');
+  const loans = [
+    { ...loan, id: 'وام-A', principal: 5_000_000_000, profit: 1_000_000_000, installments: 10, paidInstallments: 2 },
+    { ...loan, id: 'وام-B', principal: 2_000_000_000, profit: 400_000_000, installments: 10, paidInstallments: 0 },
+  ] as unknown as Loan[];
+  const receipts = [
+    { ...receipt, id: 'r1', loanId: 'وام-A', amount: 600_000_000 },
+    { ...receipt, id: 'r2', loanId: 'وام-B', amount: 60_000_000 },
+  ] as unknown as InstallmentReceipt[];
+  const data = { loans, installmentReceipts: receipts, members: [], payments: [], expenses: [], messages: [], settings: {} } as unknown as AppData;
+  const derived = calc.withReceiptPaidCounts(data);
+  const today = '2026-12-19';
+  const bySchedule = derived.loans.reduce((s, l) => s + calc.loanSchedule(l, 1405, 9, today).remainingTotal, 0);
+  const byReport = calc.loanReport(derived, 1405, 9, today).remainingTotal;
+  const bySettlement = derived.loans.reduce((s, l) => s + calc.settlementBreakdown(l).total + calc.settlementBreakdown(l).remainingProfit, 0);
+  assert.equal(byReport, bySchedule);
+  assert.equal(bySettlement, bySchedule);
+  // وام-A: ۸×۶۰۰ − ۶۰۰ = ۴٬۲۰۰ میلیون؛ وام-B: ۱۰×۲۴۰ − ۶۰ = ۲٬۳۴۰ میلیون
+  assert.equal(byReport, 4_200_000_000 + 2_340_000_000);
+});
