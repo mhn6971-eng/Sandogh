@@ -427,7 +427,11 @@ export function loanInstallment(loan: Loan): number {
  * شمار اقساطِ پوشش‌داده‌شده — پرداخت چندنوبتی (چند رسید/فیش در یک ماه) هم جمع می‌شود
  * و هر وقت جمع رسیدها از مبلغ قسط بگذرد، آن قسط پرداخت‌شده حساب می‌شود.
  */
+/** وام‌هایی که شمار اقساطشان از قبل با فیش‌ها به‌روز شده (خروجی withReceiptPaidCounts) — فیش دوباره شمرده نمی‌شود */
+const receiptDerivedLoans = new WeakSet<Loan>();
+
 export function effectivePaidInstallments(loan: Loan, receipts: InstallmentReceipt[]): number {
+  if (receiptDerivedLoans.has(loan)) return loan.paidInstallments;
   const installment = loanInstallment(loan);
   if (installment <= 0) return loan.paidInstallments;
   const total = receipts.filter((rc) => rc.loanId === loan.id).reduce((s, rc) => s + rc.amount, 0);
@@ -445,7 +449,9 @@ export function withReceiptPaidCounts(data: AppData): AppData {
     ...data,
     loans: data.loans.map((loan) => {
       const eff = effectivePaidInstallments(loan, data.installmentReceipts);
-      return eff === loan.paidInstallments ? loan : { ...loan, paidInstallments: eff };
+      const derived = eff === loan.paidInstallments ? loan : { ...loan, paidInstallments: eff };
+      receiptDerivedLoans.add(derived);
+      return derived;
     }),
   };
 }
