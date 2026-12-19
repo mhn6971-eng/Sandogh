@@ -16,8 +16,9 @@ import {
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, Money, TableHead, ZebraRow } from '@/shared/components/ui';
 import { installmentSchedule } from '@/shared/domain/calc';
+import { useApp } from '@/shared/domain/store';
 import type { Loan } from '@/shared/domain/types';
-import { JALALI_MONTHS } from '@/shared/utils/jalali';
+import { JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 import { formatRialOnly, toFaDigits } from '@/shared/utils/format';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -34,7 +35,8 @@ function dueText(r: { due: { jd: number; jm: number; jy: number } }): string {
 
 export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClose: () => void }) {
   const theme = useTheme();
-  const rows = loan ? installmentSchedule(loan) : [];
+  const { data } = useApp();
+  const rows = loan ? installmentSchedule(loan, todayISO(), data.installmentReceipts) : [];
   const exportRef = useExportRef();
 
   return (
