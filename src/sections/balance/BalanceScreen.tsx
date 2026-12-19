@@ -26,6 +26,7 @@ import {
 import { annualReport } from '@/shared/domain/charts';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useAuth } from '@/shared/domain/auth';
+import { confirmDialog } from '@/shared/utils/dialog';
 import { useToday } from '@/shared/utils/clock';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
@@ -120,8 +121,16 @@ export default function BalanceScreen() {
             onPress={() => {
               if (editing) {
                 const v = parseAmount(normalizeDigits(balanceText));
-                if (v !== null && v >= 0) setAnnouncedBalance(v);
-                setEditing(false);
+                if (v === null || v < 0) return;
+                confirmDialog(
+                  'ذخیرهٔ مانده در حساب',
+                  'مانده در حساب صندوق با مبلغ واردشده تغییر کند؟',
+                  () => {
+                    setAnnouncedBalance(v);
+                    setEditing(false);
+                  },
+                  { confirmLabel: 'ذخیره', destructive: false },
+                );
               } else {
                 setBalanceText(String(report.announcedBalance));
                 setEditing(true);
@@ -135,6 +144,10 @@ export default function BalanceScreen() {
           <InfoRow label="جمع هزینه‌ها" value=<Money value={report.expensesTotal} /> tone={theme.danger} />
           <InfoRow label="موجودی خالص" value=<Money value={report.netBalance} /> strong tone={theme.primary} />
           <InfoRow label="جمع (حساب + اقساط دست مردم) منهای هزینه" value=<Money value={report.grossBalance} /> strong tone={theme.primary} />
+          {/* یادداشت دستی — در هیچ محاسبه‌ای لحاظ نمی‌شود */}
+          <ThemedText type="small" themeColor="textSecondary">
+            یادداشت: اختلاف با حساب شخصی ۲۴۶٬۸۰۰٬۰۰۰ ریال — بررسی نشده (در محاسبات لحاظ نشده است)
+          </ThemedText>
         </Card>
 
         {/* ۲) وام‌ها و اقساط — جدا از پول حساب */}

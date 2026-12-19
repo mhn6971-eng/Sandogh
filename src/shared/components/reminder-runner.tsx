@@ -11,7 +11,15 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import { useAuth } from '@/shared/domain/auth';
-import { filterNewSeeds, loanInstallmentReminders, monthlyDepositReminders, type ReminderSeed } from '@/shared/domain/reminders';
+import {
+  filterNewSeeds,
+  loanInstallmentReminders,
+  monthlyDepositReminders,
+  overdueInstallmentAlerts,
+  overdueMemberBody,
+  overdueStaffBody,
+  type ReminderSeed,
+} from '@/shared/domain/reminders';
 import { isMonthLocked } from '@/shared/domain/lock';
 import { useApp } from '@/shared/domain/store';
 import { confirmDialog } from '@/shared/utils/dialog';
@@ -79,6 +87,34 @@ export function ReminderRunner() {
         return !isMonthLocked(locked, Number(m[1]), Number(m[2]));
       });
       const fresh = filterNewSeeds(seeds, data.messages.map((m) => m.tag));
+
+      // اقساط معوق: یک بار برای بدهکار (پیام + اعلان گوشی) و یک بار برای مدیر و حسابدار
+      const seenTags = new Set(data.messages.map((m) => m.tag).filter(Boolean) as string[]);
+      for (const a of overdueInstallmentAlerts(data.loans, data.installmentReceipts, t)) {
+        const specs: { tag: string; to: 'member' | 'manager' | 'accountant'; body: string }[] = [
+          { tag: `alert:overdue:member:${a.loanId}:${a.n}`, to: 'member', body: overdueMemberBody(a) },
+          { tag: `alert:overdue:manager:${a.loanId}:${a.n}`, to: 'manager', body: overdueStaffBody(a) },
+          { tag: `alert:overdue:accountant:${a.loanId}:${a.n}`, to: 'accountant', body: overdueStaffBody(a) },
+        ];
+        for (const sp of specs) {
+          if (seenTags.has(sp.tag)) continue;
+          seenTags.add(sp.tag);
+          addUserMessage({
+            fromUsername: 'system',
+            fromRole: 'manager',
+            fromMemberId: null,
+            fromName: 'صندوق شب‌زنده‌داران',
+            to: sp.to,
+            toMemberId: sp.to === 'member' ? a.memberUsername : null,
+            kind: 'other',
+            body: sp.body,
+            tag: sp.tag,
+          });
+          const mine =
+            sp.to === 'member' ? user?.role === 'member' && user.memberId === a.memberUsername : user?.role === sp.to;
+          if (mine) void showPush({ tag: sp.tag, toMemberId: '', body: sp.body });
+        }
+      }
       for (const seed of fresh) {
         addUserMessage({
           fromUsername: 'system',

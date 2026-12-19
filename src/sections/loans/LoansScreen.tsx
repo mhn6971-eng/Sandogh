@@ -3,8 +3,8 @@
  * اصل و سود جدا؛ وام = بدهی وام‌گیرنده، نه پول نقد.
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -24,12 +24,14 @@ import { ERA_START, loanPenalty, loanReport, settlementBreakdown } from '@/share
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useToday } from '@/shared/utils/clock';
 import { useAuth } from '@/shared/domain/auth';
-import { LOAN_INSTALLMENT_PAY_LABELS, type LoanInstallmentPayType } from '@/shared/domain/types';
+import { LOAN_INSTALLMENT_PAY_LABELS, type InstallmentReceipt, type LoanInstallmentPayType } from '@/shared/domain/types';
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
+import { baleConfigured, baleSendOutcome, sendBaleText, type BaleSendResult } from '@/shared/utils/bale';
+import { buildDailyReportChunks } from '@/shared/domain/daily-report';
 import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
-import { formatJalaliShort, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
+import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 const EMPTY_LOAN: LoanInput = {
   id: '',
@@ -61,7 +63,7 @@ function SummaryBox({ label, value, tone, wide }: { label: string; value: ReactN
 }
 
 export default function LoansScreen() {
-  const { data, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, deleteInstallmentReceipt, addLoanCheck, deleteLoanCheck } = useApp();
+  const { data, updateSettings, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, updateInstallmentReceipt, deleteInstallmentReceipt, addLoanCheck, deleteLoanCheck } = useApp();
   const { user } = useAuth();
   const role = user?.role ?? 'member';
   /** فقط حسابدار وام ثبت/ویرایش/حذف می‌کند و فیش قسط می‌گذارد */
@@ -83,7 +85,12 @@ export default function LoansScreen() {
   const [receiptAmount, setReceiptAmount] = useState('');
   const [receiptTracking, setReceiptTracking] = useState('');
   const [receiptNotes, setReceiptNotes] = useState('');
+  const [receiptImage, setReceiptImage] = useState<string | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  // فرم ثبت/ویرایش رسید بالای صفحه است؛ هنگام ویرایش از پایین لیست به بالا می‌رویم تا فرم دیده شود
+  const pageScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [editingReceiptId, setEditingReceiptId] = useState<string | null>(null);
   // ثبت چک اقساط (شماره صیادی / تاریخ / بنام / مبلغ / عکس سند)
   const [checkOpen, setCheckOpen] = useState(false);
   const [checkLoanId, setCheckLoanId] = useState<string | null>(null);
@@ -230,33 +237,104 @@ export default function LoansScreen() {
       installments,
       paidInstallments: paid,
     };
-    if (editingId) {
-      updateLoan(editingId, payload);
-    } else {
-      const result = addLoan(payload);
-      if (!result.ok) return setFormError(result.error);
-    }
-    closeForm();
+    const commit = () => {
+      if (editingId) {
+        updateLoan(editingId, payload);
+      } else {
+        const result = addLoan(payload);
+        if (!result.ok) return setFormError(result.error);
+      }
+      closeForm();
+    };
+    confirmDialog(
+      editingId ? 'ذخیرهٔ تغییرات وام' : 'ثبت وام جدید',
+      editingId ? `تغییرات ${editingId} (${payload.borrowerName}) ذخیره شود؟` : `وام ${payload.borrowerName} ثبت شود؟`,
+      commit,
+      { confirmLabel: 'ذخیره', destructive: false },
+    );
   };
 
-  const handleSaveReceipt = () => {
-    const amount = parseAmount(normalizeDigits(receiptAmount));
-    if (!amount || amount <= 0) return setReceiptError('مبلغ رسید را درست وارد کنید.');
-    const result = addInstallmentReceipt({
-      loanId: receiptLoanId ?? '',
-      date: receiptDate,
-      amount,
-      trackingNumber: receiptTracking.trim() || null,
-      notes: receiptNotes.trim(),
-    });
-    if (!result.ok) return setReceiptError(result.error);
+  const resetReceiptForm = () => {
     setReceiptOpen(false);
+    setEditingReceiptId(null);
     setReceiptLoanId(null);
     setReceiptDate(null);
     setReceiptAmount('');
     setReceiptTracking('');
     setReceiptNotes('');
+    setReceiptImage(null);
     setReceiptError(null);
+  };
+
+  const pickReceiptImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, base64: true });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      if (uri.length > MAX_IMAGE_CHARS) {
+        alertDialog('حجم عکس زیاد است', 'عکس فیش حجم زیادی دارد؛ لطفاً عکس کوچک‌تری انتخاب کنید.');
+        return;
+      }
+      setReceiptImage(uri);
+    } catch {
+      alertDialog('خطا', 'انتخاب عکس ممکن نشد.');
+    }
+  };
+
+  const openReceiptEdit = (rc: InstallmentReceipt) => {
+    setEditingReceiptId(rc.id);
+    setReceiptLoanId(rc.loanId);
+    setReceiptDate(rc.date);
+    setReceiptAmount(String(rc.amount));
+    setReceiptTracking(rc.trackingNumber ?? '');
+    setReceiptNotes(rc.notes ?? '');
+    setReceiptImage(rc.receiptImage ?? null);
+    setReceiptError(null);
+    setReceiptOpen(true);
+  };
+
+  /** ارسال دستی گزارش «اقساط معوق و واریزها» به کانال بله (همان گزارش ارسال خودکار) */
+  const sendOverdueNow = async () => {
+    const target = { token: data.settings.baleBotToken, channelId: data.settings.baleOverdueChannel ?? '' };
+    if (!baleConfigured(target)) {
+      alertDialog('کانال بله تنظیم نشده', 'توکن ربات و شناسهٔ کانال «اقساط معوق و واریزها» را در تنظیمات (بخش بله) ذخیره کنید.');
+      return;
+    }
+    const today = todayISO();
+    let last: BaleSendResult = { ok: true, confirmed: true } as BaleSendResult;
+    for (const chunk of buildDailyReportChunks(data, today)) {
+      last = await sendBaleText(target, chunk);
+      if (!last.ok && !last.uncertain) break;
+    }
+    // ارسال دستی امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
+    if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: today });
+    const outcome = baleSendOutcome(last);
+    alertDialog(outcome.title, outcome.message);
+  };
+
+  const handleSaveReceipt = () => {
+    const amount = parseAmount(normalizeDigits(receiptAmount));
+    if (!amount || amount <= 0) return setReceiptError('مبلغ رسید را درست وارد کنید.');
+    const input = {
+      loanId: receiptLoanId ?? '',
+      date: receiptDate,
+      amount,
+      trackingNumber: receiptTracking.trim() || null,
+      notes: receiptNotes.trim(),
+      receiptImage,
+    };
+    const commit = () => {
+      const result = editingReceiptId ? updateInstallmentReceipt(editingReceiptId, input) : addInstallmentReceipt(input);
+      if (!result.ok) return setReceiptError(result.error);
+      resetReceiptForm();
+    };
+    confirmDialog(
+      editingReceiptId ? 'ذخیرهٔ ویرایش رسید' : 'ثبت رسید قسط',
+      editingReceiptId ? 'تغییرات این رسید ذخیره شود؟' : 'این رسید قسط ثبت شود؟',
+      commit,
+      { confirmLabel: 'ذخیره', destructive: false },
+    );
   };
 
   const pickCheckImage = async () => {
@@ -397,9 +475,46 @@ export default function LoansScreen() {
     </>
   );
 
+  // فرم رسید: یک‌بار تعریف می‌شود؛ هم بالای صفحه (ثبت جدید) و هم زیر خود رسید (ویرایش) نمایش داده می‌شود
+  const receiptFormBody = (
+    <>
+            <ThemedText type="small" themeColor="textSecondary">
+              فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود؛ بدون فیش مبلغی حدس زده نمی‌شود.
+            </ThemedText>
+            <SelectField label="شماره وام" value={receiptLoanId} options={loanOptions} onSelect={setReceiptLoanId} />
+            <JalaliDatePicker label="تاریخ فیش (شمسی)" value={receiptDate} onChange={setReceiptDate} />
+            <AmountField
+              label="مبلغ رسید (ریال)"
+              value={receiptAmount}
+              onChangeText={setReceiptAmount}
+              keyboardType="number-pad"
+            />
+            <TextField label="شمارهٔ پیگیری فیش" value={receiptTracking} onChangeText={setReceiptTracking} />
+            <TextField label="یادداشت" value={receiptNotes} onChangeText={setReceiptNotes} />
+            {receiptImage ? (
+              <View style={styles.receiptRow}>
+                <Image source={{ uri: receiptImage }} style={styles.receiptThumb} resizeMode="cover" />
+                <AppButton label="تعویض عکس" variant="secondary" onPress={() => void pickReceiptImage()} />
+                <AppButton label="حذف عکس" variant="ghost" onPress={() => setReceiptImage(null)} />
+              </View>
+            ) : (
+              <AppButton label="📎 افزودن عکس فیش" variant="secondary" onPress={() => void pickReceiptImage()} />
+            )}
+            {receiptError ? (
+              <ThemedText type="small" style={{ color: theme.danger }}>
+                {receiptError}
+              </ThemedText>
+            ) : null}
+            <View style={styles.formActions}>
+              <AppButton label={editingReceiptId ? 'ذخیرهٔ ویرایش' : 'ثبت رسید'} onPress={handleSaveReceipt} style={{ flex: 1 }} />
+              <AppButton label="انصراف" variant="ghost" onPress={resetReceiptForm} style={{ flex: 1 }} />
+            </View>
+    </>
+  );
+
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView ref={pageScrollRef} contentContainerStyle={styles.content}>
         <ScreenHeader
           title="وام‌ها"
           subtitle="ثبت قرارداد، گزارش اقساط و معوقه"
@@ -407,6 +522,7 @@ export default function LoansScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <AppButton label="🧮 ماشین‌حساب وام" variant="secondary" onPress={() => router.push('/loan-calc')} />
+            {canEdit ? <AppButton label="📣 ارسال اقساط معوق به بله" variant="secondary" onPress={() => void sendOverdueNow()} /> : null}
             <PdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
             <SendPdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
           </View>
@@ -495,7 +611,9 @@ export default function LoansScreen() {
             label="＋ ثبت رسید قسط"
             variant="secondary"
             onPress={() => {
-              setReceiptOpen((v) => !v);
+              if (receiptOpen) return resetReceiptForm();
+              setEditingReceiptId(null);
+              setReceiptOpen(true);
               setReceiptError(null);
             }}
           />
@@ -517,31 +635,10 @@ export default function LoansScreen() {
           </Card>
         ) : null}
 
-        {receiptOpen ? (
+        {receiptOpen && !editingReceiptId ? (
           <Card style={{ gap: Spacing.two }}>
             <SectionTitle>ثبت رسید قسط (وصول واقعی)</SectionTitle>
-            <ThemedText type="small" themeColor="textSecondary">
-              فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود؛ بدون فیش مبلغی حدس زده نمی‌شود.
-            </ThemedText>
-            <SelectField label="شماره وام" value={receiptLoanId} options={loanOptions} onSelect={setReceiptLoanId} />
-            <JalaliDatePicker label="تاریخ فیش (شمسی)" value={receiptDate} onChange={setReceiptDate} />
-            <AmountField
-              label="مبلغ رسید (ریال)"
-              value={receiptAmount}
-              onChangeText={setReceiptAmount}
-              keyboardType="number-pad"
-            />
-            <TextField label="شمارهٔ پیگیری فیش" value={receiptTracking} onChangeText={setReceiptTracking} />
-            <TextField label="یادداشت" value={receiptNotes} onChangeText={setReceiptNotes} />
-            {receiptError ? (
-              <ThemedText type="small" style={{ color: theme.danger }}>
-                {receiptError}
-              </ThemedText>
-            ) : null}
-            <View style={styles.formActions}>
-              <AppButton label="ثبت رسید" onPress={handleSaveReceipt} style={{ flex: 1 }} />
-              <AppButton label="انصراف" variant="ghost" onPress={() => setReceiptOpen(false)} style={{ flex: 1 }} />
-            </View>
+            {receiptFormBody}
           </Card>
         ) : null}
 
@@ -691,30 +788,57 @@ export default function LoansScreen() {
         {visibleReceipts.length > 0 ? (
           <Card style={{ gap: Spacing.two }}>
             <SectionTitle>رسیدهای قسط ثبت‌شده</SectionTitle>
-            {visibleReceipts.map((rc) => {
-              const loan = data.loans.find((l) => l.id === rc.loanId);
-              return (
-                <View key={rc.id} style={styles.receiptRow}>
-                  <View style={{ flex: 1, gap: 2 }}>
+            {[...visibleReceipts]
+              .sort((a, b) => a.loanId.localeCompare(b.loanId) || (b.date ?? '').localeCompare(a.date ?? ''))
+              .map((rc, i) => {
+                const loan = data.loans.find((l) => l.id === rc.loanId);
+                return (
+                  <View
+                    key={rc.id}
+                    style={[styles.receiptItem, { borderTopColor: theme.border }, i === 0 ? { borderTopWidth: 0 } : null]}
+                  >
+                    {editingReceiptId === rc.id ? (
+                      <View style={{ gap: Spacing.two }}>
+                        <ThemedText type="smallBold">ویرایش رسید {rc.loanId} · {loan?.borrowerName ?? '؟'}</ThemedText>
+                        {receiptFormBody}
+                      </View>
+                    ) : (
+                      <>
                     <ThemedText type="smallBold">
-                      {rc.loanId} — {loan?.borrowerName ?? '؟'} · <Money value={rc.amount} />
+                      {rc.loanId} · {loan?.borrowerName ?? '؟'}
+                    </ThemedText>
+                    <ThemedText type="small">
+                      <Money value={rc.amount} /> · {rc.date ? formatJalaliShort(rc.date) : '—'}
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
-                      {rc.date ? formatJalaliShort(rc.date) : '—'} · پیگیری: {rc.trackingNumber || '—'}
+                      پیگیری: {rc.trackingNumber || '—'}
                     </ThemedText>
+                    <View style={styles.receiptActions}>
+                      {rc.receiptImage ? (
+                        <AppButton
+                          label="📷 عکس فیش"
+                          variant="ghost"
+                          onPress={() => setReceiptPreview(rc.receiptImage ?? null)}
+                        />
+                      ) : null}
+                      {canEdit ? (
+                        <>
+                          <AppButton label="ویرایش" variant="ghost" onPress={() => openReceiptEdit(rc)} />
+                          <AppButton
+                            label="حذف"
+                            variant="ghost"
+                            onPress={() =>
+                              confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
+                            }
+                          />
+                        </>
+                      ) : null}
+                    </View>
+                      </>
+                    )}
                   </View>
-                  {canEdit ? (
-                    <AppButton
-                      label="حذف"
-                      variant="ghost"
-                      onPress={() =>
-                        confirmDialog('حذف رسید', 'این رسید قسط حذف شود؟', () => deleteInstallmentReceipt(rc.id), { confirmLabel: 'حذف' })
-                      }
-                    />
-                  ) : null}
-                </View>
-              );
-            })}
+                );
+              })}
           </Card>
         ) : null}
 
@@ -894,6 +1018,11 @@ export default function LoansScreen() {
             </Card>
           );
         })()}
+        <Modal visible={!!receiptPreview} transparent animationType="fade" onRequestClose={() => setReceiptPreview(null)}>
+          <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', padding: Spacing.three }} onPress={() => setReceiptPreview(null)}>
+            {receiptPreview ? <Image source={{ uri: receiptPreview }} style={styles.previewImage} resizeMode="contain" /> : null}
+          </Pressable>
+        </Modal>
         <LoanScheduleModal
           loan={data.loans.find((l) => l.id === scheduleLoanId) ?? null}
           onClose={() => setScheduleLoanId(null)}
@@ -928,6 +1057,10 @@ const styles = StyleSheet.create({
   rowActions: { width: '100%', flexDirection: 'row', gap: Spacing.one, flexWrap: 'wrap' },
   rowButton: { paddingHorizontal: Spacing.two },
   receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
+  receiptItem: { gap: 2, paddingVertical: Spacing.two, borderTopWidth: 1 },
+  receiptThumb: { width: 64, height: 64, borderRadius: 8 },
+  receiptActions: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one, marginTop: Spacing.one },
+  previewImage: { width: '100%', height: 480, borderRadius: 8 },
   checkThumb: { width: 56, height: 56, borderRadius: 8, resizeMode: 'cover' },
   checkImagePreview: { width: '100%', height: 200, borderRadius: 8, resizeMode: 'contain' },
   inlineEditPanel: {
