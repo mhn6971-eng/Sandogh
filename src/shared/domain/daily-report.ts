@@ -112,6 +112,16 @@ function money(v: number): string {
   return toFaDigits(formatRialOnly(v)).replace(/,/g, '٬');
 }
 
+/** روزهای ماه شمسی که ارسال خودکار گزارش اقساط معوق انجام می‌شود: شروع هر دورهٔ ده‌روزه */
+export const OVERDUE_SEND_DAYS = [1, 11, 21];
+
+/** کلید دورهٔ ده‌روزه برای جلوگیری از ارسال تکراری: «۱۴۰۵-۹-۲» یعنی روز ۱۱ تا ۲۰ آذر */
+export function overdueSendWindow(iso: ISODate): string {
+  const j = isoToJalali(iso);
+  const idx = j.jd <= 10 ? 1 : j.jd <= 20 ? 2 : 3;
+  return `${j.jy}-${j.jm}-${idx}`;
+}
+
 /** جداکنندهٔ بین دو نفر/دو قسط داخل یک بخش */
 const SEP = '━━━━━━━━━━━';
 

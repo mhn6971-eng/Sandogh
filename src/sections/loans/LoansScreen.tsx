@@ -29,7 +29,7 @@ import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { baleConfigured, baleSendOutcome, sendBaleText, type BaleSendResult } from '@/shared/utils/bale';
-import { buildDailyReportChunks } from '@/shared/domain/daily-report';
+import { buildDailyReportChunks, overdueSendWindow } from '@/shared/domain/daily-report';
 import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
 
@@ -308,7 +308,7 @@ export default function LoansScreen() {
       if (!last.ok && !last.uncertain) break;
     }
     // ارسال دستی امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
-    if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: today });
+    if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: overdueSendWindow(today) });
     const outcome = baleSendOutcome(last);
     alertDialog(outcome.title, outcome.message);
   };

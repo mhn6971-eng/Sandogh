@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 import { useAuth } from '@/shared/domain/auth';
-import { buildDailyReportChunks } from '@/shared/domain/daily-report';
+import { buildDailyReportChunks, OVERDUE_SEND_DAYS, overdueSendWindow } from '@/shared/domain/daily-report';
 import { useApp } from '@/shared/domain/store';
 import { baleConfigured, sendBaleText } from '@/shared/utils/bale';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -49,8 +49,11 @@ export function DailyOverdueReportRunner() {
       const now = new Date();
       if (now.getHours() < SEND_HOUR) return;
       const today = todayISO();
-      if (claimedDay === today) return;
-      if (latestRef.current.settings.overdueReportSentDay === today) return;
+      // فقط در روزهای ۱ و ۱۱ و ۲۱ ماه شمسی، و یک بار در هر دورهٔ ده‌روزه
+      if (!OVERDUE_SEND_DAYS.includes(isoToJalali(today).jd)) return;
+      const windowKey = overdueSendWindow(today);
+      if (claimedDay === windowKey) return;
+      if (latestRef.current.settings.overdueReportSentDay === windowKey) return;
       if (legacySentToday()) return;
       const s = latestRef.current.settings;
       const target = { token: s.baleBotToken, channelId: s.baleOverdueChannel ?? '' };
@@ -58,8 +61,8 @@ export function DailyOverdueReportRunner() {
 
       // اول ثبت می‌کنیم، بعد می‌فرستیم: حتی اگر ارسال نصفه بماند، تکرار نمی‌شود (دکمهٔ دستی هست)
       sending = true;
-      claimedDay = today;
-      updateRef.current({ overdueReportSentDay: today });
+      claimedDay = windowKey;
+      updateRef.current({ overdueReportSentDay: windowKey });
       try {
         for (const chunk of buildDailyReportChunks(latestRef.current, today)) {
           const result = await sendBaleText(target, chunk);
