@@ -34,10 +34,18 @@ export function UpdateBanner() {
         const base = manifestHref.replace(/manifest\.json$/, '');
         const registration = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
 
+        // بار اول که صفحه باز می‌شود: اگر نسخهٔ جدید از قبل آماده باشد، همان‌جا اعمال می‌شود
+        // (بدون پرسیدن). در طول کار، اگر نسخهٔ جدیدی برسد، نوار «بروزرسانی» نشان داده می‌شود
+        // تا ورودی‌های نیمه‌کارهٔ کاربر پاک نشود.
+        let openingCheck = true;
         const checkWaiting = () => {
           if (registration.waiting && navigator.serviceWorker.controller) {
             waitingRef.current = registration.waiting;
-            setUpdateReady(true);
+            if (openingCheck) {
+              registration.waiting.postMessage('SKIP_WAITING');
+            } else {
+              setUpdateReady(true);
+            }
           }
         };
 
@@ -49,6 +57,7 @@ export function UpdateBanner() {
           });
         });
         checkWaiting();
+        openingCheck = false;
 
         // بررسی دوره‌ای نسخهٔ جدید — هر ۶۰ ثانیه و هر بار بازگشت به برنامه
         const poll = setInterval(() => {
