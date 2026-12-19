@@ -41,11 +41,21 @@ export interface ActivityLine {
 }
 
 /** آیا این ردیف از تغییرهای مبلغی صندوق است؟ (تنظیمات فقط وقتی مانده‌ی حساب عوض شده) */
+/** فیلدهایی که تغییرشان مبلغ یا جابه‌جایی پول نیست (فقط در لاگ می‌ماند، در تراکنش صندوق نمی‌آید) */
+const NON_MONEY_KEYS = ['receiptImage', 'receiptImageName', 'syncedAt', 'reviewedAt', 'notes'] as const;
+
 export function isMoneyRow(row: ActivityRow): boolean {
   if (!(row.entity_table in MONEY_TABLES)) return false;
   if (row.entity_table === 'fund_state.settings') {
     const changed = (row.new_data as { changed?: unknown } | null)?.changed;
     return Array.isArray(changed) && changed.includes('announcedAccountBalance');
+  }
+  // ویرایشی که فقط فیلدهای غیرپولی (مثل تصویر فیش) عوض شده، تراکنش پولی نیست
+  if (row.operation === 'UPDATE') {
+    const changed = (row.new_data as { changed?: unknown } | null)?.changed;
+    if (Array.isArray(changed) && changed.length > 0 && changed.every((k) => (NON_MONEY_KEYS as readonly string[]).includes(String(k)))) {
+      return false;
+    }
   }
   return true;
 }

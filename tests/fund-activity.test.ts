@@ -71,3 +71,24 @@ test('فید: جدیدترین بالا، نوع، شماره وام و قسط،
   assert.equal(feed[2].accountAfter, 2000);
   assert.equal(feed[2].signedAmount, 1000);
 });
+
+test('ویرایش فقط تصویر فیش، تراکنش پولی نمی‌سازد (وام-۱۸: یک فیش، یک تراکنش)', () => {
+  const insert = row({ id: 91, operation: 'INSERT', new_data: { summary: 'فیش قسط · وام وام-18 · 600000000 ریال' } });
+  const imgEdit = (id: number) =>
+    row({
+      id,
+      operation: 'UPDATE',
+      old_data: { summary: 'فیش قسط · وام وام-18 · 600000000 ریال' },
+      new_data: { summary: 'فیش قسط · وام وام-18 · 600000000 ریال', changed: ['receiptImage'] },
+    });
+  assert.equal(isMoneyRow(imgEdit(93)), false);
+  const lines = activityLines([insert, imgEdit(93), imgEdit(94)]);
+  assert.equal(lines.length, 1);
+});
+
+test('ویرایش مبلغ فیش همچنان تراکنش پولی است', () => {
+  assert.equal(
+    isMoneyRow(row({ operation: 'UPDATE', new_data: { summary: 'x', changed: ['amount'] } })),
+    true,
+  );
+});
