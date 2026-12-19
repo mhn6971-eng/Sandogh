@@ -11,6 +11,7 @@ import { OnboardingTour } from '@/shared/components/onboarding';
 import { PendingReviewBanner } from '@/shared/components/pending-review-banner';
 import { AutoSyncRunner } from '@/shared/components/auto-sync-runner';
 import { LocalAutoBackupRunner } from '@/shared/components/local-auto-backup-runner';
+import { DailyOverdueReportRunner } from '@/shared/components/daily-overdue-report-runner';
 import { SyncStatusBanner } from '@/shared/components/sync-status';
 import { DialogHost } from '@/shared/components/dialog-host';
 import { ExitGuard } from '@/shared/components/exit-guard';
@@ -53,6 +54,7 @@ function RootNavigator() {
       <UpdateBanner />
       <AutoSyncRunner />
       <LocalAutoBackupRunner />
+      <DailyOverdueReportRunner />
       <ReminderRunner />
       <OnboardingTour />
       <LockScreen />
