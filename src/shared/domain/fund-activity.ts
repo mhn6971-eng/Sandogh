@@ -114,3 +114,169 @@ export function activityLines(rows: ActivityRow[]): ActivityLine[] {
       };
     });
 }
+
+// ——— فید ساخت‌یافته برای صفحهٔ «تراکنش صندوق» ———
+
+export type FeedKind = 'deposit' | 'withdrawal' | 'balance' | 'other';
+
+export interface FeedItem {
+  id: number;
+  iso: string;
+  /** سال و ماه شمسی برای گروه‌بندی و فیلتر */
+  jy: number;
+  jm: number;
+  /** «۱۴۰۵/۰۹/۲۵ — ساعت ۱۸:۴۸» */
+  when: string;
+  kind: FeedKind;
+  /** برچسب نوع: واریز، برداشت، مانده حساب، … */
+  typeLabel: string;
+  /** شرح کوتاه: «پرداخت قسط — قسط ۱۰» */
+  title: string;
+  /** «وام-05» یا null */
+  loanId: string | null;
+  borrower: string | null;
+  /** مبلغ مطلق به ریال؛ برای تغییر مانده علامت در signedAmount است */
+  amount: number | null;
+  /** مبلغ با علامت (+ واریز، − برداشت، تفاوت مانده) */
+  signedAmount: number | null;
+  /** موجودی حساب صندوق بعد از این تراکنش (از آخرین مانده‌ی ثبت‌شده) */
+  accountAfter: number | null;
+  actor: string;
+  op: string;
+}
+
+const toNum = (s: string | undefined) => (s === undefined ? null : Number(s));
+
+/** خط تاریخ و ساعت تهران با اجزای جدا */
+export function tehranParts(iso: string): { jy: number; jm: number; jd: number; hh: string; mm: string } | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tehran',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00';
+  const j = isoToJalali(`${get('year')}-${get('month')}-${get('day')}`);
+  return { jy: j.jy, jm: j.jm, jd: j.jd, hh: get('hour'), mm: get('minute') };
+}
+
+/** ردیف‌های مبلغی را به فیدِ ساخت‌یافته تبدیل می‌کند؛ جدیدترین اول. */
+export function feedItems(rows: ActivityRow[]): FeedItem[] {
+  const money = rows.filter(isMoneyRow);
+  // مانده‌ی حساب: از قدیمی به جدید، تا برای هر ردیف «آخرین مانده ثبت‌شده» مشخص شود
+  const asc = [...money].sort((a, b) => (a.occurred_at === b.occurred_at ? a.id - b.id : a.occurred_at.localeCompare(b.occurred_at)));
+  const balanceEvents = asc
+    .filter((r) => r.entity_table === 'fund_state.settings')
+    .map((r) => {
+      const nd = (r.new_data ?? {}) as { from?: number; to?: number };
+      return { id: r.id, iso: r.occurred_at, from: typeof nd.from === 'number' ? nd.from : null, to: typeof nd.to === 'number' ? nd.to : null };
+    })
+    .filter((e) => e.to !== null);
+  const firstFrom = balanceEvents.find((e) => e.from !== null)?.from ?? null;
+  const accountAt = (id: number, iso: string): number | null => {
+    let value: number | null = firstFrom;
+    for (const e of balanceEvents) {
+      if (e.iso < iso || (e.iso === iso && e.id <= id)) value = e.to;
+    }
+    return value;
+  };
+
+  return [...money]
+    .sort((a, b) => (b.occurred_at === a.occurred_at ? b.id - a.id : b.occurred_at.localeCompare(a.occurred_at)))
+    .map((row) => {
+      const nd = (row.new_data ?? {}) as Record<string, unknown>;
+      const od = (row.old_data ?? {}) as Record<string, unknown>;
+      const summary = String(nd.summary ?? od.summary ?? '');
+      const parts = tehranParts(row.occurred_at);
+      const jy = parts?.jy ?? 0;
+      const jm = parts?.jm ?? 0;
+      const when = tehranWhen(row.occurred_at);
+      const op = OP_WORDS[row.operation] ?? row.operation;
+      const actor = row.actor_name ?? 'نامشخص';
+      const base = { id: row.id, iso: row.occurred_at, jy, jm, when, actor, op, accountAfter: null as number | null };
+      const amountOf = (s: string) => toNum(s.match(/(\d+) ریال/)?.[1]);
+      const loanOf = (s: string) => s.match(/· وام ([^\s(·]+)/)?.[1] ?? s.match(/^وام ([^\s(·]+)/)?.[1] ?? null;
+      const borrowerOf = (s: string) => s.match(/\(([^)]+)\)/)?.[1] ?? null;
+      const installmentOf = (s: string) => toNum(s.match(/قسط (\d+) \(از/)?.[1]);
+      const del = row.operation === 'DELETE';
+
+      if (row.entity_table === 'fund_state.settings') {
+        const from = typeof nd.from === 'number' ? nd.from : null;
+        const to = typeof nd.to === 'number' ? nd.to : null;
+        const diff = from !== null && to !== null ? to - from : null;
+        return {
+          ...base,
+          kind: 'balance' as FeedKind,
+          typeLabel: 'مانده حساب',
+          title: from !== null && to !== null ? `مانده حساب از ${faSummary(String(from))} به ${faSummary(String(to))} ریال` : 'مانده حساب تغییر کرد (مبلغ ثبت نشده)',
+          loanId: null,
+          borrower: null,
+          amount: diff !== null ? Math.abs(diff) : null,
+          signedAmount: diff,
+          accountAfter: accountAt(row.id, row.occurred_at),
+        };
+      }
+
+      const amount = amountOf(summary) ?? toNum(String(nd.from ?? '')) ?? null;
+      const loanId = loanOf(summary);
+      const borrower = borrowerOf(summary);
+      const table = row.entity_table;
+      let kind: FeedKind = 'other';
+      let typeLabel = 'تغییر';
+      let title = summary || (MONEY_TABLES[table] ?? table);
+      let signed: number | null = null;
+
+      if (table === 'fund_state.payments') {
+        const who = summary.replace(/^واریزی /, '').split(' · ')[0] ?? '';
+        kind = del ? 'withdrawal' : 'deposit';
+        typeLabel = del ? 'برداشت' : 'واریز';
+        title = del ? `حذف واریز ${who}` : `واریز ${who}`;
+        signed = amount === null ? null : del ? -amount : amount;
+      } else if (table === 'fund_state.installmentReceipts') {
+        const n = installmentOf(summary);
+        kind = del ? 'withdrawal' : 'deposit';
+        typeLabel = del ? 'برداشت' : 'واریز';
+        title = (del ? 'حذف فیش قسط' : row.operation === 'UPDATE' ? 'ویرایش فیش قسط' : 'پرداخت قسط') + (n !== null ? ` — قسط ${n}` : '');
+        signed = amount === null ? null : del ? -amount : amount;
+      } else if (table === 'fund_state.expenses') {
+        const t = summary.match(/هزینه «([^»]*)»/)?.[1] ?? '';
+        kind = del ? 'deposit' : 'withdrawal';
+        typeLabel = del ? 'واریز' : 'برداشت';
+        title = (del ? 'حذف هزینه' : row.operation === 'UPDATE' ? 'ویرایش هزینه' : 'هزینه') + (t ? ` «${t}»` : '');
+        signed = amount === null ? null : del ? amount : -amount;
+      } else if (table === 'fund_state.loans') {
+        if (row.operation === 'INSERT') {
+          kind = 'withdrawal';
+          typeLabel = 'برداشت';
+          title = 'صدور وام';
+          signed = amount === null ? null : -amount;
+        } else if (del) {
+          kind = 'deposit';
+          typeLabel = 'واریز';
+          title = 'حذف وام';
+          signed = amount === null ? null : amount;
+        } else {
+          const pf = typeof nd.paid_from === 'number' ? nd.paid_from : null;
+          const pt = typeof nd.paid_to === 'number' ? nd.paid_to : null;
+          title = pf !== null && pt !== null ? `ویرایش وام — شمار اقساط دستی از ${pf} به ${pt}` : 'ویرایش وام';
+        }
+      }
+
+      return {
+        ...base,
+        kind,
+        typeLabel,
+        title,
+        loanId,
+        borrower,
+        amount: amount === null ? null : Math.abs(amount),
+        signedAmount: signed,
+        accountAfter: accountAt(row.id, row.occurred_at),
+      };
+    });
+}

@@ -46,3 +46,28 @@ test('خط تراکنش: مرتب از جدید به قدیم، با نوع، م
 test('تاریخ ISO در خلاصه شمسی می‌شود و مبلغ‌ها سه‌رقمی جدا', () => {
   assert.equal(faSummary('تاریخ 2026-12-16 · 60000000 ریال'), 'تاریخ ۱۴۰۵/۰۹/۲۵ · ۶۰٬۰۰۰٬۰۰۰ ریال');
 });
+
+import { feedItems } from '../src/shared/domain/fund-activity';
+
+test('فید: جدیدترین بالا، نوع، شماره وام و قسط، و مانده حساب بعد از هر تراکنش', () => {
+  const feed = feedItems([
+    row({ id: 1, occurred_at: '2026-12-15T10:00:00.000Z', entity_table: 'fund_state.settings', operation: 'UPDATE', old_data: null, new_data: { changed: ['announcedAccountBalance'], from: 1000, to: 2000, summary: 'x' } }),
+    row({ id: 2, occurred_at: '2026-12-16T06:30:00.000Z', new_data: { actor: 'A', summary: 'فیش قسط · وام وام-05 (محسن براتی) · 360000000 ریال · تاریخ 2026-12-16 · قسط 10 (از 9 به 10)' } }),
+    row({ id: 3, occurred_at: '2026-12-17T06:30:00.000Z', entity_table: 'fund_state.expenses', new_data: { summary: 'هزینه «چای» · 5000 ریال · 2026-12-17' } }),
+  ]);
+  assert.deepEqual(feed.map((f) => f.id), [3, 2, 1]);
+  const receipt = feed[1];
+  assert.equal(receipt.kind, 'deposit');
+  assert.equal(receipt.typeLabel, 'واریز');
+  assert.equal(receipt.title, 'پرداخت قسط — قسط 10');
+  assert.equal(receipt.loanId, 'وام-05');
+  assert.equal(receipt.borrower, 'محسن براتی');
+  assert.equal(receipt.signedAmount, 360000000);
+  assert.equal(receipt.accountAfter, 2000);
+  const expense = feed[0];
+  assert.equal(expense.kind, 'withdrawal');
+  assert.equal(expense.signedAmount, -5000);
+  assert.equal(expense.accountAfter, 2000);
+  assert.equal(feed[2].accountAfter, 2000);
+  assert.equal(feed[2].signedAmount, 1000);
+});
