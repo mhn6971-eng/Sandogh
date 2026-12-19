@@ -88,7 +88,7 @@ export function ReminderRunner() {
       });
       const fresh = filterNewSeeds(seeds, data.messages.map((m) => m.tag));
 
-      // اقساط معوق: یک بار برای بدهکار (پیام + اعلان گوشی) و یک بار برای مدیر و حسابدار
+      // اقساط معوق: فقط پیام داخل برنامه (بدون اعلان گوشی)؛ یک بار برای بدهکار و یک بار برای مدیر و حسابدار
       const seenTags = new Set(data.messages.map((m) => m.tag).filter(Boolean) as string[]);
       for (const a of overdueInstallmentAlerts(data.loans, data.installmentReceipts, t)) {
         const specs: { tag: string; to: 'member' | 'manager' | 'accountant'; body: string }[] = [
@@ -110,9 +110,6 @@ export function ReminderRunner() {
             body: sp.body,
             tag: sp.tag,
           });
-          const mine =
-            sp.to === 'member' ? user?.role === 'member' && user.memberId === a.memberUsername : user?.role === sp.to;
-          if (mine) void showPush({ tag: sp.tag, toMemberId: '', body: sp.body });
         }
       }
       for (const seed of fresh) {
