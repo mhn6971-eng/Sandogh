@@ -76,6 +76,11 @@ export default function BalanceScreen() {
   // اقساط باقی‌ماندهٔ وام‌ها = اصل + سودِ پرداخت‌نشده
   // معوق امروز — از همان گزارش وام‌ها (ماه و امروز جاری)
   const loansToday = useMemo(() => loanReport(data, t.jy, t.jm, todayStr), [data, t.jy, t.jm, todayStr]);
+  // شمار قسط‌های پرداخت‌نشدهٔ وام‌های فعال (مجموع قسط‌های مانده؛ طلب = همین قسط‌ها × مبلغ قسط منهای فیش‌های واقعی)
+  const unpaidInstallmentCount = useMemo(
+    () => loansToday.rows.reduce((sum, r) => sum + Math.max(0, r.loan.installments - r.loan.paidInstallments), 0),
+    [loansToday],
+  );
   const showReconciliation = () => {
     const rec = cashReconciliation(data, todayStr);
     alertDialog(
@@ -155,6 +160,7 @@ export default function BalanceScreen() {
           <SectionTitle>🏦 وام‌ها و اقساط</SectionTitle>
           <InfoRow label="موجودی وام‌ها (اصل بازپرداخت‌نشده)" value=<Money value={report.unpaidPrincipalTotal} /> />
           <InfoRow label="اقساط باقی‌مانده نزد اعضا (اصل + سود)" value=<Money value={report.remainingInstallmentsTotal} /> />
+          <InfoRow label="تعداد اقساط پرداخت‌نشده" value={toFaDigits(unpaidInstallmentCount)} />
           <InfoRow label="معوق تا امروز" value=<Money value={loansToday.overdueTotal} /> tone={theme.danger} />
           <InfoRow label="سود کل قراردادها" value=<Money value={report.totalProfitContracts} /> />
         </Card>
