@@ -172,22 +172,29 @@ export default function FundActivityScreen() {
               </Card>
               {g.items.map((it) => (
                 <Card key={it.id} style={{ gap: 4 }}>
-                  <ThemedText type="small" themeColor="textSecondary">{it.when}</ThemedText>
-                  <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>{it.typeLabel}</ThemedText>
+                  <ThemedText type="smallBold">{it.when}</ThemedText>
+                  <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>
+                    {it.typeLabel}
+                  </ThemedText>
                   <ThemedText type="small">{it.title}</ThemedText>
                   {it.loanId ? (
-                    <ThemedText type="small">
-                      شماره {toFaDigits(it.loanId)}
+                    <ThemedText type="smallBold">
+                      {`شماره ${toFaDigits(it.loanId)}`}
                       {it.borrower ? ` (${it.borrower})` : ''}
                     </ThemedText>
                   ) : null}
                   {it.signedAmount !== null ? (
-                    <ThemedText type="smallBold" style={{ color: colorOf(it.kind) }}>
-                      {it.signedAmount > 0 ? '+' : it.signedAmount < 0 ? '−' : ''} {money(Math.abs(it.signedAmount))}
+                    <ThemedText type="smallBold">
+                      {it.kind === 'balance'
+                        ? `· تفاوت ${it.signedAmount > 0 ? '+' : it.signedAmount < 0 ? '−' : ''}${money(Math.abs(it.signedAmount))} ریال`
+                        : `· ${money(Math.abs(it.signedAmount))} ریال`}
                     </ThemedText>
                   ) : null}
-                  <ThemedText type="small" themeColor="textSecondary">
-                    موجودی حساب صندوق: {it.accountAfter === null ? 'ثبت نشده' : money(it.accountAfter)}
+                  <ThemedText type="small">
+                    {`موجودی حساب صندوق : ${it.accountAfter === null ? 'ثبت نشده' : faSummary(String(Math.round(it.accountAfter)))}`}
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {`موجودی کل صندوق : ${it.totalAfter === null ? 'از لاگ قابل محاسبه نیست' : faSummary(String(Math.round(it.totalAfter)))}`}
                   </ThemedText>
                   {it.loanId ? (
                     <AppButton
@@ -196,9 +203,7 @@ export default function FundActivityScreen() {
                       onPress={() => router.push(`/loans?loan=${encodeURIComponent(it.loanId as string)}`)}
                     />
                   ) : null}
-                  <ThemedText type="small" themeColor="textSecondary">
-                    ثبت‌کننده: {it.actor} · {it.op}
-                  </ThemedText>
+                  <ThemedText type="smallBold">{`ثبت‌کننده: ${it.actor}`}</ThemedText>
                 </Card>
               ))}
             </View>

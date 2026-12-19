@@ -141,6 +141,8 @@ export interface FeedItem {
   signedAmount: number | null;
   /** موجودی حساب صندوق بعد از این تراکنش (از آخرین مانده‌ی ثبت‌شده) */
   accountAfter: number | null;
+  /** موجودی کل صندوق بعد از این تراکنش؛ null یعنی از لاگ قابل محاسبهٔ دقیق نیست */
+  totalAfter: null;
   actor: string;
   op: string;
 }
@@ -198,7 +200,7 @@ export function feedItems(rows: ActivityRow[]): FeedItem[] {
       const when = tehranWhen(row.occurred_at);
       const op = OP_WORDS[row.operation] ?? row.operation;
       const actor = row.actor_name ?? 'نامشخص';
-      const base = { id: row.id, iso: row.occurred_at, jy, jm, when, actor, op, accountAfter: null as number | null };
+      const base = { id: row.id, iso: row.occurred_at, jy, jm, when, actor, op, accountAfter: null as number | null, totalAfter: null };
       const amountOf = (s: string) => toNum(s.match(/(\d+) ریال/)?.[1]);
       const loanOf = (s: string) => s.match(/· وام ([^\s(·]+)/)?.[1] ?? s.match(/^وام ([^\s(·]+)/)?.[1] ?? null;
       const borrowerOf = (s: string) => s.match(/\(([^)]+)\)/)?.[1] ?? null;
@@ -241,7 +243,7 @@ export function feedItems(rows: ActivityRow[]): FeedItem[] {
         const n = installmentOf(summary);
         kind = del ? 'withdrawal' : 'deposit';
         typeLabel = del ? 'برداشت' : 'واریز';
-        title = (del ? 'حذف فیش قسط' : row.operation === 'UPDATE' ? 'ویرایش فیش قسط' : 'پرداخت قسط') + (n !== null ? ` — قسط ${n}` : '');
+        title = (del ? 'حذف فیش قسط' : row.operation === 'UPDATE' ? 'ویرایش فیش قسط' : 'پرداخت قسط') + (n !== null ? ` - قسط ${n}` : '');
         signed = amount === null ? null : del ? -amount : amount;
       } else if (table === 'fund_state.expenses') {
         const t = summary.match(/هزینه «([^»]*)»/)?.[1] ?? '';
