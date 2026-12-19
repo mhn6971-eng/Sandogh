@@ -59,7 +59,7 @@ test('فید: جدیدترین بالا، نوع، شماره وام و قسط،
   const receipt = feed[1];
   assert.equal(receipt.kind, 'deposit');
   assert.equal(receipt.typeLabel, 'واریز');
-  assert.equal(receipt.title, 'پرداخت قسط — قسط 10');
+  assert.equal(receipt.title, 'پرداخت قسط - قسط 10');
   assert.equal(receipt.loanId, 'وام-05');
   assert.equal(receipt.borrower, 'محسن براتی');
   assert.equal(receipt.signedAmount, 360000000);
