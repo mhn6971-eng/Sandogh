@@ -28,7 +28,7 @@ import type { Loan, Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
 import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
-import { buildDailyReportChunks } from '@/shared/domain/daily-report';
+import { buildDailyReportChunks, overdueSendWindow } from '@/shared/domain/daily-report';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -1069,7 +1069,7 @@ function BaleCard() {
           if (!last.ok && !last.uncertain) break;
         }
         // ارسال دستی گزارش امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
-        if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: todayISO() });
+        if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: overdueSendWindow(todayISO()) });
         const outcome = baleSendOutcome(last);
         alertDialog(outcome.title, outcome.message);
         return;

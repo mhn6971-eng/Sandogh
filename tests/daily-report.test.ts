@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildDailyReport, buildDailyReportChunks, loanInstallments, REPORT_CHUNK_CHARS } from '../src/shared/domain/daily-report';
+import { buildDailyReport, buildDailyReportChunks, loanInstallments, OVERDUE_SEND_DAYS, overdueSendWindow, REPORT_CHUNK_CHARS } from '../src/shared/domain/daily-report';
+import { jalaliToISO } from '../src/shared/utils/jalali';
 
 test('گزارش: بدون عقب‌افتادگی پیام «همه به‌موقع» می‌دهد', () => {
   const data = { members: [], payments: [], loans: [], installmentReceipts: [], settings: { monthlyRatePerShare: 0 } } as never;
@@ -62,4 +63,14 @@ test('گزارش: قالب جدید — شماره وام، جمع معوق در
   assert.match(text, /━━━━━━━━━━━/);
   assert.match(text, /💰 واریزهای مقرر ماهیانه\nعقب‌افتاده: ۰ نفر\n— جمع کسری ۰ ریال/);
   assert.match(text, /همه واریزهای مقرر ماهیانه به‌موقع است/);
+});
+
+test('دورهٔ ارسال: روزهای ۱ و ۱۱ و ۲۱ و کلید هر دوره ده‌روزه', () => {
+  assert.deepEqual(OVERDUE_SEND_DAYS, [1, 11, 21]);
+  const w = (jd: number) => overdueSendWindow(jalaliToISO({ jy: 1405, jm: 9, jd }));
+  assert.equal(w(1), w(10));
+  assert.notEqual(w(10), w(11));
+  assert.equal(w(11), w(20));
+  assert.notEqual(w(20), w(21));
+  assert.equal(w(21), w(30));
 });
