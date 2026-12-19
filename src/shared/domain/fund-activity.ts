@@ -70,8 +70,24 @@ export function tehranWhen(iso: string): string {
 
 /** ارقام طولانی به‌صورت «۶۰٬۰۰۰٬۰۰۰ ریال» و بقیهٔ عددها فارسی */
 export function faSummary(text: string): string {
-  return text.replace(/\d+/g, (m) => {
-    if (m.length >= 4) return `${toFaDigits(formatNumber(Number(m)).replace(/,/g, '٬'))}`;
+  // تاریخ‌های میلادی ISO (YYYY-MM-DD) از سرور → شمسی؛ تاریخ‌ها بدون سه‌رقمی‌سازی
+  const parts: string[] = [];
+  let last = 0;
+  const re = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    parts.push(formatPlain(text.slice(last, m.index)));
+    const j = isoToJalali(`${m[1]}-${m[2]}-${m[3]}`);
+    parts.push(toFaDigits(`${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`));
+    last = m.index + m[0].length;
+  }
+  parts.push(formatPlain(text.slice(last)));
+  return parts.join('');
+}
+
+function formatPlain(s: string): string {
+  return s.replace(/\d+/g, (m) => {
+    if (m.length >= 4) return toFaDigits(formatNumber(Number(m)).replace(/,/g, '٬'));
     return toFaDigits(m);
   });
 }
