@@ -4,7 +4,7 @@ name: Build Windows desktop app
 on:
   workflow_dispatch:
   push:
-    branches: [arena/61e113e6-sandogh]
+    branches: [main]
     paths:
       - 'desktop/**'
       - 'src/**'
