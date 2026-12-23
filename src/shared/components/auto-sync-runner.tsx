@@ -115,6 +115,12 @@ export function AutoSyncRunner() {
       } catch {
         parts.push('همگام‌سازی ناموفق');
       }
+      if (user.standbyAt) {
+        // نسخهٔ سرور یدک ممکن است کهنه باشد؛ پشتیبان و فیش از روی آن فرستاده نمی‌شود
+        writeSyncStatus(parts.join(' · '));
+        busyRef.current = false;
+        return;
+      }
       // پشتیبان درایو/بله هر ۵ دقیقه (نه در هر چرخهٔ ۳۰ ثانیه‌ای) — با تازه‌ترین داده
       const fresh = latestRef.current.data;
       if (fresh.settings.autoDriveBackup && Date.now() - lastBackupRef.current > AUTO_BACKUP_INTERVAL_MS) {

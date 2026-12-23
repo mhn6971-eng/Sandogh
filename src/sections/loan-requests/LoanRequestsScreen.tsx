@@ -12,7 +12,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
-import { useApp } from '@/shared/domain/store';
+import { blockStandby, useApp } from '@/shared/domain/store';
 import type { LoanRequest } from '@/shared/domain/types';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
@@ -109,6 +109,7 @@ export default function LoanRequestsScreen() {
       alertDialog('مقدار نامعتبر', 'مبلغ و تعداد اقساط را درست وارد کنید.');
       return;
     }
+    if (blockStandby()) return;
     addLoanRequest({ memberId: member.id, memberName: member.fullName, amount, installments, purpose: purpose.trim() });
     setAmountText('');
     setInstallmentsText('');

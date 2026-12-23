@@ -4,12 +4,15 @@
  * (آفلاین یا خطای همگام‌سازی) و در همان سطر، بریده‌شده نمایش داده می‌شود.
  */
 
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { readSyncStatus } from '@/shared/components/auto-sync-runner';
 import { ThemedText } from '@/shared/components/themed-text';
+import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
+import { primaryAlive } from '@/shared/utils/standby';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -17,7 +20,56 @@ function shortTime(at: number): string {
   return new Date(at).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
 }
 
+/** ورود با سرور یدک: «فقط مشاهده»؛ وقتی سرور اصلی برگشت، دکمهٔ ورود دوباره */
+function StandbyBar({ at }: { at: number }) {
+  const { data } = useApp();
+  const { logout } = useAuth();
+  const theme = useTheme();
+  const [back, setBack] = useState(false);
+  const url = data.settings.cloudUrl;
+  useEffect(() => {
+    let cancelled = false;
+    const check = () =>
+      void primaryAlive(url).then((alive) => {
+        if (!cancelled) setBack(alive);
+      });
+    check();
+    const timer = setInterval(check, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [url]);
+  const when = new Date(at).toLocaleString('fa-IR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return (
+    <View style={[styles.bar, { backgroundColor: theme.warning + '22', borderColor: theme.warning }]}>
+      <ThemedText type="small" numberOfLines={1} style={[styles.text, { color: theme.warning }]}>
+        {back ? '● سرور اصلی وصل شد' : `● سرور اصلی قطع است — فقط مشاهده · اطلاعات تا ${when}`}
+      </ThemedText>
+      {back ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            logout();
+            router.replace('/');
+          }}
+          style={({ pressed }) => [styles.button, { backgroundColor: theme.primary, opacity: pressed ? 0.6 : 1 }]}
+        >
+          <ThemedText type="small" style={{ color: theme.onPrimary, fontSize: 11 }}>
+            ورود دوباره
+          </ThemedText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export function SyncStatusBanner() {
+  const { user } = useAuth();
+  return user?.standbyAt ? <StandbyBar at={user.standbyAt} /> : <SyncBar />;
+}
+
+function SyncBar() {
   const { syncData } = useApp();
   const theme = useTheme();
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));

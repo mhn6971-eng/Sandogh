@@ -1,0 +1,13 @@
+{
+  // سرور یدک صندوق — انتشار خودکار با .github/workflows/deploy-standby.yml
+  "name": "sandogh-standby",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  "vars": {
+    // کلید عمومی امضای تابع standby-push (محرمانه نیست؛ کلید خصوصی فقط در پایگاه دادهٔ صندوق است)
+    "PUSH_PUBLIC_KEY": "LdWH2wDh/q5/I27epy1fQXZxZx89t3KRcc9kjZdptyw="
+  },
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "StandbyStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StandbyStore"] }]
+}

@@ -12,7 +12,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
-import { useApp } from '@/shared/domain/store';
+import { blockStandby, useApp } from '@/shared/domain/store';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { normalizeDigits } from '@/shared/utils/format';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -40,6 +40,7 @@ export default function ProfileScreen() {
   const profileIncomplete = member ? !member.phone || !member.nationalId || !member.fatherName : false;
 
   const handleSaveProfile = () => {
+    if (blockStandby()) return;
     const nid = nationalId.trim();
     if (nid && !/^\d{5,15}$/.test(normalizeDigits(nid))) {
       alertDialog('کد ملی نامعتبر', 'کد ملی باید فقط عدد باشد.');

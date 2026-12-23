@@ -14,7 +14,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
-import { useApp } from '@/shared/domain/store';
+import { blockStandby, useApp } from '@/shared/domain/store';
 import type { UserMessage } from '@/shared/domain/types';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { toFaDigits } from '@/shared/utils/format';
@@ -51,6 +51,7 @@ function ReplyBox({ messageId }: { messageId: string }) {
             alertDialog('خالی است', 'متن پاسخ را بنویسید.');
             return;
           }
+          if (blockStandby()) return;
           replyUserMessage(messageId, text.trim());
           setText('');
         }}
@@ -105,6 +106,7 @@ export default function MessagesScreen() {
       alertDialog('خالی است', 'متن پیام را بنویسید.');
       return;
     }
+    if (blockStandby()) return;
     addUserMessage({
       fromUsername: user?.username ?? '',
       fromRole: role,
@@ -124,6 +126,7 @@ export default function MessagesScreen() {
       alertDialog('خالی است', 'متن پیام را بنویسید.');
       return;
     }
+    if (blockStandby()) return;
     addUserMessage({
       fromUsername: user?.username ?? '',
       fromRole: role,

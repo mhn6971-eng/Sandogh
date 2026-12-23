@@ -15,6 +15,7 @@ import { AmountField, AppButton, Card, EmptyState, Money, Pill, SectionTitle, Te
 import { SyncButton } from '@/shared/components/sync-button';
 import { UpdateCard } from '@/shared/components/update-card';
 import { ExcelImportCard } from '@/sections/settings/ExcelImportCard';
+import { StandbyBackupCard } from '@/sections/settings/StandbyBackupCard';
 import { LocalBackupCard } from '@/sections/settings/LocalBackupCard';
 import { RateCalendarCard } from '@/sections/settings/RateCalendarCard';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
@@ -47,6 +48,8 @@ export default function SettingsScreen() {
 
   const staff = user?.role !== 'member';
   const accountant = user?.role === 'accountant';
+  /** با سرور یدک فقط مشاهده ممکن است؛ کارت‌های تغییر داده پنهان می‌شوند */
+  const canEdit = accountant && !user?.standbyAt;
   const unread = unreadMessageCount(data, user);
   const askLogout = () =>
     confirmDialog('خروج', 'از حساب خود خارج می‌شوید؟', () => {
@@ -62,7 +65,7 @@ export default function SettingsScreen() {
           <AppButton label="خروج" variant="ghost" onPress={askLogout} />
         </ScreenHeader>
 
-        {accountant ? <ExcelImportCard /> : null}
+        {canEdit ? <ExcelImportCard /> : null}
 
         <Card style={{ gap: Spacing.one }}>
           {staff ? <LinkRow label="اعضا" to="/home" /> : null}
@@ -78,8 +81,9 @@ export default function SettingsScreen() {
 
         {accountant ? (
           <Fold title="پشتیبان و بازیابی">
-            <BackupCard />
-            <LocalBackupCard />
+            <StandbyBackupCard />
+            {canEdit ? <BackupCard /> : null}
+            {canEdit ? <LocalBackupCard /> : null}
           </Fold>
         ) : null}
 
@@ -95,7 +99,7 @@ export default function SettingsScreen() {
           </Fold>
         ) : null}
 
-        {accountant ? (
+        {canEdit ? (
           <Fold title="تنظیمات پیشرفته">
             <RateCalendarCard />
             {/* key: با بارگذاری، همگام‌سازی یا درون‌ریزی، فرم مقدار تازه را بگیرد و مقدار قدیمی روی آن ذخیره نشود */}

@@ -46,7 +46,7 @@ export function ReminderRunner() {
 
   // درخواست اجازهٔ اعلان — فقط یک بار برای هر حساب
   useEffect(() => {
-    if (!user || typeof window === 'undefined' || typeof Notification === 'undefined') return;
+    if (!user || user.standbyAt || typeof window === 'undefined' || typeof Notification === 'undefined') return;
     if (Notification.permission !== 'default') return;
     if (window.localStorage.getItem(askedKey(user.username)) === '1') return;
     const t = setTimeout(() => {
@@ -66,6 +66,7 @@ export function ReminderRunner() {
   // اجرای یادآورها: هنگام باز شدن برنامه + هر یک ساعت
   useEffect(() => {
     if (Platform.OS !== 'web') return;
+    if (user?.standbyAt) return; // با سرور یدک پیامی ثبت نمی‌شود
     const run = () => {
       const now = Date.now();
       if (now - lastRunRef.current < 5 * 60 * 1000) return; // حداکثر هر ۵ دقیقه یک بررسی
