@@ -64,6 +64,10 @@ if (parsed.ok) {
   checkBool('رفت‌وبرگشت دوم هم سالم است', again.ok);
 }
 
+// حساب بانک می‌تواند منفی باشد و با ذخیره/بازیابی صفر نشود
+const overdrawn = parseBackup(buildBackupJson({ ...data, settings: { ...data.settings, announcedAccountBalance: -2_120_610_000 } }));
+checkBool('ماندهٔ منفی بانک حفظ می‌شود', overdrawn.ok && overdrawn.data.settings.announcedAccountBalance === -2_120_610_000);
+
 checkBool('فایل خراب رد می‌شود', !parseBackup('{not json').ok);
 checkBool('فایل بیگانه رد می‌شود', !parseBackup(JSON.stringify({ app: 'other', version: 1, data: {} })).ok);
 checkBool('نسخهٔ ناشناخته رد می‌شود', !parseBackup(JSON.stringify({ app: 'sandogh', version: 99, data: {} })).ok);

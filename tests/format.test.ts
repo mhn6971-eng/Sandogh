@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 
-import { formatRial, formatTomanHuman } from '../src/shared/utils/format';
+import { formatRial, formatTomanHuman, parseAmount, parseSignedAmount } from '../src/shared/utils/format';
 
 // تومان خوانا — دقیقاً مطابق خواسته: «۴ میلیون تومان» زیر «۴۰٬۰۰۰٬۰۰۰ ریال»
 assert.equal(formatTomanHuman(40_000_000), '۴ میلیون تومان');
@@ -24,5 +24,13 @@ const two = formatRial(40_000_000);
 assert.ok(two.startsWith('۴۰,۰۰۰,۰۰۰ ریال'), 'خط اول ریال');
 assert.ok(two.includes('\n۴ میلیون تومان'), 'خط دوم تومان');
 console.log('✓ ریال + تومان (دو خط)');
+
+// ماندهٔ بانک می‌تواند منفی یا صفر باشد؛ بقیهٔ مبلغ‌ها نه
+for (const t of ['-2120610000', '−۲,۱۲۰,۶۱۰,۰۰۰', '۲٬۱۲۰٬۶۱۰٬۰۰۰−', '–2120610000']) assert.equal(parseSignedAmount(t), -2_120_610_000, t);
+assert.equal(parseSignedAmount('3,839,390,000'), 3_839_390_000);
+assert.equal(parseSignedAmount('-0'), 0);
+for (const t of ['', '-', 'abc', '12a']) assert.equal(parseSignedAmount(t), null, t);
+assert.equal(parseAmount('-5'), null);
+console.log('✓ مبلغ منفی');
 
 console.log('format.test: همهٔ آزمون‌ها سبز شد ✓');
