@@ -10,16 +10,15 @@ import type { AppData, ISODate, Member } from './types';
 import {
   memberActiveInMonth,
   compareYearMonth,
-  dueOfMember,
-  effectivePaidInstallments,
+  confirmedPreviousCount,
   ERA_START,
+  isLoanPlanned,
   isMonthOverdue,
   isProfitForfeited,
   loanInstallment,
   memberLoans,
   monthlyProfitPool,
-  paidOfMember,
-  shortageOf,
+  recordedShortage,
 } from './calc';
 import { isoToJalali } from '@/shared/utils/jalali';
 import { toFaDigits } from '@/shared/utils/format';
@@ -151,9 +150,8 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
     guard += 1;
     // بعد از ماه «اتمام عضویت و تسویه» نه مقرری هست نه سود
     const active = memberActiveInMonth(member, y, m);
-    const due = active ? dueOfMember(data.settings, member, y, m) : 0;
-    const paid = paidOfMember(data.payments, member.id, y, m);
-    const shortage = shortageOf(due, paid);
+    // نبودِ ردیف واریز به‌تنهایی کسری نمی‌سازد (قاعدهٔ اکسل)
+    const shortage = active ? recordedShortage(data.settings, data.payments, member, y, m) : 0;
     if (shortage > 0) {
       raws.push({
         dateLabel: jalaliMonthLabel(y, m),
@@ -195,6 +193,7 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
 
   // وام‌ها: دریافت + اقساط (بدون اثر در ماندهٔ واریزی) — تاریخ‌ها شمسی
   for (const loan of memberLoans(data, member.username)) {
+    if (isLoanPlanned(loan)) continue; // هنوز پولی پرداخت نشده
     const disb = loan.disbursedAt ?? today;
     const dj = isoToJalali(disb);
     raws.push({
@@ -223,8 +222,8 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
         status: r.trackingNumber ? `فیش ${r.trackingNumber}` : 'فیش‌دار',
       });
     }
-    // اقساط اعلامیِ بدون فیش (paidInstallments بیشتر از رسیدها)
-    const declared = loan.paidInstallments - effectivePaidInstallments(loan, data.installmentReceipts);
+    // اقساط قبلی تأییدشده — بدون فیش و تاریخ
+    const declared = confirmedPreviousCount(loan);
     for (let i = 0; i < declared && i < 600; i += 1) {
       raws.push({
         dateLabel: jalaliMonthLabel(dj.jy, dj.jm),
@@ -465,7 +464,7 @@ export function fundLedger(data: AppData, today: ISODate): FundLedgerReport {
   }
 
   // ۶) وام‌های پرداختی به اعضا — دارایی، بدون اثر در موجودی
-  for (const l of data.loans) {
+  for (const l of data.loans.filter((x) => !isLoanPlanned(x))) {
     const ddate = l.disbursedAt ?? today;
     raws.push({
       dateLabel: dayLabel(ddate),

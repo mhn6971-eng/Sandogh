@@ -28,6 +28,9 @@ export const AUDITED_COLLECTIONS = [
 /** فقط تنظیماتی که به موجودی و محاسبهٔ صندوق مربوط‌اند ثبت می‌شوند (نه متن، رنگ، پوشه و…) */
 export const REPORTED_SETTINGS = [
   'announcedAccountBalance',
+  'bankBaseDate',
+  'bankReconciled',
+  'monthlyRateChanges',
   'plannedExpenseNextMonth',
   'monthlyRatePerShare',
   'basePerShareUntilAban1405',

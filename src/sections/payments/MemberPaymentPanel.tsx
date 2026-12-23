@@ -12,7 +12,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncBadge } from '@/shared/components/sync-badge';
-import { ERA_START, dueStatusFor, isPaymentLate, paidOfMember, pendingOfMember } from '@/shared/domain/calc';
+import { ERA_START, dueStatusFor, hasDepositRecord, isPaymentLate, paidOfMember, pendingOfMember, rateOf } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
 import { isMonthLocked } from '@/shared/domain/lock';
 import { useApp } from '@/shared/domain/store';
@@ -92,7 +92,8 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
   const totalPending = payments.filter((p) => p.review === 'pending').reduce((s, p) => s + p.amount, 0);
 
 
-  const monthlyDue = member.shares * data.settings.monthlyRatePerShare;
+  const monthlyRate = rateOf(data.settings, year, month);
+  const monthlyDue = member.shares * monthlyRate;
 
   // وضعیت رنگی ماه انتخاب‌شده در فرم
   const monthStatus = dueStatusFor({
@@ -102,6 +103,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
     year,
     month,
     today: todayISO(),
+    recorded: hasDepositRecord(data.payments, member.id, year, month),
   });
 
   const pickImage = async (apply: (uri: string) => void = setReceiptImage) => {
@@ -233,13 +235,13 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
   return (
     <View style={{ gap: Spacing.three, paddingTop: Spacing.two }}>
       <View style={styles.dueRow}>
-        <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
+        <View style={{ flex: 1, gap: 2, alignItems: 'flex-start' }}>
           <ThemedText type="small" themeColor="textSecondary">
-            مبلغ مقرر ماهانهٔ این عضو
+            مبلغ مقرر این عضو در {JALALI_MONTHS[month - 1]} {toFaDigits(year)}
           </ThemedText>
           <Money value={monthlyDue} style={{ fontWeight: '700' }} />
           <ThemedText type="small" themeColor="textSecondary" style={{ opacity: 0.6 }}>
-            {`${toFaDigits(member.shares)} سهم × ${formatNumber(data.settings.monthlyRatePerShare)} ریال`}
+            {`${toFaDigits(member.shares)} سهم × ${formatNumber(monthlyRate)} ریال`}
           </ThemedText>
         </View>
         <StatusPill status={monthStatus} />
@@ -332,7 +334,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
         />
 
         <ThemedText type="small" themeColor="textSecondary">
-          برای واریزِ «اعلامی» بدون فیش، فیلدهای سند را خالی بگذارید. پرداخت در چند نوبت در ماه مانعی ندارد — جمع واریزی‌های
+          برای واریزِ «اعلامی» بدون فیش، فیلدهای سند را خالی بگذارید. برای هر ماه یک ردیف ثبت می‌شود؛ اگر در چند نوبت واریز کرده‌اید، جمع را بنویسید و در توضیحات بگویید.
           ماه مبناست.
         </ThemedText>
 
@@ -381,14 +383,14 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
       {/* فهرست واریزهای عضو */}
       <SectionTitle
         right={
-          <View style={{ flexDirection: 'row-reverse', gap: Spacing.three }}>
-            <View style={{ alignItems: 'flex-end', gap: 1 }}>
+          <View style={{ flexDirection: 'row', gap: Spacing.three }}>
+            <View style={{ alignItems: 'flex-start', gap: 1 }}>
               <ThemedText type="small" themeColor="textSecondary">
                 تأییدشده
               </ThemedText>
               <Money value={totalConfirmed} />
             </View>
-            <View style={{ alignItems: 'flex-end', gap: 1 }}>
+            <View style={{ alignItems: 'flex-start', gap: 1 }}>
               <ThemedText type="small" themeColor="textSecondary">
                 در انتظار
               </ThemedText>
@@ -413,7 +415,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                   ? { backgroundColor: 'rgba(250, 204, 21, 0.45)', borderWidth: 2, borderColor: '#F59E0B' }
                   : null,
               ]}>
-              <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
+              <View style={{ flex: 1, gap: 2, alignItems: 'flex-start' }}>
                 <View style={styles.rowTop}>
                   <ThemedText type="smallBold">
                     {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)}
@@ -493,6 +495,14 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                       onPress={() => openEditPayment(p)}
                       style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
                     />
+                    {canApprove && p.review === 'confirmed' ? (
+                      <AppButton
+                        label={p.bankMatched ? '☑ تطبیق‌شده با بانک' : '☐ اعلامی — تطبیق با بانک'}
+                        variant="ghost"
+                        onPress={() => updatePayment(p.id, { bankMatched: !p.bankMatched })}
+                        style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
+                      />
+                    ) : null}
                   </View>
                 ) : null}
                 {p.review === 'pending' && canApprove ? (
@@ -512,7 +522,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                 ) : null}
               </View>
               {canApprove ? (
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
                 {p.receiptImage ? (
                   <AppButton
                     label="👁 عکس فیش"
@@ -590,7 +600,7 @@ const styles = StyleSheet.create({
   },
   previewImage: { width: '100%', height: 320, borderRadius: 10 },
   methodRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
   },
   methodPill: {
@@ -600,7 +610,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one + 2,
   },
   receiptRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.three,
   },
@@ -615,28 +625,28 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   paymentRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'flex-start',
     gap: Spacing.two,
   },
   rowTop: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
   dueRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
   },
   reviewActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
     marginTop: Spacing.one,
   },
   formActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
   },
 });

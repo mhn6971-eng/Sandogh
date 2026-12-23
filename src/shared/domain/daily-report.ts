@@ -1,11 +1,11 @@
 /**
  * گزارش روزانهٔ «اقساط معوق و واریزها» برای کانال بله (خالص و قابل آزمون).
- * - واریز: برای هر عضو، ماه‌به‌ماهِ کسری (مقرر منهای تأییدشده) از شروع دوره.
+ * - واریز: برای هر عضو، ماه‌به‌ماهِ کسری ردیف‌های ثبت‌شده (مقرر منهای واریزی همان ردیف) از شروع دوره.
  * - وام: هر قسطِ گذشته و پرداخت‌نشده، با سررسید و مبلغ.
  * خروجی = چند پیام (هر کدام زیر حد بله)، تا هیچ نفری وسط دو پیام نیفتد.
  */
 
-import { ERA_START, compareYearMonth, dueOfMember, installmentSchedule, memberActiveInMonth, paidOfMember } from '@/shared/domain/calc';
+import { ERA_START, compareYearMonth, hasDepositRecord, installmentSchedule, isLoanPlanned, memberActiveInMonth, recordedShortage } from '@/shared/domain/calc';
 import type { AppData, ISODate } from '@/shared/domain/types';
 import { formatRialOnly, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, JALALI_MONTHS, jalaliToISO } from '@/shared/utils/jalali';
@@ -44,9 +44,8 @@ export function depositArrears(data: AppData, today: ISODate): DepositArrear[] {
     let m: number = ERA_START.month;
     while (compareYearMonth(y, m, now.jy, now.jm) <= 0) {
       if (memberActiveInMonth(member, y, m)) {
-        const due = dueOfMember(data.settings, member, y, m);
-        const short = due - paidOfMember(data.payments, member.id, y, m);
-        if (due > 0 && short > 0) {
+        const short = recordedShortage(data.settings, data.payments, member, y, m);
+        if (short > 0) {
           row.months.push({ year: y, month: m, short });
           row.owed += short;
         }
@@ -60,6 +59,14 @@ export function depositArrears(data: AppData, today: ISODate): DepositArrear[] {
     if (row.owed > 0) out.push(row);
   }
   return out.sort((a, b) => b.owed - a.owed);
+}
+
+/** اعضایی که برای ماه جاری هنوز ردیف واریز ندارند — فقط یادآوری است و بدهی حساب نمی‌شود */
+export function membersWithoutRecord(data: AppData, today: ISODate): string[] {
+  const now = isoToJalali(today);
+  return data.members
+    .filter((m) => m.shares > 0 && memberActiveInMonth(m, now.jy, now.jm) && !hasDepositRecord(data.payments, m.id, now.jy, now.jm))
+    .map((m) => m.fullName.trim());
 }
 
 /** تعداد روزِ پیش‌نگری قسط‌های آینده */
@@ -86,13 +93,13 @@ export function loanInstallments(data: AppData, today: ISODate): { overdue: Loan
   const overdue: LoanInstallmentRow[] = [];
   const upcoming: LoanInstallmentRow[] = [];
   for (const loan of data.loans) {
-    if (loan.status === 'cancelled') continue;
+    if ((loan.status ?? 'active') !== 'active' || isLoanPlanned(loan)) continue;
     const borrower = loan.borrowerName.trim() || loan.id;
     for (const row of installmentSchedule(loan, today, data.installmentReceipts)) {
       if (row.status === 'paid') continue;
       const d = row.due;
       const dueISO = jalaliToISO(d);
-      const item: LoanInstallmentRow = { borrower, loanId: loan.id, n: row.n, dueLabel: `${d.jy}/${d.jm}/${d.jd}`, amount: row.amount, dueISO };
+      const item: LoanInstallmentRow = { borrower, loanId: loan.id, n: row.n, dueLabel: `${d.jy}/${d.jm}/${d.jd}`, amount: row.remaining, dueISO };
       if (dueISO < today) overdue.push(item);
       else if (dueISO <= horizon) upcoming.push(item);
     }
@@ -131,6 +138,7 @@ export function buildDailyReportChunks(data: AppData, today: ISODate): string[] 
   const dateLabel = toFaDigits(`${t.jy}/${String(t.jm).padStart(2, '0')}/${String(t.jd).padStart(2, '0')}`);
   const deposits = depositArrears(data, today);
   const { overdue: loans, upcoming } = loanInstallments(data, today);
+  const unrecorded = membersWithoutRecord(data, today);
   const depositTotal = deposits.reduce((s, r) => s + r.owed, 0);
   const loanTotal = loans.reduce((s, r) => s + r.amount, 0);
   const upcomingTotal = upcoming.reduce((s, r) => s + r.amount, 0);
@@ -164,6 +172,9 @@ export function buildDailyReportChunks(data: AppData, today: ISODate): string[] 
         '💰 واریزهای مقرر ماهیانه',
         `عقب‌افتاده: ${toFaDigits(deposits.length)} نفر`,
         `— جمع کسری ${money(depositTotal)}`,
+        ...(unrecorded.length > 0
+          ? [`ℹ️ بدون ثبت واریز در ${JALALI_MONTHS[t.jm - 1]}: ${toFaDigits(unrecorded.length)} نفر (بدهی حساب نمی‌شود)`]
+          : []),
       ],
       blocks: depositBlocks,
       empty: 'همه واریزهای مقرر ماهیانه به‌موقع است.',

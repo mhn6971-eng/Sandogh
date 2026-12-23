@@ -7,7 +7,7 @@
  */
 
 import type { AppData, ISODate } from './types';
-import { ERA_START, isProfitForfeited, loanSchedule, memberReport, monthlyProfitPool, paidOfMember, sumPaymentsUpTo } from './calc';
+import { ERA_START, isLoanPlanned, isProfitForfeited, loanSchedule, memberReport, monthlyProfitPool, paidOfMember, sumPaymentsUpTo } from './calc';
 import { isoToJalali } from '@/shared/utils/jalali';
 
 export interface BarDatum {
@@ -59,6 +59,7 @@ export function loansStatusChart(data: AppData, today: ISODate = todayISOSafe())
   const sums: Record<LoanStatus, number> = { settled: 0, current: 0, overdue: 0 };
   const jal = isoToJalali(today);
   for (const loan of data.loans) {
+    if (isLoanPlanned(loan)) continue;
     const s = loanSchedule(loan, jal.jy, jal.jm, today);
     // معیار: اگر معوق دارد → عقب‌افتاده؛ وگرنه اگر مانده دارد → جاری؛ وگرنه تسویه‌شده
     const st: LoanStatus = s.remainingTotal <= 0 ? 'settled' : s.overdueAmount > 0 ? 'overdue' : 'current';
@@ -108,7 +109,7 @@ export function annualReport(data: AppData, year: number): AnnualReport {
   }
 
   const loansDisbursedTotal = data.loans
-    .filter((l) => inYear(l.disbursedAt))
+    .filter((l) => inYear(l.disbursedAt) && !isLoanPlanned(l))
     .reduce((s, l) => s + l.principal, 0);
 
   const installmentsCollectedTotal = data.installmentReceipts
@@ -126,7 +127,7 @@ export function annualReport(data: AppData, year: number): AnnualReport {
     installmentsCollectedTotal,
     expensesTotal,
     memberCount: data.members.length,
-    activeLoanCount: data.loans.filter((l) => loanSchedule(l, year, 12).remainingTotal > 0).length,
+    activeLoanCount: data.loans.filter((l) => !isLoanPlanned(l) && loanSchedule(l, year, 12).remainingTotal > 0).length,
   };
 }
 

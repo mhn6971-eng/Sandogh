@@ -183,10 +183,10 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.six,
   },
   rowHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.one,
     flexWrap: 'wrap',
   },
-  row: { flexDirection: 'row-reverse', gap: Spacing.one, flexWrap: 'wrap' },
+  row: { flexDirection: 'row', gap: Spacing.one, flexWrap: 'wrap' },
 });

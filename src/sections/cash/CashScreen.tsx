@@ -15,11 +15,11 @@ import { Card, Money, SectionTitle } from '@/shared/components/ui';
 import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, cashThisMonthReport } from '@/shared/domain/calc';
+import { cashThisMonthReport } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
 import { toFaDigits } from '@/shared/utils/format';
-import { JALALI_MONTHS } from '@/shared/utils/jalali';
+import { isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
@@ -38,8 +38,8 @@ export default function CashScreen() {
   const { data } = useApp();
   const theme = useTheme();
   const exportRef = useExportRef();
-  const [year, setYear] = useState<number>(ERA_START.year);
-  const [month, setMonth] = useState<number>(ERA_START.month);
+  const [year, setYear] = useState<number>(() => isoToJalali(todayISO()).jy);
+  const [month, setMonth] = useState<number>(() => isoToJalali(todayISO()).jm);
 
   const report = useMemo(() => cashThisMonthReport(data, year, month), [data, year, month]);
   const monthName = `${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`;
@@ -69,7 +69,7 @@ export default function CashScreen() {
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>پولِ داخل حساب و ریز {monthName}</SectionTitle>
-          <InfoRow label="ماندهٔ اعلامی حساب (مبنای ثابت)" value=<Money value={report.announcedBalance} /> strong />
+          <InfoRow label="موجودی داخل حساب (امروز)" value=<Money value={report.announcedBalance} /> strong />
           <InfoRow label="واریزی ثبت‌شدهٔ اعضا در ماه (اطلاعات)" value=<Money value={report.depositsThisMonth} /> />
           <InfoRow
             label="در انتظار تأیید همان ماه (شمرده نمی‌شود)"
@@ -89,21 +89,19 @@ export default function CashScreen() {
             tone={report.fundLoanInstallmentThisMonth > 0 ? theme.danger : undefined}
           />
           <ThemedText type="small" themeColor="textSecondary">
-            اعداد واریزی، وصول فیش‌دار و وامِ ماه فقط برای نمایش‌اند و در ماندهٔ اعلامی حساب دوباره شمرده نمی‌شوند. برای وصول بدون
+            اعداد واریزی، وصول فیش‌دار و وامِ ماه فقط برای نمایش‌اند و در موجودی حساب دوباره شمرده نمی‌شوند. برای وصول بدون
             فیش، مبلغ ماهانه را حدس نمی‌زنیم.
           </ThemedText>
         </Card>
 
         <Card style={{ gap: Spacing.two }}>
           <SectionTitle>نتیجهٔ قابل استفاده برای تصمیم</SectionTitle>
-          <InfoRow label="پول حساب بر اساس ماندهٔ اعلامی" value=<Money value={report.announcedBalance} /> />
+          <InfoRow label="موجودی داخل حساب (امروز)" value=<Money value={report.announcedBalance} /> />
           <InfoRow label="اصل طلبِ هنوز بازپرداخت‌نشده (جدا)" value=<Money value={report.unpaidPrincipalTotal} /> tone={theme.danger} />
-          <InfoRow label="حساب + اصل طلب − هزینه جدید" value=<Money value={report.balancePlusReceivables} /> strong tone={theme.primary} />
           <InfoRow label="کل اقساط باقی‌مانده تا پایان قراردادها" value=<Money value={report.remainingInstallmentsTotal} /> />
-          <InfoRow label="حساب احتمالی اگر همه اقساط مانده برسند" value=<Money value={report.accountIfAllRemainingArrive} /> />
+          <InfoRow label="دارایی محاسباتی (نقد + طلب اقساط)" value=<Money value={report.accountIfAllRemainingArrive} /> strong tone={theme.primary} />
           <ThemedText type="small" themeColor="textSecondary">
-            وصول اقساط گذشته/آینده «برآورد» است؛ نقدِ امروز نیست. ماندهٔ اعلامی هنوز با بانک تطبیق نشده و تاریخ دقیق مرجع آن ثبت
-            نیست.
+            وصول اقساط گذشته/آینده «برآورد» است؛ نقدِ امروز نیست. تاریخ مبنا و وضعیت تطبیق بانک در صفحهٔ «جمع‌بندی صندوق» است.
           </ThemedText>
         </Card>
 
@@ -111,7 +109,7 @@ export default function CashScreen() {
           <ExportHeader title={`پول همین ماه — ${monthName}`} subtitle="بدون دوباره‌شماری" />
           <SummaryTable
             rows={[
-              { label: 'ماندهٔ اعلامی حساب (مبنای ثابت)', value: <Money value={report.announcedBalance} />, strong: true },
+              { label: 'موجودی داخل حساب (امروز)', value: <Money value={report.announcedBalance} />, strong: true },
               { label: 'واریزی ثبت‌شدهٔ اعضا در ماه', value: <Money value={report.depositsThisMonth} /> },
               { label: 'وصول واقعی اقساط با فیش', value: report.collectedWithReceipt === null ? 'ثبت نشده' : <Money value={report.collectedWithReceipt} /> },
               { label: 'وام‌های پرداختی همین ماه', value: <Money value={report.loansDisbursedThisMonth} /> },
@@ -119,8 +117,7 @@ export default function CashScreen() {
               { label: 'هزینه‌های ثبت‌شده', value: <Money value={report.expensesTotal} /> },
               { label: 'قسط ماهانهٔ وام صندوق', value: report.fundLoanInstallmentThisMonth > 0 ? <Money value={report.fundLoanInstallmentThisMonth} /> : '—' },
               { label: 'اصل طلبِ بازپرداخت‌نشده', value: <Money value={report.unpaidPrincipalTotal} /> },
-              { label: 'حساب + اصل طلب − هزینه', value: <Money value={report.balancePlusReceivables} /> },
-              { label: 'حساب احتمالی اگر همه اقساط مانده برسند (برآورد)', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
+              { label: 'دارایی محاسباتی (نقد + طلب اقساط)', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
             ]}
           />
         </View>
@@ -139,10 +136,10 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
-  header: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
+  header: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
   headerButtons: { flexDirection: 'row', width: '100%', gap: Spacing.two, flexWrap: 'wrap' },
   infoRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: Spacing.two,

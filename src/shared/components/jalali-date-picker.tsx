@@ -177,7 +177,7 @@ export function JalaliDatePicker({
 
 const styles = StyleSheet.create({
   field: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   sheetHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.two,
@@ -211,10 +211,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
   },
   weekRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
   },
   daysGrid: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     flexWrap: 'wrap',
   },
   dayCell: {
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
   },
   sheetActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
     marginTop: Spacing.one,
   },

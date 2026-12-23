@@ -36,9 +36,10 @@ export function mergeForMember(server: Doc, client: Doc, memberCode: string): Do
   const serverPayments = arr(server.payments);
   const serverPaymentIds = new Set(serverPayments.map((p) => p.id));
   const ownServerPayments = serverPayments.filter((p) => p.memberId === me.id);
-  const newOwnPayments = arr(client.payments).filter(
-    (p) => p.memberId === me.id && !serverPaymentIds.has(p.id),
-  );
+  // A member cannot approve their own payment: new rows always wait for the accountant.
+  const newOwnPayments = arr(client.payments)
+    .filter((p) => p.memberId === me.id && !serverPaymentIds.has(p.id))
+    .map((p) => ({ ...p, review: 'pending', bankMatched: false }));
   const payments = [
     ...serverPayments.filter((p) => p.memberId !== me.id),
     ...ownServerPayments,

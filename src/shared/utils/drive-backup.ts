@@ -8,6 +8,7 @@
  * بازیابی از درایو «دستی» است تا داده‌ای بدون اختیار بازنویسی نشود.
  */
 
+import { withStoredPaidCounts } from '@/shared/domain/calc';
 import type { AppData } from '@/shared/domain/types';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
 import { baleConfigured, baleSendOutcome, sendBaleDocument } from '@/shared/utils/bale';
@@ -56,7 +57,7 @@ function exportableOnly(content: string): string {
 }
 
 export function buildBackupContent(data: AppData): string {
-  return JSON.stringify({ kind: 'sandogh-backup', version: 1, exportedAt: new Date().toISOString(), data }, null, 2);
+  return JSON.stringify({ kind: 'sandogh-backup', version: 1, exportedAt: new Date().toISOString(), data: withStoredPaidCounts(data) }, null, 2);
 }
 
 /* ------------------------------ گوگل (OAuth) ------------------------------ */

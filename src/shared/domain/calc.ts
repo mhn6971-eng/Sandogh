@@ -18,9 +18,10 @@ export const ERA_START = { year: 1405, month: 9 } as const;
 /** پایان دورهٔ پایه: آبان ۱۴۰۵ */
 export const BASE_CUTOFF = { year: 1405, month: 8 } as const;
 
-export type DueStatus = 'future' | 'paid' | 'partial' | 'awaiting' | 'review' | 'overdue';
+export type DueStatus = 'none' | 'future' | 'paid' | 'partial' | 'awaiting' | 'review' | 'overdue';
 
 export const DUE_STATUS_LABELS: Record<DueStatus, string> = {
+  none: 'ثبت نشده',
   future: 'آینده',
   paid: 'تکمیل',
   partial: 'ناقص',
@@ -38,10 +39,47 @@ export function compareYearMonth(aYear: number, aMonth: number, bYear: number, b
   return aYear * 12 + aMonth - (bYear * 12 + bMonth);
 }
 
+/** نرخ مقرر هر سهم در یک ماه: آخرین تغییرِ ثبت‌شده تا همان ماه؛ پیش از هر تغییر = نرخ آغازین */
+export function rateOf(settings: FundSettings, year: number, month: number): number {
+  let rate = settings.monthlyRatePerShare;
+  let bestKey = -Infinity;
+  for (const c of settings.monthlyRateChanges ?? []) {
+    const key = c.year * 12 + c.month;
+    if (key <= year * 12 + month && key > bestKey) {
+      bestKey = key;
+      rate = c.rate;
+    }
+  }
+  return rate;
+}
+
+/** مبلغ مقرر تجمعی هر سهم تا ماه انتخابی = پایه + جمع نرخ ماه‌ها از آذر ۱۴۰۵ (واریزی واقعی نیست) */
+export function scheduledPerShareThrough(settings: FundSettings, year: number, month: number): number {
+  let total = settings.basePerShareUntilAban1405;
+  const end = year * 12 + month - 1;
+  for (let k = ERA_START.year * 12 + ERA_START.month - 1; k <= end; k += 1) total += rateOf(settings, Math.floor(k / 12), (k % 12) + 1);
+  return total;
+}
+
+/** آیا برای این عضو/ماه ردیف واریز ثبت شده؟ (برگشت‌خورده ردیف حساب نمی‌شود) */
+export function hasDepositRecord(payments: Payment[], memberId: string, year: number, month: number): boolean {
+  return payments.some((p) => p.memberId === memberId && p.year === year && p.month === month && p.review !== 'rejected');
+}
+
+/**
+ * کسری یک عضو/ماه = بیشینهٔ صفر و (مقرر − مبلغ ثبت‌شدهٔ همان ردیف).
+ * قاعدهٔ اکسل: نبودِ ردیف به‌تنهایی کسری نمی‌سازد.
+ */
+export function recordedShortage(settings: FundSettings, payments: Payment[], member: Member, year: number, month: number): number {
+  if (!hasDepositRecord(payments, member.id, year, month)) return 0;
+  const recorded = paidOfMember(payments, member.id, year, month) + pendingOfMember(payments, member.id, year, month);
+  return shortageOf(dueOfMember(settings, member, year, month), recorded);
+}
+
 /** مبلغ مقرر عضو در یک ماه */
 export function dueOfMember(settings: AppData['settings'], member: Member, year: number, month: number): number {
   if (!isMonthlyEra(year, month)) return 0;
-  return member.shares * settings.monthlyRatePerShare;
+  return member.shares * rateOf(settings, year, month);
 }
 
 /**
@@ -112,11 +150,14 @@ export function dueStatusFor(args: {
   year: number;
   month: number;
   today: ISODate;
+  /** ردیف واریز این ماه ثبت شده؟ (false = «ثبت نشده»، بدون بدهی) */
+  recorded?: boolean;
 }): DueStatus {
-  const { due, confirmedPaid, pendingPaid, year, month, today } = args;
+  const { due, confirmedPaid, pendingPaid, year, month, today, recorded = true } = args;
   const t = isoToJalali(today);
   if (compareYearMonth(year, month, t.jy, t.jm) > 0) return 'future';
   if (due <= 0) return 'future';
+  if (!recorded) return 'none';
   if (confirmedPaid >= due) return 'paid';
   if (pendingPaid > 0) return 'review';
   if (isMonthOverdue(today, year, month)) return 'overdue';
@@ -162,7 +203,8 @@ export function monthlyReport(data: AppData, year: number, month: number, today:
     const due = dueOfMember(data.settings, member, year, month);
     const paid = paidOfMember(data.payments, member.id, year, month);
     const pending = pendingOfMember(data.payments, member.id, year, month);
-    const shortage = shortageOf(due, paid);
+    const recorded = hasDepositRecord(data.payments, member.id, year, month);
+    const shortage = recordedShortage(data.settings, data.payments, member, year, month);
     shareCount += member.shares;
     totalDue += due;
     totalPaid += paid;
@@ -174,14 +216,14 @@ export function monthlyReport(data: AppData, year: number, month: number, today:
       paid,
       pending,
       shortage,
-      status: dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year, month, today }),
+      status: dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year, month, today, recorded }),
     });
   }
 
   return {
     year,
     month,
-    ratePerShare: data.settings.monthlyRatePerShare,
+    ratePerShare: rateOf(data.settings, year, month),
     memberCount: rows.length,
     shareCount,
     totalDue,
@@ -284,7 +326,8 @@ export function memberReport(
     const due = active ? dueOfMember(data.settings, member, y, m) : 0;
     const paid = paidOfMember(data.payments, member.id, y, m);
     const pending = pendingOfMember(data.payments, member.id, y, m);
-    const status = dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year: y, month: m, today });
+    const recorded = hasDepositRecord(data.payments, member.id, y, m);
+    const status = dueStatusFor({ due, confirmedPaid: paid, pendingPaid: pending, year: y, month: m, today, recorded });
     const profitForfeited = isProfitForfeited(data, member, y, m, today);
     rows.push({
       year: y,
@@ -292,7 +335,7 @@ export function memberReport(
       due,
       paid,
       pending,
-      shortage: status === 'future' ? null : shortageOf(due, paid),
+      shortage: status === 'future' && !recorded ? null : active ? recordedShortage(data.settings, data.payments, member, y, m) : 0,
       // «جمع واریزی از پایه» = پایه + SUMIFS واریزی‌های تأییدشده با ماه ≤ همین ردیف (مثل اکسل)
       cumulative: baseUntilAban + sumPaymentsUpTo(data.payments, member.id, y, m, 'confirmed'),
       status,
@@ -324,7 +367,7 @@ export function memberReport(
   // ناخالص: کل سود قراردادهای وام (شامل سود اقساطی که هنوز وصول نشده و بعداً حساب می‌شود)
   const profitPerShare = totalShares > 0 ? Math.round(data.settings.totalContractualProfit / totalShares) : 0;
   // خالص: فقط سودِ وصول‌شده تا ماه انتخابی
-  const collectedProfitTotal = data.loans.reduce((s, l) => s + loanSchedule(l, year, month, today).paidProfitPortion, 0);
+  const collectedProfitTotal = data.loans.reduce((s, l) => s + (isLoanPlanned(l) ? 0 : loanSchedule(l, year, month, today).paidProfitPortion), 0);
   const profitPerShareNet = totalShares > 0 ? Math.round(collectedProfitTotal / totalShares) : 0;
   const monthlyProfitPerShare = data.settings.profitMonths > 0 ? Math.round(profitPerShare / data.settings.profitMonths) : 0;
   // موتور سود: سود تقسیمی ماهانهٔ هر سهم = استخر ماه ÷ کل سهم‌ها («سود قراردادی» فقط نمایشی است)
@@ -348,13 +391,13 @@ export function memberReport(
   return {
     member,
     shareCount: member.shares,
-    ratePerShare: data.settings.monthlyRatePerShare,
+    ratePerShare: rateOf(data.settings, year, month),
     selectedYear: year,
     selectedMonth: month,
     selectedDue,
     selectedPaid,
     selectedPending,
-    selectedShortage: shortageOf(selectedDue, selectedPaid),
+    selectedShortage: recordedShortage(data.settings, data.payments, member, year, month),
     selectedStatus: dueStatusFor({
       due: selectedDue,
       confirmedPaid: selectedPaid,
@@ -362,6 +405,7 @@ export function memberReport(
       year,
       month,
       today,
+      recorded: hasDepositRecord(data.payments, member.id, year, month),
     }),
     rows,
     monthlyPaidTotal,
@@ -418,61 +462,119 @@ export function isProfitForfeited(
  * وام‌ها — دقیقاً طبق شیت‌های «۰۳-ثبت وام» و «۰۴-گزارش وام‌ها» اکسل
  * ============================================================ */
 
-/** مبلغ هر قسط = (اصل + سود) ÷ تعداد اقساط */
+/** مبلغ هر قسط = (اصل + سود) ÷ تعداد اقساط — رو به پایین؛ باقیماندهٔ تقسیم روی قسط آخر می‌نشیند */
 export function loanInstallment(loan: Loan): number {
-  return loan.installments > 0 ? (loan.principal + loan.profit) / loan.installments : 0;
+  return loan.installments > 0 ? Math.floor((loan.principal + loan.profit) / loan.installments) : 0;
+}
+
+/** مبلغ قسط شمارهٔ n (جمع همهٔ قسط‌ها دقیقاً برابر اصل + سود است) */
+export function installmentAmount(loan: Loan, n: number): number {
+  const base = loanInstallment(loan);
+  return n === loan.installments ? loan.principal + loan.profit - base * (loan.installments - 1) : base;
 }
 
 /**
- * شمار اقساطِ پوشش‌داده‌شده — پرداخت چندنوبتی (چند رسید/فیش در یک ماه) هم جمع می‌شود
- * و هر وقت جمع رسیدها از مبلغ قسط بگذرد، آن قسط پرداخت‌شده حساب می‌شود.
+ * وام‌هایی که شمار اقساطشان با وصول‌ها به‌روز شده (خروجی withReceiptPaidCounts):
+ * شمار اقساط قبلیِ تأییدشده و وصول‌های همان وام — تا هیچ وصولی دوباره شمرده نشود.
  */
-/** وام‌هایی که شمار اقساطشان از قبل با فیش‌ها به‌روز شده (خروجی withReceiptPaidCounts) — فیش دوباره شمرده نمی‌شود */
-const receiptDerivedLoans = new WeakSet<Loan>();
-/** پایهٔ محاسبهٔ طلب: شمار دستی اولیه و جمع واقعی فیش‌های همان وام (پرداخت کمتر از قسط هم کم می‌کند) */
-const receiptBasis = new WeakMap<Loan, { manual: number; receiptTotal: number }>();
+const receiptBasis = new WeakMap<Loan, { manual: number; receipts: InstallmentReceipt[] }>();
+
+/** «اقساط قبلی تأییدشده» (بدون تاریخ و رسید) — جدا از وصول‌های جدید */
+export function confirmedPreviousCount(loan: Loan): number {
+  return receiptBasis.get(loan)?.manual ?? loan.paidInstallments;
+}
+
+/** وضعیت یک قسط بر اساس اقساط قبلی تأییدشده و وصول‌های ثبت‌شده */
+export interface InstallmentState {
+  n: number;
+  due: { jy: number; jm: number; jd: number } | null;
+  amount: number;
+  /** قسط قبلیِ تأییدشده — رسیدی برایش ساخته نمی‌شود */
+  previous: boolean;
+  /** جمع وصول‌های همین قسط */
+  received: number;
+  /** ماندهٔ همین قسط = بیشینهٔ صفر و (مبلغ قسط − وصول) */
+  remaining: number;
+}
 
 /**
- * طلب باقی‌مانده (اصل + سود) یک وام.
- * برای وام‌های با فیش: همهٔ قسط‌های مانده منهای جمع واقعی فیش‌ها (هر پرداخت، حتی کمتر از قسط، طلب را کم می‌کند).
- * برای داده‌های خام بدون فیش: شمار قسط‌های مانده × مبلغ قسط.
+ * ریز اقساط: هر وصول روی شمارهٔ واقعی قسط خودش می‌نشیند (مازاد به قسط دیگر منتقل نمی‌شود).
+ * وصول‌های قدیمیِ بدون شماره، به ترتیب روی اولین قسط‌های مانده می‌نشینند.
+ * asOf = فقط وصول‌های تا این تاریخ (وصول بدون تاریخ همیشه لحاظ می‌شود).
  */
-export function loanRemainingAmount(loan: Loan): number {
-  const inst = loanInstallment(loan);
+export function installmentStates(loan: Loan, receipts: InstallmentReceipt[] = [], asOf?: ISODate): InstallmentState[] {
   const basis = receiptBasis.get(loan);
-  if (!basis) return Math.max(0, loan.installments - loan.paidInstallments) * inst;
-  const owed = Math.max(0, loan.installments - basis.manual) * inst;
-  return Math.max(0, owed - basis.receiptTotal);
+  const previousCount = basis?.manual ?? loan.paidInstallments;
+  const list = (basis?.receipts ?? receipts).filter((r) => r.loanId === loan.id && (!asOf || !r.date || r.date <= asOf));
+  const states: InstallmentState[] = [];
+  for (let n = 1; n <= loan.installments; n += 1) {
+    const amount = installmentAmount(loan, n);
+    const previous = n <= previousCount;
+    states.push({ n, due: installmentDueJalali(loan, n), amount, previous, received: 0, remaining: previous ? 0 : amount });
+  }
+  const put = (st: InstallmentState, amount: number) => {
+    st.received += amount;
+    if (!st.previous) st.remaining = Math.max(0, st.amount - st.received);
+  };
+  let loose = 0;
+  for (const r of list) {
+    const st = r.installmentNo ? states[r.installmentNo - 1] : undefined;
+    if (st) put(st, r.amount);
+    else loose += r.amount;
+  }
+  for (const st of states) {
+    if (loose <= 0) break;
+    if (st.remaining <= 0) continue;
+    const take = Math.min(loose, st.remaining);
+    put(st, take);
+    loose -= take;
+  }
+  return states;
 }
 
+/** طلب باقی‌مانده (اصل + سود) یک وام = جمع ماندهٔ تک‌تک اقساط */
+export function loanRemainingAmount(loan: Loan, receipts: InstallmentReceipt[] = []): number {
+  return installmentStates(loan, receipts).reduce((s, st) => s + st.remaining, 0);
+}
+
+/** شمار اقساط پرداخت‌شده = اقساط قبلی تأییدشده + قسط‌هایی که وصولشان کامل است (بدون دوباره‌شماری) */
 export function effectivePaidInstallments(loan: Loan, receipts: InstallmentReceipt[]): number {
-  if (receiptDerivedLoans.has(loan)) return loan.paidInstallments;
-  const installment = loanInstallment(loan);
-  if (installment <= 0) return loan.paidInstallments;
-  const total = receipts.filter((rc) => rc.loanId === loan.id).reduce((s, rc) => s + rc.amount, 0);
-  // شمار دستی قبلی + هر قسطی که فیش‌هایش کامل شده (فیش‌ها روی شمار دستی اضافه می‌شوند، جایگزین آن نمی‌شوند)
-  return Math.min(loan.installments, loan.paidInstallments + Math.floor(total / installment));
+  if (loanInstallment(loan) <= 0) return loan.paidInstallments;
+  return installmentStates(loan, receipts).filter((st) => st.remaining <= 0).length;
 }
 
 /**
- * نمای یکدست برای همهٔ صفحه‌ها و گزارش‌ها: شمار اقساط پرداخت‌شدهٔ هر وام از روی فیش‌ها هم به‌روز می‌شود
- * (هر فیشی که جمعش از مبلغ قسط بگذرد، قسط را «پرداخت‌شده» می‌کند). داده‌های ذخیره‌شده دست‌نخورده می‌ماند.
+ * نمای یکدست برای همهٔ صفحه‌ها و گزارش‌ها: شمار اقساط پرداخت‌شدهٔ هر وام از روی وصول‌ها هم به‌روز می‌شود.
+ * داده‌های ذخیره‌شده دست‌نخورده می‌ماند.
  */
 export function withReceiptPaidCounts(data: AppData): AppData {
   if (data.installmentReceipts.length === 0) return data;
   return {
     ...data,
     loans: data.loans.map((loan) => {
-      const eff = effectivePaidInstallments(loan, data.installmentReceipts);
-      const receiptTotal = data.installmentReceipts
-        .filter((rc) => rc.loanId === loan.id)
-        .reduce((s, rc) => s + rc.amount, 0);
-      const derived: Loan = { ...loan, paidInstallments: eff };
-      receiptDerivedLoans.add(derived);
-      receiptBasis.set(derived, { manual: loan.paidInstallments, receiptTotal });
+      const receipts = data.installmentReceipts.filter((rc) => rc.loanId === loan.id);
+      const derived: Loan = { ...loan, paidInstallments: effectivePaidInstallments(loan, receipts) };
+      receiptBasis.set(derived, { manual: loan.paidInstallments, receipts });
       return derived;
     }),
   };
+}
+
+/** برعکسِ withReceiptPaidCounts: برگرداندن شمار دستیِ ذخیره‌شده (برای پشتیبان‌گیری) */
+export function withStoredPaidCounts(data: AppData): AppData {
+  return { ...data, loans: data.loans.map((l) => (receiptBasis.has(l) ? { ...l, paidInstallments: confirmedPreviousCount(l) } : l)) };
+}
+
+/**
+ * از این تاریخ (۲ دی ۱۴۰۵) به بعد، وامِ بدون وضعیتِ پرداختِ صریح «برنامه‌ریزی‌شده» است تا حسابدار پرداختش را تأیید کند؛
+ * رسیدنِ تاریخ برنامه‌ریزی‌شده به‌تنهایی اثبات پرداخت نیست. وام‌های قدیمی‌تر پرداخت‌شده‌اند.
+ */
+const DISBURSEMENT_RULE_SINCE: ISODate = '2026-12-23';
+
+/** وامِ برنامه‌ریزی‌شده (یادآوری) — نه پول از حساب خارج شده، نه طلبی ایجاد شده */
+export function isLoanPlanned(loan: Loan): boolean {
+  if (loan.disbursement) return loan.disbursement === 'planned';
+  return !!loan.disbursedAt && loan.disbursedAt > DISBURSEMENT_RULE_SINCE;
 }
 
 /**
@@ -486,12 +588,11 @@ export function loanPenalty(
   receipts: InstallmentReceipt[] = [],
 ): number {
   if (!latePenaltyRialPerMonth || latePenaltyRialPerMonth <= 0) return 0;
-  const paidCount = effectivePaidInstallments(loan, receipts);
+  if (isLoanPlanned(loan)) return 0;
   const t = isoToJalali(today);
   let penalty = 0;
-  for (let n = paidCount + 1; n <= loan.installments; n += 1) {
-    const due = installmentDueJalali(loan, n);
-    if (!due) continue;
+  for (const { due, remaining } of installmentStates(loan, receipts)) {
+    if (!due || remaining <= 0) continue;
     const monthsLate = (t.jy - due.jy) * 12 + (t.jm - due.jm);
     if (monthsLate > 0) penalty += latePenaltyRialPerMonth * monthsLate;
   }
@@ -514,8 +615,10 @@ export interface LoanScheduleSummary {
   unpaidPrincipal: number;
   /** سود متناظر اقساط پرداخت‌شدهٔ اعلامی */
   paidProfitPortion: number;
-  /** معوق تا روز بررسی ماه گزارش (اقساط سررسیدگذشتهٔ فراتر از شمار اعلامی) */
+  /** معوق تا روز بررسی = جمع ماندهٔ قسط‌هایی که سررسیدشان گذشته */
   overdueAmount: number;
+  /** ریز همان معوق: هر قسط با شماره، سررسید و ماندهٔ خودش */
+  overdueRows: InstallmentState[];
   /** قسطِ سررسیدِ ماه گزارش (نه وصول واقعی) — مثل ستون K شیت ۰۹ و ستون F شیت ۰۴ اکسل */
   dueInMonth: number;
   /** سررسید قسط آخر */
@@ -531,7 +634,6 @@ export function loanSchedule(loan: Loan, year: number, month: number, today: ISO
   const perPrincipal = loan.installments > 0 ? loan.principal / loan.installments : 0;
   const perProfit = loan.installments > 0 ? loan.profit / loan.installments : 0;
 
-  const remainingCount = Math.max(0, loan.installments - loan.paidInstallments);
   const remainingTotal = loanRemainingAmount(loan);
   // سهم اصل از طلب باقی‌مانده (با همان نسبت اصل به کل قسط)
   const unpaidPrincipal = installment > 0 ? remainingTotal * (perPrincipal / installment) : 0;
@@ -542,22 +644,22 @@ export function loanSchedule(loan: Loan, year: number, month: number, today: ISO
   const cmp = compareYearMonth(year, month, t.jy, t.jm);
   const reviewDay = cmp < 0 ? jalaliMonthDays(year, month) : cmp === 0 ? t.jd : 0;
 
-  let dueCountUpToReview = 0;
+  const overdueRows: InstallmentState[] = [];
+  const planned = isLoanPlanned(loan);
   let dueInMonth = 0;
   let lastDue: LoanScheduleSummary['lastDue'] = null;
-  for (let n = 1; n <= loan.installments; n += 1) {
-    const due = installmentDueJalali(loan, n);
+  for (const st of installmentStates(loan)) {
+    const { due } = st;
     if (!due) continue;
     lastDue = due;
+    if (planned) continue; // وام پرداخت‌نشده نه قسط سررسیددار دارد نه معوق
     const dueCmp = compareYearMonth(due.jy, due.jm, year, month);
-    if (dueCmp === 0) dueInMonth += installment;
+    if (dueCmp === 0) dueInMonth += st.amount;
     // قاعده: قسطی که امروز سررسید شده، تا فردا معوق نیست؛ از روز بعد معوق است
-    if (dueCmp < 0 || (dueCmp === 0 && (cmp < 0 || (cmp === 0 && due.jd < reviewDay)))) {
-      dueCountUpToReview += 1;
-    }
+    const past = dueCmp < 0 || (dueCmp === 0 && (cmp < 0 || (cmp === 0 && due.jd < reviewDay)));
+    if (past && st.remaining > 0) overdueRows.push(st);
   }
-
-  const overdueAmount = Math.max(0, Math.min(loan.installments, dueCountUpToReview) - loan.paidInstallments) * installment;
+  const overdueAmount = overdueRows.reduce((sum, st) => sum + st.remaining, 0);
 
   return {
     installment,
@@ -565,6 +667,7 @@ export function loanSchedule(loan: Loan, year: number, month: number, today: ISO
     unpaidPrincipal,
     paidProfitPortion,
     overdueAmount,
+    overdueRows,
     dueInMonth,
     lastDue,
   };
@@ -583,6 +686,8 @@ export interface LoanReportRow {
 
 export interface LoanReport {
   rows: LoanReportRow[];
+  /** وام‌های برنامه‌ریزی‌شده (هنوز پرداخت‌نشده) — در هیچ جمعی نیستند */
+  plannedRows: LoanReportRow[];
   /** جمع اصل وام‌های پرداختی */
   principalTotal: number;
   /** جمع قراردادها (اصل + سود) */
@@ -601,7 +706,7 @@ export interface LoanReport {
 
 export function loanReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): LoanReport {
   // وام‌های تسویه‌شده/فسخ‌شده در «سابقهٔ وام‌ها» می‌مانند؛ این گزارش فقط وام‌های فعال است
-  const rows: LoanReportRow[] = data.loans.filter((l) => (l.status ?? 'active') === 'active').map((loan) => {
+  const all: LoanReportRow[] = data.loans.filter((l) => (l.status ?? 'active') === 'active').map((loan) => {
     const collected = monthReceipts(data.installmentReceipts, loan.id, year, month);
     return {
       loan,
@@ -612,6 +717,9 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
     };
   });
 
+  const rows = all.filter((r) => !isLoanPlanned(r.loan));
+  const plannedRows = all.filter((r) => isLoanPlanned(r.loan));
+
   const sum = (f: (r: LoanReportRow) => number) => rows.reduce((s, r) => s + f(r), 0);
   const collectedThisMonth = data.installmentReceipts
     .filter((rc) => rc.date && inJalaliMonth(rc.date, year, month))
@@ -620,6 +728,7 @@ export function loanReport(data: AppData, year: number, month: number, today: IS
   // وامِ داده‌شدهٔ صندوق جدا جمع نمی‌شود: همان وام ۱۹ است و خودش در ردیف‌های وام‌ها شمرده شده (جلوگیری از دوبارهٔ شمارش)
   return {
     rows,
+    plannedRows,
     principalTotal: sum((r) => r.loan.principal),
     contractsTotal: sum((r) => r.loan.principal + r.loan.profit),
     remainingTotal: sum((r) => r.schedule.remainingTotal),
@@ -664,7 +773,7 @@ export const LOAN_STATE_LABELS: Record<LoanState, string> = {
 
 /** وضعیت وام در ماه گزارش: تسویه‌شده (همهٔ اقساط) · عقب‌افتاده (معوق تا روز بررسی) · جاری */
 export function loanStateFor(loan: Loan, year: number, month: number, today: ISODate = todayISO()): LoanState {
-  if (loan.paidInstallments >= loan.installments) return 'settled';
+  if (loanRemainingAmount(loan) <= 0) return 'settled';
   return loanSchedule(loan, year, month, today).overdueAmount > 0 ? 'overdue' : 'active';
 }
 
@@ -688,7 +797,7 @@ export function overdueDeposits(data: AppData, today: ISODate = todayISO()): Ove
       if (!memberActiveInMonth(member, y, m)) continue;
       const due = dueOfMember(data.settings, member, y, m);
       const paid = paidOfMember(data.payments, member.id, y, m);
-      const shortage = shortageOf(due, paid);
+      const shortage = recordedShortage(data.settings, data.payments, member, y, m);
       if (shortage > 0) rows.push({ member, year: y, month: m, due, paid, shortage });
     }
     m += 1;
@@ -913,6 +1022,12 @@ export interface InstallmentRow {
   /** سررسید قسط (شمسی) */
   due: { jy: number; jm: number; jd: number };
   amount: number;
+  /** ماندهٔ همین قسط پس از وصول‌های جزئی */
+  remaining: number;
+  /** جمع وصول ثبت‌شدهٔ همین قسط */
+  received: number;
+  /** قسط قبلیِ تأییدشده (بدون تاریخ و رسید) */
+  previous: boolean;
   status: InstallmentStatus;
 }
 
@@ -922,12 +1037,10 @@ export function installmentSchedule(
   today: ISODate = todayISO(),
   receipts: InstallmentReceipt[] = [],
 ): InstallmentRow[] {
-  const amount = loanInstallment(loan);
-  const paidCount = effectivePaidInstallments(loan, receipts);
   const t = isoToJalali(today);
   const rows: InstallmentRow[] = [];
-  for (let n = 1; n <= loan.installments; n += 1) {
-    const due = installmentDueJalali(loan, n);
+  const planned = isLoanPlanned(loan);
+  for (const { n, due, amount, remaining, received, previous } of installmentStates(loan, receipts)) {
     if (!due) continue;
     const cmp = compareYearMonth(due.jy, due.jm, t.jy, t.jm);
     const isPast = cmp < 0 || (cmp === 0 && due.jd <= t.jd);
@@ -935,7 +1048,10 @@ export function installmentSchedule(
       n,
       due,
       amount,
-      status: n <= paidCount ? 'paid' : isPast ? 'due' : 'upcoming',
+      remaining,
+      received,
+      previous,
+      status: remaining <= 0 ? 'paid' : isPast && !planned ? 'due' : 'upcoming',
     });
   }
   return rows;
@@ -982,50 +1098,199 @@ export interface FundBalanceReport {
   nextMonthExpectedEnd: number;
 }
 
+/** جمع واریزی واقعی یک عضو = پایه + همهٔ واریزهای تأییدشده، بدون محدودیت تاریخ */
+export function memberTotalDeposits(data: AppData, member: Member): number {
+  const base = member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
+  return base + data.payments.reduce((s, p) => (p.memberId === member.id && p.review === 'confirmed' ? s + p.amount : s), 0);
+}
+
 /**
- * وضعیت «هر سهم» تا ماه انتخابی — منبع واحد برای کارت موجودی و گزارش اعضا.
- * - واریزی هر سهم = پایه + ماهانه × (۱ + ماه‌های پس از آذر)  (آذر = صفر)
- * - ارزش هر سهم = (موجودی حساب + طلب اقساط باقی‌مانده) ÷ کل سهم‌ها — بدون کسر هزینه‌ها
- * - سود هر سهم = ارزش هر سهم − واریزی هر سهم
+ * بررسی یک وصول پیش از ثبت: error جلوی ثبت را می‌گیرد؛ warnings فقط نشان داده می‌شوند و داده بی‌اجازه عوض نمی‌شود.
+ * pickedName = نامی که کاربر جدا از کد وام انتخاب کرده (برای هشدار ناسازگاری).
+ */
+export function checkInstallmentReceipt(
+  data: AppData,
+  input: { loanId: string; installmentNo?: number | null; date: ISODate | null; amount: number; trackingNumber: string | null },
+  editingId?: string,
+  pickedName?: string | null,
+): { error: string | null; warnings: string[] } {
+  const fail = (error: string) => ({ error, warnings: [] });
+  const loan = data.loans.find((l) => l.id === input.loanId);
+  if (!loan) return fail('انتخاب وام لازم است.');
+  if (isLoanPlanned(loan)) return fail('این وام هنوز پرداخت نشده است؛ اول «پرداخت شد» را برای خود وام ثبت کنید.');
+  if (!(input.amount > 0)) return fail('مبلغ وصول را درست وارد کنید.');
+  if (!input.date) return fail('تاریخ واقعی پرداخت لازم است.');
+  if (input.date > todayISO()) return fail('تاریخ پرداخت نمی‌تواند در آینده باشد.');
+  const n = input.installmentNo ?? 0;
+  if (!Number.isInteger(n) || n < 1 || n > loan.installments) return fail(`شمارهٔ قسط باید بین ۱ تا ${loan.installments} باشد.`);
+
+  const others = data.installmentReceipts.filter((r) => r.id !== editingId);
+  const warnings: string[] = [];
+  if (pickedName && pickedName !== loan.borrowerName) warnings.push(`نام و کد ناسازگارند: ${loan.id} به نام «${loan.borrowerName}» است، نه «${pickedName}».`);
+  if (n <= confirmedPreviousCount(loan)) warnings.push('این قسط جزو «اقساط قبلی تأییدشده» است و قبلاً پرداخت‌شده حساب شده.');
+  const amount = installmentAmount(loan, n);
+  const already = others.filter((r) => r.loanId === loan.id && r.installmentNo === n).reduce((s, r) => s + r.amount, 0);
+  if (already > 0) warnings.push(`برای همین قسط قبلاً ${already.toLocaleString('en-US')} ریال ثبت شده است؛ تکراری نباشد.`);
+  if (already + input.amount > amount) warnings.push(`جمع وصول از مبلغ قسط (${amount.toLocaleString('en-US')} ریال) بیشتر می‌شود.`);
+  if (input.trackingNumber && others.some((r) => r.trackingNumber === input.trackingNumber)) warnings.push('این شمارهٔ رسید قبلاً برای وصول دیگری ثبت شده است.');
+  if (data.settings.bankBaseDate && input.date > data.settings.bankBaseDate && !input.trackingNumber) {
+    warnings.push('بدون شمارهٔ رسید یا عکس فیش، این وصول طلب را کم می‌کند ولی به نقدِ تأییدشده اضافه نمی‌شود.');
+  }
+  return { error: null, warnings };
+}
+
+/** آیا وصول قسط سند دارد؟ (شناسهٔ رسید یا عکس فیش) — فقط این‌ها ورودیِ تأییدشدهٔ بانک‌اند */
+export function isVerifiedReceipt(r: InstallmentReceipt): boolean {
+  return !!r.trackingNumber || !!r.receiptImage;
+}
+
+export interface FundPosition {
+  /** ماندهٔ اعلامی بانک در تاریخ مبنا */
+  bankBase: number;
+  bankBaseDate: ISODate | null;
+  depositsAfterBase: number;
+  installmentsAfterBase: number;
+  expensesAfterBase: number;
+  loansPaidAfterBase: number;
+  /** وجه نقد داخل حساب */
+  cash: number;
+  /** طلب قراردادی اقساط (نقد نیست؛ بدون وام‌های برنامه‌ریزی‌شده) */
+  receivables: number;
+  /** دارایی محاسباتی = نقد + طلب */
+  assets: number;
+  /** جمع واریزی واقعی اعضای فعال */
+  totalDeposits: number;
+  totalShares: number;
+  activeMembers: number;
+  /** دارایی − واریزی‌ها */
+  surplus: number;
+  /** سود محاسباتی هر سهم (گردشده به ریال) */
+  profitPerShare: number;
+  plannedLoanCount: number;
+  plannedLoanPrincipal: number;
+  /** ردیف‌هایی که به‌خاطر نبود تاریخ/سند در نقد نیامده‌اند و باید تکمیل شوند */
+  skipped: { deposits: number; receipts: number; expenses: number };
+}
+
+/**
+ * موجودی و سود سهم — منبع واحد همهٔ صفحه‌ها (شیت «۰۹-موجودی حساب»):
+ * نقد = ماندهٔ بانک در تاریخ مبنا + ورودی‌های تأییدشدهٔ بعد از آن − هزینه‌های بعد از آن − اصل وام‌های واقعاً پرداخت‌شدهٔ بعد از آن.
+ * سود محاسباتی هر سهم = (نقد + طلب اقساط − کل واریزی واقعی اعضا) ÷ تعداد سهم فعال.
+ * بدون تاریخ مبنا، ماندهٔ دستی همان نقد است و هیچ گردشی به آن اضافه نمی‌شود.
+ */
+export function fundPosition(data: AppData, today: ISODate = todayISO()): FundPosition {
+  const { settings } = data;
+  const base = settings.bankBaseDate ?? null;
+  const inRange = (d: ISODate | null) => !!base && !!d && d > base && d <= today;
+  const skipped = { deposits: 0, receipts: 0, expenses: 0 };
+  let depositsAfterBase = 0;
+  let installmentsAfterBase = 0;
+  let expensesAfterBase = 0;
+  let loansPaidAfterBase = 0;
+  if (base) {
+    const bj = isoToJalali(base);
+    for (const p of data.payments) {
+      if (p.review !== 'confirmed') continue;
+      if (inRange(p.depositDate)) depositsAfterBase += p.amount;
+      // فقط ماه‌های بعد از ماهِ مبنا مشکوک‌اند؛ ماه‌های قبل در ماندهٔ مبنا لحاظ شده‌اند
+      else if (!p.depositDate && compareYearMonth(p.year, p.month, bj.jy, bj.jm) > 0) skipped.deposits += 1;
+    }
+    for (const r of data.installmentReceipts) {
+      if (r.date && !inRange(r.date)) continue;
+      if (r.date && isVerifiedReceipt(r)) installmentsAfterBase += r.amount;
+      else skipped.receipts += 1;
+    }
+    for (const e of data.expenses) {
+      if (inRange(e.date)) expensesAfterBase += e.amount;
+      else if (!e.date) skipped.expenses += 1;
+    }
+    for (const l of data.loans) if (!isLoanPlanned(l) && inRange(l.disbursedAt)) loansPaidAfterBase += l.principal;
+  }
+  const active = data.members.filter((m) => m.status === 'active');
+  const totalShares = active.reduce((s, m) => s + m.shares, 0);
+  const totalDeposits = active.reduce((s, m) => s + memberTotalDeposits(data, m), 0);
+  const openLoans = data.loans.filter((l) => (l.status ?? 'active') === 'active');
+  const planned = openLoans.filter(isLoanPlanned);
+  const receivables = openLoans.reduce((s, l) => (isLoanPlanned(l) ? s : s + loanRemainingAmount(l, data.installmentReceipts)), 0);
+  const cash = settings.announcedAccountBalance + depositsAfterBase + installmentsAfterBase - expensesAfterBase - loansPaidAfterBase;
+  const assets = cash + receivables;
+  const surplus = assets - totalDeposits;
+  return {
+    bankBase: settings.announcedAccountBalance,
+    bankBaseDate: base,
+    depositsAfterBase,
+    installmentsAfterBase,
+    expensesAfterBase,
+    loansPaidAfterBase,
+    cash,
+    receivables,
+    assets,
+    totalDeposits,
+    totalShares,
+    activeMembers: active.length,
+    surplus,
+    profitPerShare: totalShares > 0 ? Math.round(surplus / totalShares) : 0,
+    plannedLoanCount: planned.length,
+    plannedLoanPrincipal: planned.reduce((s, l) => s + l.principal, 0),
+    skipped,
+  };
+}
+
+/** سود محاسباتی n سهم — گردکردن فقط یک‌بار و در پایان، تا خطای ریالی چندبرابر نشود */
+export function profitOfShares(surplus: number, totalShares: number, shares: number): number {
+  return totalShares > 0 ? Math.round((surplus * shares) / totalShares) : 0;
+}
+
+/**
+ * وضعیت «هر سهم» تا ماه انتخابی — منبع واحد کارت موجودی و گزارش اعضا.
+ * - contrib = مبلغ «مقرر» تجمعی هر سهم تا ماه انتخابی (واریزی واقعی نیست)
+ * - netProfit = سود محاسباتی هر سهم؛ به ماه انتخابی وابسته نیست
+ * - value = مقرر + سود (خانهٔ F9 شیت ۰۹)
  */
 export function perSharePosition(data: AppData, year: number, month: number, today: ISODate = todayISO()) {
-  const report = fundBalanceReport(data, ERA_START.year, ERA_START.month, today);
-  const totalShares = data.members.reduce((s, m) => s + m.shares, 0);
-  const activeMembers = data.members.filter((m) => m.status === 'active').length;
-  const monthsSinceAzar = Math.max(0, year * 12 + month - (ERA_START.year * 12 + ERA_START.month));
-  const contrib = data.settings.basePerShareUntilAban1405 + data.settings.monthlyRatePerShare * (1 + monthsSinceAzar);
-  const value = totalShares > 0 ? Math.round((report.announcedBalance + report.remainingInstallmentsTotal) / totalShares) : 0;
-  const netProfit = value - contrib;
-  return { totalShares, activeMembers, contrib, value, netProfit };
+  const p = fundPosition(data, today);
+  const contrib = scheduledPerShareThrough(data.settings, year, month);
+  return { totalShares: p.totalShares, activeMembers: p.activeMembers, surplus: p.surplus, contrib, netProfit: p.profitPerShare, value: contrib + p.profitPerShare };
 }
 
 /** خلاصهٔ کل صندوق برای اعضا (بدون نام یا جزئیات هیچ عضوی) */
 export function fundSummaryOf(data: AppData, today: ISODate = todayISO()): FundSummary {
-  const p = perSharePosition(data, ERA_START.year, ERA_START.month, today);
-  return { totalShares: p.totalShares, activeMembers: p.activeMembers, value: p.value, asOf: today };
+  const p = fundPosition(data, today);
+  return {
+    totalShares: p.totalShares,
+    activeMembers: p.activeMembers,
+    value: p.totalShares > 0 ? Math.round(p.assets / p.totalShares) : 0,
+    surplus: p.surplus,
+    asOf: today,
+  };
 }
 
 /** «هر سهم» برای عضو: همان فرمول perSharePosition، با خلاصهٔ صندوق به‌جای کل داده */
-export function perSharePositionFromSummary(summary: FundSummary, settings: FundSettings, year: number, month: number) {
-  const monthsSinceAzar = Math.max(0, year * 12 + month - (ERA_START.year * 12 + ERA_START.month));
-  const contrib = settings.basePerShareUntilAban1405 + settings.monthlyRatePerShare * (1 + monthsSinceAzar);
-  const value = summary.value;
-  return { totalShares: summary.totalShares, activeMembers: summary.activeMembers, contrib, value, netProfit: value - contrib };
+export function perSharePositionFromSummary(summary: FundSummary | null | undefined, settings: FundSettings, year: number, month: number) {
+  const contrib = scheduledPerShareThrough(settings, year, month);
+  const totalShares = summary?.totalShares ?? 0;
+  const surplus = summary?.surplus ?? 0;
+  const netProfit = profitOfShares(surplus, totalShares, 1);
+  return { totalShares, activeMembers: summary?.activeMembers ?? 0, surplus, contrib, netProfit, value: contrib + netProfit };
 }
 
 export function fundBalanceReport(data: AppData, year: number, month: number, today: ISODate = todayISO()): FundBalanceReport {
   const loans = loanReport(data, year, month, today);
-  const announcedBalance = data.settings.announcedAccountBalance;
+  const position = fundPosition(data, today);
+  const announcedBalance = position.cash;
   const expensesTotal = data.expenses.reduce((s, e) => s + e.amount, 0);
+  // با تاریخ مبنا، هزینه یک‌بار از نقد کم شده و دوباره کم نمی‌شود
+  const expensesOutside = position.bankBaseDate ? 0 : expensesTotal;
+  const paidOut = data.loans.filter((l) => !isLoanPlanned(l));
 
-  const unpaidPrincipalTotal = data.loans.reduce((s, l) => s + loanSchedule(l, year, month, today).unpaidPrincipal, 0);
-  const paidProfitPortionTotal = data.loans.reduce((s, l) => s + loanSchedule(l, year, month, today).paidProfitPortion, 0);
+  const unpaidPrincipalTotal = paidOut.reduce((s, l) => s + loanSchedule(l, year, month, today).unpaidPrincipal, 0);
+  const paidProfitPortionTotal = paidOut.reduce((s, l) => s + loanSchedule(l, year, month, today).paidProfitPortion, 0);
 
   // ماه بعد (شمسی)
   const nm = addJalaliMonths({ jy: year, jm: month, jd: 1 }, 1);
-  const nextMonthDue = data.loans.reduce((s, l) => s + loanSchedule(l, nm.jy, nm.jm, today).dueInMonth, 0);
+  const nextMonthDue = paidOut.reduce((s, l) => s + loanSchedule(l, nm.jy, nm.jm, today).dueInMonth, 0);
   const nextMonthShares = data.members.filter((m) => memberActiveInMonth(m, nm.jy, nm.jm)).reduce((s, m) => s + m.shares, 0);
-  const nextMonthDepositsExpected = nextMonthShares * data.settings.monthlyRatePerShare;
+  const nextMonthDepositsExpected = nextMonthShares * rateOf(data.settings, nm.jy, nm.jm);
   const plannedExpenseNextMonth = data.settings.plannedExpenseNextMonth;
   const fundLoanInstallmentNextMonth = fundLoanDueInMonth(data.settings, nm.jy, nm.jm);
 
@@ -1033,21 +1298,21 @@ export function fundBalanceReport(data: AppData, year: number, month: number, to
     announcedBalance,
     remainingInstallmentsTotal: loans.remainingTotal,
     // سود کل قراردادهای وام‌ها (وامِ داده‌شدهٔ صندوق جدا حساب نمی‌شود — همان وام ۱۹ است)
-    totalProfitContracts: data.loans.reduce((s, l) => s + l.profit, 0),
+    totalProfitContracts: paidOut.reduce((s, l) => s + l.profit, 0),
     paidProfitPortionTotal,
     unpaidPrincipalTotal,
     expensesTotal,
-    balancePlusReceivables: announcedBalance + unpaidPrincipalTotal - expensesTotal,
-    netBalance: announcedBalance - expensesTotal,
-    grossBalance: announcedBalance - expensesTotal + loans.remainingTotal,
-    accountIfAllRemainingArrive: announcedBalance + loans.remainingTotal - expensesTotal,
+    balancePlusReceivables: announcedBalance + unpaidPrincipalTotal - expensesOutside,
+    netBalance: announcedBalance - expensesOutside,
+    grossBalance: announcedBalance - expensesOutside + loans.remainingTotal,
+    accountIfAllRemainingArrive: announcedBalance + loans.remainingTotal - expensesOutside,
     nextMonthDepositsExpected,
     nextMonthInstallmentsDue: nextMonthDue,
     plannedExpenseNextMonth,
     fundLoanInstallmentNextMonth,
     fundLoanRemainingTotal: fundLoanRemainingTotal(data.settings),
     // مانده − هزینه‌ها + واریز اعضا + اقساط سررسید − هزینهٔ برنامه‌ای (بدهی صندوق حذف شده؛ قسط‌ها را مدیر دستی ثبت می‌کند)
-    nextMonthExpectedEnd: announcedBalance - expensesTotal + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth,
+    nextMonthExpectedEnd: announcedBalance - expensesOutside + nextMonthDepositsExpected + nextMonthDue - plannedExpenseNextMonth,
   };
 }
 
@@ -1117,7 +1382,7 @@ export function cashReconciliation(data: AppData, today: ISODate = todayISO()): 
   const collectedWithReceipt = data.installmentReceipts.reduce((sum, r) => sum + r.amount, 0);
   // طبق مدل «دارایی صندوق»: تنها سودِ اقساط پرداخت‌شده (اقلام اعلامی) رشد مانده است؛
   // اصل قسط‌های برگشتی تبدیل دارایی (طلب ← نقد) است و دوباره حساب نمی‌شود.
-  const profitPortionPaid = data.loans.reduce((sum, l) => {
+  const profitPortionPaid = data.loans.filter((l) => !isLoanPlanned(l)).reduce((sum, l) => {
     const perProfit = l.installments > 0 ? l.profit / l.installments : 0;
     return sum + l.paidInstallments * perProfit;
   }, 0);
@@ -1135,7 +1400,7 @@ export function cashReconciliation(data: AppData, today: ISODate = todayISO()): 
     }
   }
   const computed = openingFromMembers + depositsConfirmed + profitPortionPaid - expenses - bankPaid;
-  const announced = data.settings.announcedAccountBalance;
+  const announced = fundPosition(data, today).cash;
   return {
     openingFromMembers,
     depositsConfirmed,
@@ -1155,7 +1420,7 @@ export function cashThisMonthReport(data: AppData, year: number, month: number, 
   const balance = fundBalanceReport(data, year, month, today);
 
   const loansDisbursedThisMonth = data.loans
-    .filter((l) => l.disbursedAt && inJalaliMonth(l.disbursedAt, year, month))
+    .filter((l) => l.disbursedAt && !isLoanPlanned(l) && inJalaliMonth(l.disbursedAt, year, month))
     .reduce((s, l) => s + l.principal, 0);
   // طبق شیت ۰۹ اکسل (F6): همهٔ هزینه‌های ثبت‌شده، خارج از ماندهٔ اعلامی
   const expensesTotal = data.expenses.reduce((s, e) => s + e.amount, 0);

@@ -76,12 +76,12 @@ export default function FundTransactionsScreen() {
               setTxMonth(m);
             }}
           />
-          <InfoRow label="موجودی ابتدای ماه" value=<Money value={selSummary.start} /> />
+          <InfoRow label="سرمایه و سود وصول‌شده — ابتدای ماه" value=<Money value={selSummary.start} /> />
           <InfoRow label="واریز تأییدشده" value=<Money value={selSummary.deposits} /> />
           <InfoRow label="سود اقساط وصول‌شده" value=<Money value={selSummary.profit} /> />
           <InfoRow label="هزینه‌ها" value=<Money value={selSummary.expenses} /> tone={theme.danger} />
           <InfoRow label="اقساط بانک پرداخت‌شده" value=<Money value={selSummary.bankPaid} /> tone={theme.danger} />
-          <InfoRow label="موجودی پایان ماه" value=<Money value={selSummary.end} /> strong tone={theme.primary} />
+          <InfoRow label="سرمایه و سود وصول‌شده — پایان ماه" value=<Money value={selSummary.end} /> strong tone={theme.primary} />
           <SectionTitle>ردیف‌های {JALALI_MONTHS[txMonth - 1]} {toFaDigits(txYear)}</SectionTitle>
           {selRows.length === 0 ? (
             <ThemedText type="small" themeColor="textSecondary">تراکنشی برای این ماه ثبت نشده است.</ThemedText>
@@ -97,12 +97,15 @@ export default function FundTransactionsScreen() {
                   {r.balanceDelta === 0 ? '—' : `${r.balanceDelta > 0 ? '+' : '−'} ${formatRial(Math.abs(r.balanceDelta))}`}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={{ width: '100%' }}>
-                  {r.dateLabel} · موجودی بعد از ردیف: {formatRial(r.balanceAfter)}
+                  {r.dateLabel} · جمع بعد از ردیف: {formatRial(r.balanceAfter)}
                 </ThemedText>
               </View>
             ))
           )}
-          <InfoRow label="موجودی کل صندوق (تا امروز)" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
+          <ThemedText type="small" themeColor="textSecondary">
+            این دفتر جمع سرمایهٔ اعضا و سود اقساط وصول‌شده را نشان می‌دهد؛ پول داخل بانک یا دارایی محاسباتی نیست (آن‌ها در «موجودی» هستند).
+          </ThemedText>
+          <InfoRow label="سرمایه و سود وصول‌شده (تا امروز)" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
           <AppButton label="📖 همهٔ تراکنش‌ها (همهٔ ماه‌ها)" variant="secondary" onPress={() => setLedgerOpen(true)} />
           <AppButton
             label="📊 خروجی اکسل تراکنش‌ها"
@@ -163,7 +166,7 @@ export default function FundTransactionsScreen() {
               <InfoRow label="سودِ اقساط وصول‌شده" value=<Money value={fundTx.totals.profitCollected} /> />
               <InfoRow label="هزینه‌ها" value=<Money value={fundTx.totals.expenses} /> tone={theme.danger} />
               <InfoRow label="اقساط بانکِ پرداخت‌شده" value=<Money value={fundTx.totals.bankPaid} /> tone={theme.danger} />
-              <InfoRow label="موجودی کل" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
+              <InfoRow label="سرمایه و سود وصول‌شده" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
             </View>
           </ScrollView>
         </SafeAreaView>
@@ -175,14 +178,14 @@ export default function FundTransactionsScreen() {
 const styles = StyleSheet.create({
   modalContainer: { flex: 1 },
   modalHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: Spacing.three,
     gap: Spacing.two,
   },
   ledgerMonth: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.one,
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.two,
@@ -190,7 +193,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.two,
   },
   ledgerRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.one,
     paddingVertical: Spacing.one,
@@ -208,7 +211,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   infoRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: Spacing.two,

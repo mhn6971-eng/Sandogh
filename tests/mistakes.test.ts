@@ -57,13 +57,14 @@ test('واریزی کامل: هیچ خطای واریزی نمی‌دهد', () =
   assert.equal(items.filter((i) => i.category === 'payment' && i.severity === 'error').length, 0);
 });
 
-test('ماه گذشته بدون واریزی: خطا با ماه مشخص', () => {
+test('ماه گذشته بدون واریزی: فقط اطلاع، بدون مبلغ کسری', () => {
   const items = findMistakes(base(), TODAY_DEY);
   const missing = items.filter((i) => i.title === '۱ واریزی این ماه ثبت نشده');
   assert.equal(missing.length, 1);
   assert.equal(missing[0].year, 1405);
   assert.equal(missing[0].month, 9);
-  assert.equal(missing[0].amount, 2000);
+  assert.equal(missing[0].amount, null);
+  assert.equal(missing[0].severity, 'info');
   assert.equal(missing[0].route, '/payments');
 });
 
@@ -146,7 +147,7 @@ test('کد عضو تکراری: خطا', () => {
   assert.ok(items.some((i) => i.title === 'کد عضو تکراری'));
 });
 
-test('چند عضوِ جاافتاده در یک ماه: یک مورد با جمع مبلغ (نه یک مورد برای هر نفر)', () => {
+test('چند عضوِ جاافتاده در یک ماه: یک مورد (نه یک مورد برای هر نفر)', () => {
   const twoMembers = base({
     members: [
       { ...base().members[0] },
@@ -154,9 +155,9 @@ test('چند عضوِ جاافتاده در یک ماه: یک مورد با جم
     ] as never,
   });
   const items = findMistakes(twoMembers, TODAY_DEY).filter((i) => i.year === 1405 && i.month === 9 && i.category === 'payment');
-  const missing = items.filter((i) => i.severity === 'error');
+  const missing = items.filter((i) => i.severity === 'info');
   assert.equal(missing.length, 1);
-  assert.equal(missing[0].amount, 4000);
+  assert.equal(missing[0].amount, null);
   assert.ok(missing[0].title.startsWith('۲ '));
 });
 

@@ -15,14 +15,14 @@ test('گزارش: بدون عقب‌افتادگی پیام «همه به‌مو
 test('گزارش: عضو با کسری واریز نام و مبلغ را نشان می‌دهد', () => {
   const data = {
     members: [{ id: 'm1', fullName: 'علی تست', code: 'A1', shares: 1, status: 'active', joinedAt: '2026-01-01', username: 'ali' }],
-    payments: [],
+    payments: [{ id: 'p1', memberId: 'm1', year: 1405, month: 9, amount: 400, review: 'confirmed' }],
     loans: [],
     installmentReceipts: [],
     settings: { monthlyRatePerShare: 1000, lockedMonths: [] },
   } as never;
   const text = buildDailyReport(data, '2026-12-16');
   assert.match(text, /علی تست \(کد A1\)/);
-  assert.match(text, /۱٬۰۰۰ ریال/);
+  assert.match(text, /۶۰۰ ریال/);
   assert.doesNotMatch(text, /ریال ریال/);
 });
 
@@ -30,7 +30,8 @@ test('گزارش: جمع‌بندی ماه‌به‌ماه و پیام‌های 
   const members = Array.from({ length: 80 }, (_, i) => ({
     id: `m${i}`, fullName: `عضو شمارهٔ ${i}`, code: `C${i}`, shares: 1, status: 'active', joinedAt: '2026-01-01', username: `u${i}`,
   }));
-  const data = { members, payments: [], loans: [], installmentReceipts: [], settings: { monthlyRatePerShare: 1000, lockedMonths: [] } } as never;
+  const payments = members.map((m) => ({ id: `p-${m.id}`, memberId: m.id, year: 1405, month: 9, amount: 400, review: 'confirmed' }));
+  const data = { members, payments, loans: [], installmentReceipts: [], settings: { monthlyRatePerShare: 1000, lockedMonths: [] } } as never;
   const chunks = buildDailyReportChunks(data, '2026-12-16');
   assert.ok(chunks.length > 1);
   const all = chunks.join('\n');

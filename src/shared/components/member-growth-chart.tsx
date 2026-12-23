@@ -143,8 +143,8 @@ export function MemberGrowthChart({ points, width = 320 }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: 'stretch' },
-  legendRow: { flexDirection: 'row-reverse', gap: 14, marginBottom: 6 },
-  legendItem: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5 },
+  legendRow: { flexDirection: 'row', gap: 14, marginBottom: 6 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendLine: { width: 14, height: 3, borderRadius: 2 },
   legendLabel: { fontSize: 11 },

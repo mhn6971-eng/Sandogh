@@ -1,0 +1,752 @@
+/**
+ * درون‌ریزی و خروجی فایل اکسل ۱۱ شیتی صندوق (خالص — قابل آزمون).
+ * درون‌ریزی دو مرحله دارد: خواندن + فهرست اختلاف‌ها، و بعد ساخت دادهٔ تازه فقط از بخش‌های تأییدشده.
+ * هیچ رکوردی حذف نمی‌شود، خانهٔ خالی اکسل چیزی را پاک نمی‌کند و تاریخ یا رسید ساخته نمی‌شود.
+ */
+
+import {
+  confirmedPreviousCount,
+  fundPosition,
+  installmentStates,
+  isLoanPlanned,
+  loanInstallment,
+  loanReport,
+  memberTotalDeposits,
+  profitOfShares,
+  rateOf,
+  recordedShortage,
+  scheduledPerShareThrough,
+  dueOfMember,
+  ERA_START,
+  installmentAmount,
+  withReceiptPaidCounts,
+  withStoredPaidCounts,
+} from './calc';
+import type { AppData, Expense, InstallmentReceipt, Loan, Member, MonthlyRateChange, Payment, SourceRef } from './types';
+import { isoToJalali, JALALI_MONTHS, parseJalaliInput, type ISODate } from '@/shared/utils/jalali';
+import type { XlsxOutSheet, XlsxSheet, XlsxValue } from '@/shared/utils/xlsx';
+
+export type ImportSection = 'members' | 'deposits' | 'loans' | 'receipts' | 'expenses' | 'bank' | 'rates';
+
+export const IMPORT_SECTION_LABELS: Record<ImportSection, string> = {
+  members: 'اعضا',
+  deposits: 'واریز ماهیانه',
+  loans: 'وام‌ها',
+  receipts: 'پرداخت اقساط',
+  expenses: 'هزینه‌ها',
+  bank: 'موجودی حساب',
+  rates: 'نرخ مقرر',
+};
+
+/** error = آن ردیف وارد نمی‌شود · warning = وارد می‌شود ولی باید بررسی شود */
+export interface ImportIssue {
+  level: 'error' | 'warning';
+  where: string;
+  text: string;
+}
+
+export interface ImportDiff {
+  section: ImportSection;
+  kind: 'add' | 'change' | 'same' | 'app-only';
+  title: string;
+  details: string[];
+}
+
+interface DraftMember extends Pick<Member, 'code' | 'fullName' | 'shares' | 'phone' | 'nationalId'> {
+  accountNumber: string;
+  cardNumber: string;
+  sheba: string;
+  source: SourceRef;
+}
+interface DraftDeposit extends Pick<Payment, 'year' | 'month' | 'amount' | 'depositDate'> {
+  code: string;
+  receiptPath: string;
+  source: SourceRef;
+}
+type DraftLoan = Pick<Loan, 'id' | 'borrowerName' | 'borrowerType' | 'principal' | 'profit' | 'installments' | 'disbursedAt' | 'paidInstallments' | 'notes'> & {
+  memberCode: string | null;
+  closedAt: ISODate | null;
+  source: SourceRef;
+};
+type DraftReceipt = Pick<InstallmentReceipt, 'loanId' | 'date' | 'amount' | 'trackingNumber' | 'notes'> & { installmentNo: number; source: SourceRef };
+type DraftExpense = Pick<Expense, 'title' | 'amount' | 'date' | 'notes'> & { source: SourceRef };
+
+export interface FundDraft {
+  members: DraftMember[];
+  reservedCodes: string[];
+  deposits: DraftDeposit[];
+  loans: DraftLoan[];
+  receipts: DraftReceipt[];
+  expenses: DraftExpense[];
+  bank: { amount: number; date: ISODate } | null;
+  firstRate: number | null;
+  rateChanges: MonthlyRateChange[];
+  issues: ImportIssue[];
+}
+
+const text = (v: XlsxValue | undefined): string => (v === null || v === undefined ? '' : String(v).trim());
+const fold = (s: string): string => s.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
+const money = (v: number): string => `${v.toLocaleString('en-US')} ریال`;
+const shortDate = (iso: ISODate | null): string => {
+  if (!iso) return '—';
+  const j = isoToJalali(iso);
+  return `${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`;
+};
+
+/** خواندن شیت‌های ورودی (۰۱، ۰۲، ۰۴، ۰۵، ۰۸، ۰۹، ۱۰)؛ شیت‌های گزارشی محاسبه‌ای‌اند و خوانده نمی‌شوند */
+export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
+  const issues: ImportIssue[] = [];
+  const draft: FundDraft = { members: [], reservedCodes: [], deposits: [], loans: [], receipts: [], expenses: [], bank: null, firstRate: null, rateChanges: [], issues };
+
+  const open = (prefix: string, headerCell: string, headerWord: string) => {
+    const sheet = sheets.find((s) => s.name.trim().startsWith(`${prefix}-`));
+    if (!sheet) {
+      issues.push({ level: 'error', where: `شیت ${prefix}`, text: 'این شیت در فایل نیست.' });
+      return null;
+    }
+    if (!fold(text(sheet.cells.get(headerCell))).includes(headerWord)) {
+      issues.push({ level: 'error', where: `${sheet.name} · ${headerCell}`, text: `ساختار شیت با قالب صندوق فرق دارد (انتظار: «${headerWord}»)؛ این شیت خوانده نشد.` });
+      return null;
+    }
+    return sheet;
+  };
+  for (const s of sheets) {
+    for (const e of s.errors.slice(0, 20)) issues.push({ level: 'warning', where: `${s.name} · ${e.cell}`, text: `خطای فرمول در اکسل: ${e.error}` });
+  }
+
+  /** ابزار خواندن یک ردیف؛ هر خطا با نشانی دقیق خانه ثبت می‌شود */
+  const rowReader = (sheet: XlsxSheet, row: number) => {
+    let ok = true;
+    const fail = (col: string, message: string) => {
+      ok = false;
+      issues.push({ level: 'error', where: `${sheet.name} · ${col}${row}`, text: `${message} این ردیف وارد نمی‌شود.` });
+    };
+    const get = (col: string) => sheet.cells.get(`${col}${row}`);
+    const str = (col: string) => text(get(col));
+    return {
+      str,
+      fail,
+      warn: (col: string, message: string) => issues.push({ level: 'warning', where: `${sheet.name} · ${col}${row}`, text: message }),
+      ok: () => ok,
+      source: { sheet: sheet.name, row } as SourceRef,
+      /** عدد صحیح نامنفی؛ خالی = fallback */
+      int: (col: string, label: string, fallback: number | null = null): number => {
+        const raw = str(col);
+        if (!raw && fallback !== null) return fallback;
+        const n = Number(raw.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[,٬\s]/g, ''));
+        if (!raw || !Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+          fail(col, `${label} نامعتبر است («${raw}»).`);
+          return 0;
+        }
+        return n;
+      },
+      date: (col: string, label: string): ISODate | null => {
+        const raw = str(col);
+        if (!raw) return null;
+        const iso = parseJalaliInput(raw);
+        if (!iso) fail(col, `${label} تاریخ شمسی معتبر نیست («${raw}»).`);
+        return iso;
+      },
+    };
+  };
+
+  // ۰۱ — اعضا
+  const s1 = open('01', 'B3', 'کد عضو');
+  const seenCodes = new Set<string>();
+  for (let r = 4; s1 && r <= s1.maxRow; r += 1) {
+    const row = rowReader(s1, r);
+    const code = row.str('B').toUpperCase();
+    const fullName = row.str('C');
+    if ((!code && !fullName) || fold(row.str('A')) === 'جمع') continue;
+    if (!/^N\d{3,}$/.test(code)) {
+      if (fullName) row.fail('B', `کد عضو نامعتبر است («${code}»).`);
+      continue;
+    }
+    if (!fullName) {
+      draft.reservedCodes.push(code);
+      continue;
+    }
+    if (seenCodes.has(code)) row.fail('B', `کد ${code} تکراری است.`);
+    seenCodes.add(code);
+    const shares = row.int('D', 'تعداد سهم');
+    if (row.ok() && shares < 1) row.fail('D', 'تعداد سهم باید مثبت باشد.');
+    if (!row.ok()) continue;
+    draft.members.push({
+      code,
+      fullName,
+      shares,
+      phone: row.str('E'),
+      nationalId: row.str('F'),
+      accountNumber: row.str('G'),
+      cardNumber: row.str('H'),
+      sheba: row.str('I'),
+      source: row.source,
+    });
+  }
+  const codeByName = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  for (const m of draft.members) {
+    const key = fold(m.fullName);
+    if (codeByName.has(key)) ambiguous.add(key);
+    codeByName.set(key, m.code);
+  }
+
+  // ۰۲ — واریز ماهیانه (هر عضو/ماه یک ردیف)
+  const s2 = open('02', 'H5', 'واریزی');
+  const seenMonths = new Set<string>();
+  for (let r = 6; s2 && r <= s2.maxRow; r += 1) {
+    const row = rowReader(s2, r);
+    const name = row.str('C');
+    if (!name) {
+      if (row.str('H')) row.fail('C', 'نام عضو خالی است.');
+      continue;
+    }
+    // ردیفِ انتخاب‌نشده (بدون ماه و مبلغ) واریز نیست و کسری نمی‌سازد
+    if (!row.str('E') && !row.str('F') && !row.str('H')) continue;
+    const key = fold(name);
+    const code = codeByName.get(key);
+    if (!code) row.fail('C', `عضوی با نام «${name}» در شیت ۰۱ نیست.`);
+    else if (ambiguous.has(key)) row.fail('C', `نام «${name}» بین چند عضو مشترک است.`);
+    const month = JALALI_MONTHS.findIndex((m) => m === fold(row.str('E'))) + 1;
+    if (!month) row.fail('E', `ماه نامعتبر است («${row.str('E')}»).`);
+    const year = row.int('F', 'سال');
+    const amount = row.int('H', 'مبلغ واریزی');
+    if (row.ok() && (year < 1300 || year > 1500)) row.fail('F', `سال نامعتبر است («${year}»).`);
+    if (row.ok() && amount === 0) row.fail('H', 'مبلغ واریزی صفر است.');
+    const depositDate = row.date('J', 'تاریخ واریز');
+    const monthKey = `${code}-${year}-${month}`;
+    if (row.ok() && seenMonths.has(monthKey)) row.fail('C', `برای ${name} در ${JALALI_MONTHS[month - 1]} ${year} ردیف تکراری هست.`);
+    if (!row.ok() || !code) continue;
+    seenMonths.add(monthKey);
+    draft.deposits.push({ code, year, month, amount, depositDate, receiptPath: row.str('L'), source: row.source });
+  }
+
+  // ۰۴ — وام‌ها
+  const s4 = open('04', 'A4', 'کد وام');
+  const loanIds = new Map<string, DraftLoan>();
+  for (let r = 5; s4 && r <= s4.maxRow; r += 1) {
+    const row = rowReader(s4, r);
+    const id = row.str('A');
+    if (!id || !row.str('C')) continue;
+    const isMember = fold(row.str('Q')) === 'عضو';
+    const name = isMember ? row.str('R') : row.str('S');
+    if (!name) row.fail(isMember ? 'R' : 'S', 'نام وام‌گیرنده خالی است.');
+    const memberCode = isMember ? (codeByName.get(fold(name)) ?? null) : null;
+    if (isMember && name && !memberCode) row.fail('R', `عضوی با نام «${name}» در شیت ۰۱ نیست.`);
+    if (loanIds.has(id)) row.fail('A', `کد ${id} تکراری است.`);
+    const principal = row.int('C', 'اصل وام');
+    const profit = row.int('D', 'سود وام', 0);
+    const installments = row.int('G', 'تعداد اقساط');
+    const paidInstallments = row.int('O', 'اقساط قبلی تأییدشده', 0);
+    if (row.ok() && principal < 1) row.fail('C', 'اصل وام باید مثبت باشد.');
+    if (row.ok() && installments < 1) row.fail('G', 'تعداد اقساط باید مثبت باشد.');
+    if (row.ok() && paidInstallments > installments) row.fail('O', 'اقساط قبلی از کل اقساط بیشتر است.');
+    const disbursedAt = row.date('E', 'تاریخ وام');
+    const closedAt = row.date('N', 'تاریخ تسویه');
+    if (!row.ok()) continue;
+    if (!disbursedAt) row.warn('E', `${id} تاریخ ندارد؛ سررسید و معوق آن محاسبه نمی‌شود.`);
+    const loan: DraftLoan = {
+      id,
+      borrowerName: name,
+      borrowerType: isMember ? 'member' : 'other',
+      memberCode,
+      principal,
+      profit,
+      installments,
+      disbursedAt,
+      paidInstallments,
+      notes: row.str('M'),
+      closedAt,
+      source: row.source,
+    };
+    loanIds.set(id, loan);
+    draft.loans.push(loan);
+  }
+
+  // ۰۵ — پرداخت اقساط
+  const s5 = open('05', 'C4', 'قسط');
+  const perInstallment = new Map<string, number>();
+  for (let r = 5; s5 && r <= s5.maxRow; r += 1) {
+    const row = rowReader(s5, r);
+    const loanId = row.str('A');
+    if (!loanId && !row.str('E')) continue;
+    const loan = loanIds.get(loanId);
+    if (!loan) row.fail('A', `کد وام «${loanId}» در شیت ۰۴ نیست.`);
+    const installmentNo = row.int('C', 'شمارهٔ قسط');
+    const amount = row.int('E', 'مبلغ وصول');
+    if (row.ok() && loan && (installmentNo < 1 || installmentNo > loan.installments)) row.fail('C', `شمارهٔ قسط باید بین ۱ تا ${loan.installments} باشد.`);
+    if (row.ok() && amount < 1) row.fail('E', 'مبلغ وصول باید مثبت باشد.');
+    const date = row.date('D', 'تاریخ پرداخت');
+    if (!row.ok() || !loan) continue;
+    const picked = fold(row.str('B').replace(/\s*\(غیرعضو\)\s*$/, ''));
+    if (picked && picked !== fold(loan.borrowerName)) row.warn('B', `نام و کد ناسازگارند: ${loanId} به نام «${loan.borrowerName}» است.`);
+    if (installmentNo <= loan.paidInstallments) row.warn('C', `قسط ${installmentNo} ${loanId} جزو اقساط قبلی تأییدشده است و دوباره شمرده نمی‌شود.`);
+    if (!date) row.warn('D', 'تاریخ پرداخت خالی است؛ در نقد حساب نمی‌آید.');
+    const key = `${loanId}#${installmentNo}`;
+    const sum = (perInstallment.get(key) ?? 0) + amount;
+    perInstallment.set(key, sum);
+    const due = installmentAmount(loan as unknown as Loan, installmentNo);
+    if (sum > due) row.warn('E', `جمع وصول قسط ${installmentNo} ${loanId} از مبلغ قسط (${money(due)}) بیشتر است.`);
+    draft.receipts.push({ loanId, installmentNo, date, amount, trackingNumber: row.str('F') || null, notes: row.str('G'), source: row.source });
+  }
+
+  // ۰۸ — هزینه‌ها
+  const s8 = open('08', 'C4', 'مبلغ');
+  for (let r = 5; s8 && r <= s8.maxRow; r += 1) {
+    const row = rowReader(s8, r);
+    if (!row.str('B') && !row.str('C')) continue;
+    const amount = row.int('C', 'مبلغ هزینه');
+    const date = row.date('D', 'تاریخ هزینه');
+    if (!row.ok() || amount < 1) continue;
+    if (!date) row.warn('D', 'هزینه تاریخ ندارد؛ از نقد حساب کم نمی‌شود.');
+    draft.expenses.push({ title: row.str('B') || 'هزینه', amount, date, notes: row.str('E'), source: row.source });
+  }
+
+  // ۰۹ — ماندهٔ اعلامی بانک
+  const s9 = open('09', 'A3', 'بانک');
+  if (s9) {
+    const row = rowReader(s9, 3);
+    const amount = row.int('C', 'ماندهٔ بانک');
+    const date = row.date('E', 'تاریخ ماندهٔ بانک');
+    if (row.ok() && date) draft.bank = { amount, date };
+    else if (row.ok()) row.fail('E', 'تاریخ ماندهٔ بانک خالی است.');
+  }
+
+  // ۱۰ — تقویم نرخ
+  const s10 = open('10', 'D6', 'مبلغ');
+  let previousRate: number | null = null;
+  for (let r = 7; s10 && r <= s10.maxRow; r += 1) {
+    const row = rowReader(s10, r);
+    const month = JALALI_MONTHS.findIndex((m) => m === fold(row.str('C'))) + 1;
+    if (!month || !row.str('D')) continue;
+    const year = row.int('B', 'سال');
+    const rate = row.int('D', 'نرخ');
+    if (!row.ok()) continue;
+    if (year === ERA_START.year && month === ERA_START.month) draft.firstRate = rate;
+    else if (rate !== previousRate) draft.rateChanges.push({ year, month, rate });
+    previousRate = rate;
+  }
+  return draft;
+}
+
+export interface ImportPlan {
+  diffs: ImportDiff[];
+  issues: ImportIssue[];
+  /** دادهٔ تازه با بخش‌های انتخاب‌شده — تا تأیید کاربر جایی ذخیره نمی‌شود */
+  next: AppData;
+}
+
+/** مقایسهٔ فایل با دادهٔ فعلی. today فقط برای تشخیص وام آینده است. */
+export function planImport(current: AppData, draft: FundDraft, today: ISODate, enabled: ReadonlySet<ImportSection>): ImportPlan {
+  const diffs: ImportDiff[] = [];
+  const issues = [...draft.issues];
+  const on = (s: ImportSection) => enabled.has(s);
+  const settings = { ...current.settings };
+
+  // اعضا
+  const memberByCode = new Map(current.members.map((m) => [m.code.toUpperCase(), m]));
+  let members = [...current.members];
+  for (const d of draft.members) {
+    const old = memberByCode.get(d.code);
+    const title = `${d.code} — ${d.fullName}`;
+    if (!old) {
+      diffs.push({ section: 'members', kind: 'add', title, details: [`${d.shares} سهم`] });
+      if (on('members')) {
+        members.push({
+          id: d.code,
+          code: d.code,
+          username: d.code,
+          fullName: d.fullName,
+          fatherName: '',
+          shares: d.shares,
+          phone: d.phone,
+          nationalId: d.nationalId,
+          ...(d.accountNumber ? { accountNumber: d.accountNumber } : {}),
+          ...(d.cardNumber ? { cardNumber: d.cardNumber } : {}),
+          ...(d.sheba ? { sheba: d.sheba } : {}),
+          joinedAt: null,
+          baseUntilAban: d.shares * settings.basePerShareUntilAban1405,
+          status: 'active',
+          closedAt: null,
+          profileCompletedAt: null,
+        });
+      }
+      continue;
+    }
+    const patch: Partial<Member> = {};
+    const details: string[] = [];
+    if (fold(old.fullName) !== fold(d.fullName)) {
+      patch.fullName = d.fullName;
+      details.push(`نام: «${old.fullName}» ← «${d.fullName}»`);
+    }
+    if (old.shares !== d.shares) {
+      patch.shares = d.shares;
+      patch.baseUntilAban = d.shares * settings.basePerShareUntilAban1405;
+      details.push(`سهم: ${old.shares} ← ${d.shares} (ماندهٔ پایه هم متناسب می‌شود)`);
+    }
+    // فیلدهای محرمانه فقط با نامشان گزارش می‌شوند، نه مقدار
+    for (const [key, label] of [['phone', 'تلفن'], ['nationalId', 'کد ملی'], ['accountNumber', 'شماره حساب'], ['cardNumber', 'شماره کارت'], ['sheba', 'شبا']] as const) {
+      if (d[key] && d[key] !== (old[key] ?? '')) {
+        patch[key] = d[key];
+        details.push(`${label} ${old[key] ? 'عوض می‌شود' : 'اضافه می‌شود'}`);
+      }
+    }
+    diffs.push({ section: 'members', kind: details.length ? 'change' : 'same', title, details });
+    if (on('members') && details.length) members = members.map((m) => (m.id === old.id ? { ...m, ...patch } : m));
+  }
+  const draftCodes = new Set(draft.members.map((m) => m.code));
+  for (const m of current.members) if (draft.members.length > 0 && !draftCodes.has(m.code.toUpperCase())) diffs.push({ section: 'members', kind: 'app-only', title: `${m.code} — ${m.fullName}`, details: ['در اکسل نیست؛ در برنامه می‌ماند.'] });
+  const idByCode = new Map(members.map((m) => [m.code.toUpperCase(), m]));
+
+  // واریزها
+  let payments = [...current.payments];
+  const matchedPayments = new Set<string>();
+  for (const d of draft.deposits) {
+    const member = idByCode.get(d.code);
+    const title = `${d.code} · ${JALALI_MONTHS[d.month - 1]} ${d.year}`;
+    if (!member) {
+      issues.push({ level: 'error', where: `${d.source.sheet} · ردیف ${d.source.row}`, text: `عضو ${d.code} در برنامه نیست؛ اول بخش «اعضا» را هم انتخاب کنید.` });
+      continue;
+    }
+    const olds = current.payments.filter((p) => p.memberId === member.id && p.year === d.year && p.month === d.month && p.review !== 'rejected');
+    olds.forEach((p) => matchedPayments.add(p.id));
+    if (olds.length > 1) {
+      const sum = olds.reduce((s, p) => s + p.amount, 0);
+      issues.push({ level: 'warning', where: title, text: `در برنامه ${olds.length} ردیف با جمع ${money(sum)} هست و در اکسل یک ردیف ${money(d.amount)}؛ دست نخورد و باید دستی بررسی شود.` });
+      continue;
+    }
+    const old = olds[0];
+    if (!old) {
+      diffs.push({ section: 'deposits', kind: 'add', title, details: [money(d.amount), `تاریخ: ${shortDate(d.depositDate)}`] });
+      if (on('deposits')) {
+        payments.push({
+          id: `xl-dep-${member.id}-${d.year}-${d.month}`,
+          memberId: member.id,
+          year: d.year,
+          month: d.month,
+          amount: d.amount,
+          depositDate: d.depositDate,
+          method: null,
+          trackingNumber: null,
+          receiptImage: null,
+          notes: d.receiptPath ? `مسیر فیش: ${d.receiptPath}` : '',
+          review: 'confirmed',
+          reviewedAt: today,
+          source: d.source,
+        });
+      }
+      continue;
+    }
+    const details: string[] = [];
+    if (old.amount !== d.amount) details.push(`مبلغ: ${money(old.amount)} ← ${money(d.amount)}`);
+    if (d.depositDate && old.depositDate !== d.depositDate) details.push(`تاریخ: ${shortDate(old.depositDate)} ← ${shortDate(d.depositDate)}`);
+    if (old.review === 'pending') issues.push({ level: 'warning', where: title, text: 'در برنامه هنوز «در حال بررسی» است؛ وضعیت تأیید آن عوض نمی‌شود.' });
+    diffs.push({ section: 'deposits', kind: details.length ? 'change' : 'same', title, details });
+    if (on('deposits') && details.length) {
+      payments = payments.map((p) => (p.id === old.id ? { ...p, amount: d.amount, depositDate: d.depositDate ?? p.depositDate, source: d.source } : p));
+    }
+  }
+  for (const p of current.payments) {
+    if (draft.deposits.length === 0 || matchedPayments.has(p.id) || p.review === 'rejected') continue;
+    diffs.push({ section: 'deposits', kind: 'app-only', title: `${p.memberId} · ${JALALI_MONTHS[p.month - 1]} ${p.year}`, details: [`${money(p.amount)} — در اکسل نیست؛ در برنامه می‌ماند.`] });
+  }
+
+  // وام‌ها — شمار اقساط قبلی با مقدار دستی ذخیره‌شده مقایسه می‌شود، نه شمار به‌روزشده با وصول‌ها
+  let loans: Loan[] = current.loans.map((l) => ({ ...l, paidInstallments: confirmedPreviousCount(l) }));
+  for (const d of draft.loans) {
+    const old = loans.find((l) => l.id === d.id);
+    const title = `${d.id} — ${d.borrowerName}`;
+    const { memberCode, closedAt, ...fields } = d;
+    const memberUsername = memberCode ? (idByCode.get(memberCode)?.username ?? memberCode) : null;
+    const future = !!d.disbursedAt && d.disbursedAt > today;
+    if (future && old?.disbursement !== 'paid') issues.push({ level: 'warning', where: d.id, text: `تاریخ این وام (${shortDate(d.disbursedAt)}) هنوز نرسیده؛ «برنامه‌ریزی‌شده» ثبت می‌شود و از نقد و طلب بیرون می‌ماند.` });
+    if (!old) {
+      diffs.push({ section: 'loans', kind: 'add', title, details: [`اصل ${money(d.principal)}`, `سود ${money(d.profit)}`, `${d.installments} قسط، ${d.paidInstallments} قسط قبلی`, shortDate(d.disbursedAt)] });
+      if (on('loans')) loans.push({ ...fields, memberUsername, ...(closedAt ? { closedAt } : {}), disbursement: future ? 'planned' : 'paid' });
+      continue;
+    }
+    const details: string[] = [];
+    const cmp = (label: string, a: string | number | null, b: string | number | null) => {
+      if (a !== b) details.push(`${label}: ${a ?? '—'} ← ${b ?? '—'}`);
+    };
+    if (fold(old.borrowerName) !== fold(d.borrowerName)) cmp('نام', old.borrowerName, d.borrowerName);
+    cmp('اصل', old.principal, d.principal);
+    cmp('سود', old.profit, d.profit);
+    cmp('تعداد اقساط', old.installments, d.installments);
+    cmp('اقساط قبلی تأییدشده', old.paidInstallments, d.paidInstallments);
+    if (d.disbursedAt) cmp('تاریخ', shortDate(old.disbursedAt), shortDate(d.disbursedAt));
+    cmp('عضو', old.memberUsername, memberUsername);
+    if (closedAt) cmp('تاریخ تسویه', shortDate(old.closedAt ?? null), shortDate(closedAt));
+    diffs.push({ section: 'loans', kind: details.length ? 'change' : 'same', title, details });
+    if (on('loans') && details.length) {
+      loans = loans.map((l) =>
+        l.id === d.id
+          ? {
+              ...l,
+              ...fields,
+              disbursedAt: d.disbursedAt ?? l.disbursedAt,
+              notes: d.notes || l.notes,
+              memberUsername,
+              ...(closedAt ? { closedAt } : {}),
+              ...(future && l.disbursement !== 'paid' ? { disbursement: 'planned' as const } : {}),
+            }
+          : l,
+      );
+    }
+  }
+  const draftLoanIds = new Set(draft.loans.map((l) => l.id));
+  for (const l of current.loans) if (draft.loans.length > 0 && !draftLoanIds.has(l.id)) diffs.push({ section: 'loans', kind: 'app-only', title: `${l.id} — ${l.borrowerName}`, details: ['در اکسل نیست؛ در برنامه می‌ماند.'] });
+
+  // وصول اقساط
+  let receipts = [...current.installmentReceipts];
+  const matchedReceipts = new Set<string>();
+  for (const d of draft.receipts) {
+    const title = `${d.loanId} · قسط ${d.installmentNo}`;
+    if (!loans.some((l) => l.id === d.loanId)) {
+      issues.push({ level: 'error', where: `${d.source.sheet} · ردیف ${d.source.row}`, text: `${d.loanId} در برنامه نیست؛ اول بخش «وام‌ها» را هم انتخاب کنید.` });
+      continue;
+    }
+    const free = current.installmentReceipts.filter((r) => r.loanId === d.loanId && r.amount === d.amount && !matchedReceipts.has(r.id));
+    const old = free.find((r) => r.installmentNo === d.installmentNo && r.date === d.date) ?? free.find((r) => !r.installmentNo && r.date === d.date);
+    if (old) {
+      matchedReceipts.add(old.id);
+      const details = old.installmentNo ? [] : [`شمارهٔ قسط: — ← ${d.installmentNo}`];
+      diffs.push({ section: 'receipts', kind: details.length ? 'change' : 'same', title, details });
+      if (on('receipts') && details.length) receipts = receipts.map((r) => (r.id === old.id ? { ...r, installmentNo: d.installmentNo, source: d.source } : r));
+      continue;
+    }
+    diffs.push({ section: 'receipts', kind: 'add', title, details: [money(d.amount), `تاریخ: ${shortDate(d.date)}`] });
+    if (on('receipts')) receipts.push({ id: `xl-rc-${d.loanId}-${d.installmentNo}-${d.source.row}`, ...d });
+  }
+  for (const r of current.installmentReceipts) {
+    if (draft.receipts.length === 0 || matchedReceipts.has(r.id)) continue;
+    diffs.push({ section: 'receipts', kind: 'app-only', title: `${r.loanId}${r.installmentNo ? ` · قسط ${r.installmentNo}` : ''}`, details: [`${money(r.amount)} · ${shortDate(r.date)} — در اکسل نیست؛ در برنامه می‌ماند و طلب را کم می‌کند.`] });
+  }
+  // تغییر یک بخش بدون دیگری قسط‌ها را دوباره یا کم می‌شمارد
+  if (on('loans') !== on('receipts') && diffs.some((d) => (d.section === 'loans' || d.section === 'receipts') && (d.kind === 'add' || d.kind === 'change'))) {
+    issues.push({ level: 'warning', where: 'انتخاب بخش‌ها', text: '«وام‌ها» و «پرداخت اقساط» به هم وابسته‌اند؛ بهتر است هر دو با هم انتخاب شوند تا قسطی دوباره یا کم شمرده نشود.' });
+  }
+
+  // هزینه‌ها
+  const expenses = [...current.expenses];
+  const matchedExpenses = new Set<string>();
+  for (const d of draft.expenses) {
+    const old = current.expenses.find((e) => !matchedExpenses.has(e.id) && e.amount === d.amount && e.date === d.date && fold(e.title) === fold(d.title));
+    if (old) matchedExpenses.add(old.id);
+    diffs.push({ section: 'expenses', kind: old ? 'same' : 'add', title: d.title, details: old ? [] : [money(d.amount), `تاریخ: ${shortDate(d.date)}`] });
+    if (!old && on('expenses')) expenses.push({ id: `xl-exp-${d.source.row}-${d.amount}`, ...d, category: '', trackingNumber: null, receiptImage: null });
+  }
+
+  // بانک و نرخ
+  if (draft.bank) {
+    const details: string[] = [];
+    if (settings.announcedAccountBalance !== draft.bank.amount) details.push(`مانده: ${money(settings.announcedAccountBalance)} ← ${money(draft.bank.amount)}`);
+    if ((settings.bankBaseDate ?? null) !== draft.bank.date) details.push(`تاریخ مبنا: ${shortDate(settings.bankBaseDate ?? null)} ← ${shortDate(draft.bank.date)}`);
+    diffs.push({ section: 'bank', kind: details.length ? 'change' : 'same', title: 'ماندهٔ اعلامی بانک', details });
+    if (on('bank') && details.length) {
+      settings.announcedAccountBalance = draft.bank.amount;
+      settings.bankBaseDate = draft.bank.date;
+      settings.bankReconciled = false; // تطبیق با صورت‌حساب کار حسابدار است، نه درون‌ریزی
+    }
+  }
+  if (draft.firstRate !== null) {
+    const label = (list: MonthlyRateChange[]) => list.map((c) => `${JALALI_MONTHS[c.month - 1]} ${c.year}: ${money(c.rate)}`).join('، ') || 'بدون تغییر بعدی';
+    const details: string[] = [];
+    if (settings.monthlyRatePerShare !== draft.firstRate) details.push(`نرخ آغازین: ${money(settings.monthlyRatePerShare)} ← ${money(draft.firstRate)}`);
+    if (label(settings.monthlyRateChanges ?? []) !== label(draft.rateChanges)) details.push(`${label(settings.monthlyRateChanges ?? [])} ← ${label(draft.rateChanges)}`);
+    diffs.push({ section: 'rates', kind: details.length ? 'change' : 'same', title: 'نرخ مقرر هر سهم', details });
+    if (on('rates') && details.length) {
+      settings.monthlyRatePerShare = draft.firstRate;
+      settings.monthlyRateChanges = draft.rateChanges;
+    }
+  }
+
+  return { diffs, issues, next: { ...current, settings, members, payments, loans, installmentReceipts: receipts, expenses } };
+}
+
+const EXPORT_LAST_YEAR = 1410;
+const RESERVED_UNTIL = 25;
+
+/** کدهای رزرو تا N025 که هنوز عضوی ندارند (ظرفیت؛ عضو نیستند و سهمی ندارند) */
+export function reservedMemberCodes(members: Member[]): string[] {
+  const used = new Set(members.map((m) => m.code.trim().toUpperCase()));
+  return Array.from({ length: RESERVED_UNTIL }, (_, i) => `N${String(i + 1).padStart(3, '0')}`).filter((c) => !used.has(c));
+}
+
+/** خروجی با نام و جای ستون‌های همان ۱۱ شیت؛ مقدارها محاسبه‌شده‌اند (بدون فرمول) و دوباره قابل درون‌ریزی‌اند */
+export function buildFundWorkbook(source: AppData, today: ISODate): XlsxOutSheet[] {
+  const data = withReceiptPaidCounts(withStoredPaidCounts(source));
+  const j = isoToJalali(today);
+  const pos = fundPosition(data, today);
+  const report = loanReport(data, j.jy, j.jm, today);
+  const members = [...data.members].filter((m) => m.status === 'active').sort((a, b) => a.code.localeCompare(b.code));
+  const reserved = reservedMemberCodes(data.members);
+  const title = (t: string) => [`${data.settings.fundName} | ${t}`];
+  const nameOf = new Map(data.members.map((m) => [m.id, m]));
+  const paymentsOf = data.payments.filter((p) => p.review === 'confirmed').sort((a, b) => a.year - b.year || a.month - b.month || a.memberId.localeCompare(b.memberId));
+  const surplus = (p: Payment, m: Member) => Math.max(0, p.amount - dueOfMember(data.settings, m, p.year, p.month));
+  const sumBy = (id: string, f: (p: Payment) => boolean) => paymentsOf.filter((p) => p.memberId === id && f(p)).reduce((s, p) => s + p.amount, 0);
+
+  const s1: XlsxOutSheet = {
+    name: '01-اعضا',
+    headerRows: [3],
+    rows: [
+      title('اعضا و تعداد سهم'),
+      ['اعضای ثبت‌شده', members.length, 'مجموع سهم‌ها', pos.totalShares, 'ظرفیت رزرو', reserved.length],
+      ['ردیف', 'کد عضو', 'نام عضو', 'تعداد سهم', 'شماره تماس', 'کد ملی', 'شماره حساب', 'شماره کارت', 'شماره شبا'],
+      ...members.map((m, i) => [i + 1, m.code, m.fullName, m.shares, m.phone, m.nationalId, m.accountNumber ?? '', m.cardNumber ?? '', m.sheba ?? '']),
+      ...reserved.map((c, i) => [members.length + i + 1, c]),
+    ],
+  };
+  const s2: XlsxOutSheet = {
+    name: '02-واریز ماهیانه',
+    headerRows: [5],
+    rows: [
+      title('واریز ماهیانه اعضا'),
+      ['ماه گزارش', null, JALALI_MONTHS[j.jm - 1], 'مقرر برنامه‌ای ماه', pos.totalShares * rateOf(data.settings, j.jy, j.jm), 'نرخ هر سهم در ماه گزارش (ریال)', null, rateOf(data.settings, j.jy, j.jm)],
+      ['سال گزارش', null, j.jy, 'واریزی ماه', paymentsOf.filter((p) => p.year === j.jy && p.month === j.jm).reduce((s, p) => s + p.amount, 0)],
+      [],
+      ['ردیف', 'کد عضو', 'نام عضو', 'تعداد سهم', 'ماه مربوط', 'سال مربوط', 'مبلغ مقرر (ریال)', 'واریزی اعلامی (ریال)', 'کسری همان ماه (ریال)', 'تاریخ واقعی واریز (شمسی)', 'تطبیق بانک', 'مسیر / لینک عکس فیش', 'وضعیت پرداخت', 'مازاد همان ماه'],
+      ...paymentsOf.flatMap((p, i) => {
+        const m = nameOf.get(p.memberId);
+        if (!m) return [];
+        const shortage = recordedShortage(data.settings, data.payments, m, p.year, p.month);
+        const extra = surplus(p, m);
+        return [[i + 1, m.code, m.fullName, m.shares, JALALI_MONTHS[p.month - 1], p.year, dueOfMember(data.settings, m, p.year, p.month), p.amount, shortage, p.depositDate ? shortDate(p.depositDate) : null, p.bankMatched ? 'تطبیق‌شده' : 'اعلامی', p.receiptImage ? 'عکس در پشتیبان برنامه' : null, extra > 0 ? 'مازاد' : shortage > 0 ? 'کسری' : 'تکمیل', extra]];
+      }),
+    ],
+  };
+  const depositRow = (m: Member): XlsxValue[] => {
+    const mine = paymentsOf.filter((p) => p.memberId === m.id);
+    const short = (list: Payment[]) => [...new Set(list.map((p) => `${p.year}-${p.month}`))].reduce((s, k) => s + recordedShortage(data.settings, data.payments, m, Number(k.split('-')[0]), Number(k.split('-')[1])), 0);
+    const inYear = mine.filter((p) => p.year === j.jy);
+    const totalDeposit = memberTotalDeposits(data, m);
+    return [m.code, m.fullName, m.shares, Math.round(totalDeposit / m.shares), totalDeposit, short(mine), mine.reduce((s, p) => s + surplus(p, m), 0), short(mine) > 0 ? 'کسری' : 'تکمیل', sumBy(m.id, (p) => p.year === j.jy), short(inYear), inYear.reduce((s, p) => s + surplus(p, m), 0)];
+  };
+  const s3: XlsxOutSheet = {
+    name: '03-گزارش واریز اعضا',
+    headerRows: [4],
+    rows: [
+      title('گزارش واریز اعضا'),
+      ['جمع واریزی', pos.totalDeposits, null, null, null, null, 'تعداد سهم', pos.totalShares],
+      ['سال گزارش', j.jy, 'واریزی ماه منتخب', paymentsOf.filter((p) => p.year === j.jy && p.month === j.jm).reduce((s, p) => s + p.amount, 0), 'واریزی سال', paymentsOf.filter((p) => p.year === j.jy).reduce((s, p) => s + p.amount, 0), 'ماه گزارش', JALALI_MONTHS[j.jm - 1]],
+      ['کد عضو', 'نام عضو', 'تعداد سهم', 'واریزی هر سهم (ریال)', 'جمع واریزی عضو (ریال)', 'جمع کسری (ریال)', 'جمع مازاد (ریال)', 'وضعیت', 'واریزی سال انتخابی (ریال)', 'کسری سال انتخابی (ریال)', 'مازاد سال انتخابی (ریال)'],
+      ...members.map(depositRow),
+    ],
+  };
+  const loanRow = (l: Loan): XlsxValue[] => {
+    const states = installmentStates(l, data.installmentReceipts);
+    const paid = states.filter((s) => s.remaining <= 0).length;
+    const remaining = states.reduce((s, x) => s + x.remaining, 0);
+    const previous = confirmedPreviousCount(l);
+    return [
+      l.id, l.borrowerName, l.principal, l.profit, l.disbursedAt ? shortDate(l.disbursedAt) : null, l.principal > 0 ? l.profit / l.principal : 0, l.installments, paid, l.installments - paid, remaining, loanInstallment(l),
+      isLoanPlanned(l) ? 'برنامه‌ریزی‌شده (پرداخت‌نشده)' : remaining <= 0 || l.status === 'settled' ? 'تسویه‌شده' : l.status === 'cancelled' ? 'فسخ‌شده' : 'جاری',
+      l.notes, l.closedAt ? shortDate(l.closedAt) : null, previous, previous * loanInstallment(l), l.borrowerType === 'member' ? 'عضو' : 'خارج از عضو', l.borrowerType === 'member' ? l.borrowerName : null, l.borrowerType === 'member' ? null : l.borrowerName,
+    ];
+  };
+  const s4: XlsxOutSheet = {
+    name: '04-وام‌ها',
+    headerRows: [4],
+    rows: [
+      title('ثبت وام‌ها'),
+      ['کل اصل وام‌ها', report.principalTotal, 'کل سود', report.contractsTotal - report.principalTotal, 'اصل + سود', report.contractsTotal, 'ماندهٔ اقساط', pos.receivables, 'معوق تا امروز', report.overdueTotal],
+      ['وام‌های برنامه‌ریزی‌شده در جمع‌های بالا نیستند.'],
+      ['کد وام', 'نام وام‌گیرنده', 'اصل وام (ریال)', 'سود وام (ریال)', 'تاریخ پرداخت وام (شمسی)', 'درصد سود', 'کل اقساط', 'اقساط پرداخت‌شده', 'اقساط باقی‌مانده', 'مبلغ اقساط باقی‌مانده (ریال)', 'مبلغ هر قسط (ریال)', 'تسویه‌شده / جاری', 'توضیحات', 'تاریخ واقعی تسویه', 'اقساط قبلی تأییدشده', 'ارزش قراردادی اقساط قبلی', 'نوع وام‌گیرنده', 'نام عضو', 'نام غیرعضو'],
+      ...data.loans.map(loanRow),
+    ],
+  };
+  const s5: XlsxOutSheet = {
+    name: '05-پرداخت اقساط',
+    headerRows: [4],
+    rows: [
+      title('ثبت پرداخت اقساط'),
+      ['جمع وصول ثبت‌شده (ریال)', null, data.installmentReceipts.reduce((s, r) => s + r.amount, 0), null, 'تعداد ردیف پرداخت', data.installmentReceipts.length],
+      [],
+      ['کد وام', 'نام وام‌گیرنده', 'شمارهٔ قسط', 'تاریخ واقعی پرداخت (شمسی)', 'مبلغ وصول‌شده (ریال)', 'شماره/شناسهٔ رسید (در صورت وجود)', 'توضیحات', 'عکس فیش'],
+      ...data.installmentReceipts.map((r): XlsxValue[] => [r.loanId, data.loans.find((l) => l.id === r.loanId)?.borrowerName ?? '', r.installmentNo ?? null, r.date ? shortDate(r.date) : null, r.amount, r.trackingNumber, r.notes, r.receiptImage ? 'در پشتیبان برنامه' : null]),
+    ],
+  };
+  const s6: XlsxOutSheet = {
+    name: '06-گزارش وام‌ها',
+    headerRows: [5],
+    rows: [
+      title('گزارش وام‌ها'),
+      ['تاریخ گزارش', shortDate(today), 'ماندهٔ اقساط', pos.receivables, 'معوق امروز', report.overdueTotal],
+      ['معوق = ماندهٔ همان قسط، از فردای سررسید'],
+      [],
+      ['کد وام', 'شمارهٔ قسط', 'سررسید', 'مبلغ قسط (ریال)', 'وضعیت', 'وصول (ریال)', 'مانده (ریال)', 'معوق (ریال)'],
+      ...report.rows.flatMap(({ loan, schedule }) => {
+        const overdue = new Set(schedule.overdueRows.map((o) => o.n));
+        return installmentStates(loan, data.installmentReceipts).map((s): XlsxValue[] => [
+          loan.id, s.n, s.due ? `${s.due.jy}/${String(s.due.jm).padStart(2, '0')}/${String(s.due.jd).padStart(2, '0')}` : null, s.amount,
+          s.previous ? 'قبلی' : s.remaining <= 0 ? 'پرداخت‌شده' : overdue.has(s.n) ? 'معوق' : s.received > 0 ? 'پرداخت جزئی' : 'آینده',
+          s.received, s.remaining, overdue.has(s.n) ? s.remaining : 0,
+        ]);
+      }),
+    ],
+  };
+  const s7: XlsxOutSheet = {
+    name: '07-پرونده عضو',
+    headerRows: [3],
+    rows: [
+      title('پروندهٔ اعضا'),
+      ['سود عضو = سود محاسباتی هر سهم × تعداد سهم؛ سود نقدیِ قابل برداشت نیست.'],
+      ['کد عضو', 'نام عضو', 'تعداد سهم', 'کل واریزی‌های ثبت‌شدهٔ عضو، بدون محدودیت تاریخ', 'سود محاسباتی تعلق‌گرفته به عضو بر اساس تعداد سهم', 'جمع واریزی‌ها و سود عضو', 'ماندهٔ بدهی وام‌ها', 'معوق'],
+      ...members.map((m): XlsxValue[] => {
+        const total = memberTotalDeposits(data, m);
+        const profit = profitOfShares(pos.surplus, pos.totalShares, m.shares);
+        const mine = report.rows.filter((r) => r.loan.memberUsername === m.username);
+        return [m.code, m.fullName, m.shares, total, profit, total + profit, mine.reduce((s, r) => s + r.schedule.remainingTotal, 0), mine.reduce((s, r) => s + r.schedule.overdueAmount, 0)];
+      }),
+    ],
+  };
+  const s8: XlsxOutSheet = {
+    name: '08-هزینه‌ها',
+    headerRows: [4],
+    rows: [
+      title('ثبت هزینه‌ها'),
+      ['جمع هزینه‌های ثبت‌شده', data.expenses.reduce((s, e) => s + e.amount, 0), 'هزینهٔ پس از تاریخ مبنا', pos.expensesAfterBase],
+      [],
+      ['ردیف', 'بابت', 'مبلغ هزینه (ریال)', 'تاریخ واقعی (شمسی)', 'توضیحات'],
+      ...data.expenses.map((e, i): XlsxValue[] => [i + 1, e.title, e.amount, e.date ? shortDate(e.date) : null, e.notes]),
+    ],
+  };
+  const s9: XlsxOutSheet = {
+    name: '09-موجودی حساب',
+    rows: [
+      title('موجودی و سهم‌ها'),
+      ['دارایی صندوق = وجه نقد + طلب اقساط؛ طلب هنوز وجه نقد نیست.'],
+      ['ماندهٔ اعلامی بانک (ریال)', null, pos.bankBase, 'تاریخ ماندهٔ بانک', pos.bankBaseDate ? shortDate(pos.bankBaseDate) : null, null, 'تعداد سهم', pos.totalShares],
+      [],
+      ['موجودی داخل حساب صندوق', pos.cash, 'هزینه‌های پس از تاریخ مبنا', pos.expensesAfterBase, 'موجودی کل صندوق (نقد + طلب اقساط)', pos.assets, 'تعداد اعضای صندوق', pos.activeMembers],
+      [],
+      ['کل اصل وام‌های پرداخت‌شده', report.principalTotal, 'کل سود قراردادی وام‌ها', report.contractsTotal - report.principalTotal, 'ماندهٔ اقساط نزد وام‌گیرندگان', pos.receivables, 'تعداد وام‌های پرداختی', report.rows.length],
+      [],
+      ['سود محاسباتی هر سهم', pos.profitPerShare, `مبلغ مقرر هر سهم تا ${JALALI_MONTHS[j.jm - 1]} ${j.jy}`, scheduledPerShareThrough(data.settings, j.jy, j.jm), 'کل محاسباتی هر سهم (مقرر + سود)', scheduledPerShareThrough(data.settings, j.jy, j.jm) + pos.profitPerShare],
+      ['وام‌های برنامه‌ریزی‌شده (بیرون از نقد و طلب)', pos.plannedLoanPrincipal],
+    ],
+  };
+  const rateRows: XlsxValue[][] = [];
+  const changes = new Map((data.settings.monthlyRateChanges ?? []).map((c) => [c.year * 12 + c.month, c.rate]));
+  for (let k = ERA_START.year * 12 + ERA_START.month - 1; k < (EXPORT_LAST_YEAR + 1) * 12; k += 1) {
+    const y = Math.floor(k / 12);
+    const m = (k % 12) + 1;
+    rateRows.push([null, y, JALALI_MONTHS[m - 1], rateRows.length === 0 ? rateOf(data.settings, y, m) : (changes.get(y * 12 + m) ?? null), rateOf(data.settings, y, m)]);
+  }
+  const s10: XlsxOutSheet = {
+    name: '10-تنظیمات',
+    headerRows: [6],
+    rows: [['تنظیمات صندوق | مبلغ مقرر ماهانهٔ هر سهم'], ['نرخ جدید از ماه انتخابی به بعد اعمال می‌شود و گذشته را عوض نمی‌کند.'], [], [], [], [null, 'سال شمسی', 'ماه شمسی', 'مبلغ جدید از این ماه (ریال)', 'مبلغ مقرر قابل‌اعمال / هر سهم (ریال)'], ...rateRows],
+  };
+  const s11: XlsxOutSheet = {
+    name: '11-راهنمای فایل',
+    rows: [
+      ['راهنمای فایل خروجی'],
+      ['این فایل از برنامه ساخته شده است؛ مقدارها فرمول ندارند. ساختار شیت‌های ۰۱، ۰۲، ۰۴، ۰۵، ۰۸، ۰۹ و ۱۰ با قالب درون‌ریزی یکی است.'],
+      ['عکس فیش‌ها در این فایل نیست؛ برای بازگردانی کامل از «فایل پشتیبان» برنامه استفاده کنید.'],
+      ['این فایل اطلاعات شخصی اعضا را دارد؛ آن را فقط برای افراد مجاز بفرستید.'],
+    ],
+  };
+  return [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11];
+}

@@ -212,13 +212,13 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   rememberRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     paddingVertical: Spacing.one,
   },
   modeRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
   },
   content: {

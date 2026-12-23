@@ -16,7 +16,8 @@ import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
-import { useApp, type MemberInput } from '@/shared/domain/store';
+import { reservedMemberCodes } from '@/shared/domain/excel-io';
+import { nextMemberCode, useApp, type MemberInput } from '@/shared/domain/store';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { backupFilename, buildBackupJson, downloadBackup, parseBackup, pickBackupFile } from '@/shared/utils/backup';
 import { formatNumber, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
@@ -55,6 +56,8 @@ export default function MembersScreen() {
 
   const totalShares = useMemo(() => data.members.reduce((s, m) => s + m.shares, 0), [data.members]);
 
+  const reserved = useMemo(() => reservedMemberCodes(data.members), [data.members]);
+
   const rows = useMemo(() => {
     const q = query.trim();
     return [...data.members]
@@ -92,6 +95,9 @@ export default function MembersScreen() {
       nationalId: m.nationalId,
       joinedAt: m.joinedAt,
       baseUntilAban: m.baseUntilAban,
+      accountNumber: m.accountNumber,
+      cardNumber: m.cardNumber,
+      sheba: m.sheba,
     });
     setSharesText(String(m.shares));
     setBaseText(String(m.baseUntilAban));
@@ -136,6 +142,9 @@ export default function MembersScreen() {
       nationalId,
       joinedAt: form.joinedAt,
       baseUntilAban: base,
+      accountNumber: form.accountNumber?.trim(),
+      cardNumber: form.cardNumber?.trim(),
+      sheba: form.sheba?.trim(),
     };
     if (editingId) {
       updateMember(editingId, input);
@@ -170,7 +179,7 @@ export default function MembersScreen() {
             {/* نام کاربری = کد عضو (N001…) — طبق اکسل، جدا نیست */}
             <View style={styles.detailRow}>
               <ThemedText type="small" themeColor="textSecondary">نام کاربری (= کد عضو)</ThemedText>
-              <ThemedText type="smallBold">{editingId ?? 'خودکار — مثل N019'}</ThemedText>
+              <ThemedText type="smallBold">{editingId ?? `خودکار — ${nextMemberCode(data.members)}`}</ThemedText>
             </View>
             <TextField
               label="نام و نام خانوادگی *"
@@ -214,6 +223,9 @@ export default function MembersScreen() {
               placeholder="اختیاری"
               keyboardType="numeric"
             />
+            <TextField label="شماره حساب" value={form.accountNumber ?? ''} onChangeText={(t) => setForm((f) => ({ ...f, accountNumber: t }))} placeholder="اختیاری — محرمانه" />
+            <TextField label="شماره کارت" value={form.cardNumber ?? ''} onChangeText={(t) => setForm((f) => ({ ...f, cardNumber: t }))} placeholder="اختیاری — محرمانه" keyboardType="numeric" />
+            <TextField label="شماره شبا" value={form.sheba ?? ''} onChangeText={(t) => setForm((f) => ({ ...f, sheba: t }))} placeholder="اختیاری — محرمانه" autoCapitalize="characters" />
             <JalaliDatePicker label="تاریخ عضویت" value={form.joinedAt} onChange={(iso: ISODate | null) => setForm((f) => ({ ...f, joinedAt: iso }))} optional />
             <AmountField
               label="ماندهٔ پایه تا پایان آبان ۱۴۰۵ (ریال)"
@@ -224,7 +236,7 @@ export default function MembersScreen() {
               }}
               keyboardType="numeric"
               placeholder="خالی = پیش‌فرض"
-              hint={`پیش‌فرض: تعداد سهم × ${toFaDigits('915,000,000')} ریال — برای تطبیق با اکسل`}
+              hint={`پیش‌فرض: تعداد سهم × ${formatNumber(data.settings.basePerShareUntilAban1405)} ریال`}
             />
             {formError ? (
               <ThemedText type="small" style={{ color: theme.danger }}>
@@ -236,6 +248,12 @@ export default function MembersScreen() {
               <AppButton label="انصراف" variant="ghost" onPress={() => setFormOpen(false)} style={{ flex: 1 }} />
             </View>
           </Card>
+        ) : null}
+
+        {reserved.length > 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            کدهای رزرو (بدون عضو و بدون سهم): {reserved.join('، ')}
+          </ThemedText>
         ) : null}
 
         {/* جستجو */}
@@ -264,11 +282,11 @@ export default function MembersScreen() {
           </View>
         ) : (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={{ minWidth: 860 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+              <View style={{ minWidth: 900, flexGrow: 1 }}>
                 <TableHead
                   cells={['نام کاربری', 'نام و نام خانوادگی', 'نام پدر', 'سهم', 'شماره تماس', 'کد ملی', 'تاریخ عضویت', 'عملیات']}
-                  widths={[1.2, 2, 1.3, 0.6, 1.3, 1.2, 1.2, 1.3]}
+                  widths={[1.2, 2, 1.3, 0.6, 1.3, 1.2, 1.2, 1.8]}
                 />
                 {rows.map((m, i) => (
                   <ZebraRow key={m.id} index={i}>
@@ -296,7 +314,7 @@ export default function MembersScreen() {
                     <View style={{ flex: 1.2 }}>
                       <ThemedText type="small">{m.joinedAt ? formatJalaliShort(m.joinedAt) : '—'}</ThemedText>
                     </View>
-                    <View style={[{ flex: 1.3 }, styles.rowActions]}>
+                    <View style={[{ flex: 1.8 }, styles.rowActions]}>
                       <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(m.id)} style={styles.rowButton} />
                       <AppButton
                         label="حذف"
@@ -489,22 +507,22 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
   },
   header: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     flexWrap: 'wrap',
   },
   formActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
   },
   cardHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
   },
   detailRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: Spacing.two,
@@ -512,14 +530,14 @@ const styles = StyleSheet.create({
   },
   modalContainer: { flex: 1 },
   modalHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     padding: Spacing.three,
   },
   modalContent: { padding: Spacing.three, paddingTop: 0 },
   rowActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.one,
   },
   rowButton: {
@@ -527,7 +545,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
   },
   totalsRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'flex-start',
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,

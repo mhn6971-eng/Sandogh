@@ -5,8 +5,9 @@
 
 import { kvGet, kvSet } from './kv-store';
 
+import { jalaliToISO, isoToJalali } from '@/shared/utils/jalali';
 import { seedAccounts, seedData, seedLoans, SETTINGS } from './seed';
-import type { AppAccount, AppData, AppNotification, BalanceReview, Expense, InstallmentReceipt, Loan, LoanCheck, LoanRequest, Member, Payment, StatuteArticle, UserMessage } from './types';
+import type { AppAccount, AppData, AppNotification, BalanceReview, Expense, InstallmentReceipt, Loan, LoanCheck, LoanRequest, Member, Payment, StatuteArticle, MonthlyRateChange, SourceRef, UserMessage } from './types';
 
 const STORAGE_KEY = 'sandogh-shab:data:v1';
 
@@ -16,6 +17,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+function dateOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value ? value : null;
+}
+
+/** فقط وقتی فیلد واقعاً هست برگردانده می‌شود تا داده‌های قدیمی بی‌دلیل تغییر نکنند */
+function sourceOf(value: unknown): { source?: SourceRef } {
+  if (!isRecord(value) || typeof value.sheet !== 'string' || !(Number(value.row) > 0)) return {};
+  return { source: { sheet: value.sheet, row: Number(value.row) } };
+}
+
+function optionalText(key: string, value: unknown): Record<string, string> {
+  return typeof value === 'string' && value ? { [key]: value } : {};
+}
+
+/** تقویم نرخ: ماه معتبر، نرخ غیرمنفی، یک تغییر برای هر ماه، به ترتیب زمان */
+export function sanitizeRateChanges(value: unknown): MonthlyRateChange[] {
+  if (!Array.isArray(value)) return [];
+  const byKey = new Map<number, MonthlyRateChange>();
+  for (const v of value) {
+    if (!isRecord(v)) continue;
+    const c = { year: Number(v.year), month: Number(v.month), rate: Math.round(Number(v.rate)) };
+    if (!Number.isInteger(c.year) || !Number.isInteger(c.month) || c.month < 1 || c.month > 12 || !(c.rate >= 0)) continue;
+    byKey.set(c.year * 12 + c.month, c);
+  }
+  return [...byKey.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+}
+
+function validISO(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  return jalaliToISO(isoToJalali(value)) === value ? value : null;
 }
 
 /** اعتبارسنجی و بازسازی داده‌ها — برای بارگذاری و بازیابی فایل پشتیبان */
@@ -38,6 +71,9 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       shares,
       phone: str(m.phone),
       nationalId: str(m.nationalId),
+      ...optionalText('accountNumber', m.accountNumber),
+      ...optionalText('cardNumber', m.cardNumber),
+      ...optionalText('sheba', m.sheba),
       joinedAt: typeof m.joinedAt === 'string' && m.joinedAt ? m.joinedAt : null,
       baseUntilAban: base > 0 ? base : shares * SETTINGS.basePerShareUntilAban1405,
       status: m.status === 'closed' ? 'closed' : 'active',
@@ -69,6 +105,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       review: p.review === 'pending' || p.review === 'confirmed' || p.review === 'rejected' ? p.review : 'confirmed',
       reviewedAt: typeof p.reviewedAt === 'string' && p.reviewedAt ? p.reviewedAt : null,
       syncedAt: typeof p.syncedAt === 'string' && p.syncedAt ? p.syncedAt : null,
+      ...(p.bankMatched === true ? { bankMatched: true } : {}),
+      ...sourceOf(p.source),
     });
   }
 
@@ -94,6 +132,13 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
         disbursedAt: typeof l.disbursedAt === 'string' && l.disbursedAt ? l.disbursedAt : null,
         paidInstallments: paidInstallments > 0 ? Math.min(paidInstallments, installments) : 0,
         notes: str(l.notes),
+        ...(l.installmentPayType === 'paper-check' || l.installmentPayType === 'e-check' || l.installmentPayType === 'booklet'
+          ? { installmentPayType: l.installmentPayType }
+          : {}),
+        ...(l.status === 'active' || l.status === 'settled' || l.status === 'cancelled' ? { status: l.status } : {}),
+        ...(dateOrNull(l.closedAt) ? { closedAt: dateOrNull(l.closedAt) } : {}),
+        ...(l.disbursement === 'planned' || l.disbursement === 'paid' ? { disbursement: l.disbursement } : {}),
+        ...sourceOf(l.source),
       });
     }
   } else {
@@ -116,6 +161,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
         trackingNumber: typeof e.trackingNumber === 'string' && e.trackingNumber ? e.trackingNumber : null,
         notes: str(e.notes),
         receiptImage: typeof e.receiptImage === 'string' && e.receiptImage ? e.receiptImage : null,
+        ...sourceOf(e.source),
       });
     }
   }
@@ -134,6 +180,9 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
         amount,
         trackingNumber: typeof rc.trackingNumber === 'string' && rc.trackingNumber ? rc.trackingNumber : null,
         notes: str(rc.notes),
+        ...(Number.isInteger(rc.installmentNo) && Number(rc.installmentNo) > 0 ? { installmentNo: Number(rc.installmentNo) } : {}),
+        ...(dateOrNull(rc.receiptImage) ? { receiptImage: dateOrNull(rc.receiptImage) } : {}),
+        ...sourceOf(rc.source),
       });
     }
   }
@@ -283,6 +332,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
         totalShares: num(fs.totalShares, 0),
         activeMembers: num(fs.activeMembers, 0),
         value: num(fs.value, 0),
+        // سود محاسباتی می‌تواند منفی باشد؛ نبودن آن = خلاصهٔ قدیمی (عضو «در انتظار بروزرسانی» می‌بیند)
+        ...(typeof fs.surplus === 'number' && Number.isFinite(fs.surplus) ? { surplus: fs.surplus } : {}),
         asOf: str(fs.asOf),
       }
     : null;
@@ -294,6 +345,9 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       ...SETTINGS,
       textSize: saved.textSize === 'large' ? ('large' as const) : ('normal' as const),
       monthlyRatePerShare: num(saved.monthlyRatePerShare, SETTINGS.monthlyRatePerShare),
+      monthlyRateChanges: sanitizeRateChanges(saved.monthlyRateChanges),
+      bankBaseDate: validISO(saved.bankBaseDate),
+      bankReconciled: saved.bankReconciled === true,
       basePerShareUntilAban1405: num(saved.basePerShareUntilAban1405, SETTINGS.basePerShareUntilAban1405),
       totalContractualProfit: num(saved.totalContractualProfit, SETTINGS.totalContractualProfit),
       announcedAccountBalance: num(saved.announcedAccountBalance, SETTINGS.announcedAccountBalance),
@@ -400,6 +454,8 @@ export async function loadCloudMeta(): Promise<CloudMeta> {
     return {
       revision: Number(parsed.revision) >= 0 ? Number(parsed.revision) : 0,
       dirty: parsed.dirty !== false,
+      // بدون این، با هر بار باز شدن برنامه دادهٔ همین کاربر «ناشناس» حساب و پاک می‌شد
+      ...(typeof parsed.owner === 'string' && parsed.owner ? { owner: parsed.owner } : {}),
     };
   } catch {
     return { revision: 0, dirty: true };

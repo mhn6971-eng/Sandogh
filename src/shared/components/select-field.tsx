@@ -105,7 +105,7 @@ export function SelectField({
 
 const styles = StyleSheet.create({
   field: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     borderWidth: 1,
@@ -116,14 +116,14 @@ const styles = StyleSheet.create({
   },
   modal: { flex: 1 },
   modalHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     padding: Spacing.three,
   },
   modalContent: { padding: Spacing.three, paddingTop: 0, gap: Spacing.two },
   option: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.two,

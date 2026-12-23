@@ -13,6 +13,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, EmptyState } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
 import { type ActivityRow, type FeedItem, type FeedKind, faSummary, feedItems } from '@/shared/domain/fund-activity';
+import { fundPosition } from '@/shared/domain/calc';
 import { getSyncAccess, useApp } from '@/shared/domain/store';
 import { cloudHistoryV2 } from '@/shared/utils/cloud';
 import { formatTomanHuman, toFaDigits } from '@/shared/utils/format';
@@ -153,7 +154,7 @@ export default function FundActivityScreen() {
             ))}
           </View>
           <ThemedText type="small" themeColor="textSecondary">
-            موجودی فعلی حساب صندوق: {money(data.settings.announcedAccountBalance)}
+            موجودی فعلی حساب صندوق: {money(fundPosition(data).cash)}
           </ThemedText>
         </Card>
 

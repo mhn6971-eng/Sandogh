@@ -77,9 +77,10 @@ function mergeForMember(server: Doc, client: Doc, memberCode: string): Doc | nul
   const serverPayments = arr(server.payments);
   const serverPaymentIds = new Set(serverPayments.map((p) => p.id));
   const ownServerPayments = serverPayments.filter((p) => p.memberId === me.id);
-  const newOwnPayments = arr(client.payments).filter(
-    (p) => p.memberId === me.id && !serverPaymentIds.has(p.id),
-  );
+  // A member cannot approve their own payment: new rows always wait for the accountant.
+  const newOwnPayments = arr(client.payments)
+    .filter((p) => p.memberId === me.id && !serverPaymentIds.has(p.id))
+    .map((p) => ({ ...p, review: 'pending', bankMatched: false }));
   const payments = [
     ...serverPayments.filter((p) => p.memberId !== me.id),
     ...ownServerPayments,
@@ -150,6 +151,9 @@ export const AUDITED_COLLECTIONS = [
 /** فقط تنظیماتی که به موجودی و محاسبهٔ صندوق مربوط‌اند ثبت می‌شوند (نه متن، رنگ، پوشه و…) */
 export const REPORTED_SETTINGS = [
   'announcedAccountBalance',
+  'bankBaseDate',
+  'bankReconciled',
+  'monthlyRateChanges',
   'plannedExpenseNextMonth',
   'monthlyRatePerShare',
   'basePerShareUntilAban1405',

@@ -5,7 +5,7 @@
  * خروجی = «بذر پیام» با برچسب یکتا تا هرگز دوبار ارسال نشود.
  */
 
-import { installmentSchedule } from '@/shared/domain/calc';
+import { installmentSchedule, isLoanPlanned } from '@/shared/domain/calc';
 import type { Loan, Member, Payment, InstallmentReceipt, ISODate } from '@/shared/domain/types';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
 
@@ -70,7 +70,7 @@ export function loanInstallmentReminders(
   const tomorrow = isoToJalali(nextISO(today));
   const seeds: ReminderSeed[] = [];
   for (const loan of loans) {
-    if (loan.borrowerType !== 'member' || !loan.memberUsername) continue;
+    if (loan.borrowerType !== 'member' || !loan.memberUsername || isLoanPlanned(loan)) continue;
     // «پرداخت‌شده» = ثبت رسید/شمار اعلامیِ تأییدشدهٔ حسابدار (شمار اقساط مؤثر)
     const rows = installmentSchedule(loan, today, receipts);
     for (const row of rows) {
@@ -114,8 +114,8 @@ export function overdueInstallmentAlerts(
   const t = isoToJalali(today);
   const out: OverdueAlert[] = [];
   for (const loan of loans) {
-    if (loan.borrowerType !== 'member' || !loan.memberUsername) continue;
-    if (loan.status === 'cancelled') continue;
+    if (loan.borrowerType !== 'member' || !loan.memberUsername || isLoanPlanned(loan)) continue;
+    if ((loan.status ?? 'active') !== 'active') continue;
     for (const row of installmentSchedule(loan, today, receipts)) {
       if (row.status !== 'due') continue;
       const d = row.due;
@@ -129,7 +129,7 @@ export function overdueInstallmentAlerts(
         n: row.n,
         memberUsername: loan.memberUsername,
         borrowerName: loan.borrowerName,
-        amount: row.amount,
+        amount: row.remaining,
         dueLabel: `${d.jd}/${d.jm}/${d.jy}`,
       });
     }

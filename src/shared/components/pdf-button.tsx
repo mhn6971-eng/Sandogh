@@ -18,7 +18,6 @@ import { alertDialog } from '@/shared/utils/dialog';
 import { baleConfigured, baleSendOutcome, sendBaleDocument } from '@/shared/utils/bale';
 import { exportElementToPdf, type PdfResult } from '@/shared/utils/pdf';
 import { formatRialOnly, formatTomanHuman } from '@/shared/utils/format';
-import { formatJalaliLong, todayISO } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -139,7 +138,7 @@ function HeaderFacts({ text }: { text: string }) {
     .map((p) => p.trim())
     .filter(Boolean);
   return (
-    <View style={{ alignSelf: 'stretch', flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+    <View style={{ alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
       {parts.map((part, i) => {
         const colon = part.indexOf(':');
         if (colon < 0) {
@@ -179,7 +178,7 @@ export type ExportFact = { label: string; value: number; wide?: boolean };
 
 function ExportFacts({ facts }: { facts: ExportFact[] }) {
   return (
-    <View style={{ alignSelf: 'stretch', flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 }}>
+    <View style={{ alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
       {facts.map((f, i) => (
         <View
           key={`ef${i}`}
@@ -191,7 +190,7 @@ function ExportFacts({ facts }: { facts: ExportFact[] }) {
             paddingHorizontal: 8,
             paddingVertical: 4,
             gap: 1,
-            alignItems: 'flex-end',
+            alignItems: 'flex-start',
           }}>
           <ThemedText type="small" themeColor="textSecondary">
             {f.label}
@@ -208,17 +207,14 @@ function ExportFacts({ facts }: { facts: ExportFact[] }) {
 
 export function ExportHeader({ title, subtitle, facts }: { title: string; subtitle?: string; facts?: ExportFact[] }) {
   return (
-    <View style={{ gap: 4, alignItems: 'flex-end' }}>
-      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8 }}>
+    <View style={{ gap: 4, alignItems: 'flex-start' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Image source={LOGO} style={styles.letterheadLogo} resizeMode="cover" />
         <ThemedText style={{ fontSize: 18, fontWeight: '800' }}>{FUND_NAME}</ThemedText>
       </View>
       <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>{title}</ThemedText>
       {subtitle ? <HeaderFacts text={subtitle} /> : null}
       {facts && facts.length > 0 ? <ExportFacts facts={facts} /> : null}
-      <ThemedText type="small" themeColor="textSecondary">
-        تاریخ گزارش: {formatJalaliLong(todayISO())}
-      </ThemedText>
       <View style={{ alignSelf: 'stretch', gap: 3, marginTop: 4 }}>
         <View style={{ height: 3, backgroundColor: '#0F766E', borderRadius: 2 }} />
         <View style={{ height: 1.5, backgroundColor: '#C9A227' }} />
@@ -275,7 +271,7 @@ export const exportAreaStyle = StyleSheet.create({
 const styles = StyleSheet.create({
   previewContainer: { flex: 1 },
   previewHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: Spacing.two,
@@ -345,7 +341,7 @@ export function SendPdfButton({
       disabled={busy}
         style={({ pressed }) => [
           {
-            flexDirection: 'row-reverse',
+            flexDirection: 'row',
             alignItems: 'center',
             gap: 4,
             paddingHorizontal: Spacing.two,

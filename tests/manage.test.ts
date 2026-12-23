@@ -64,6 +64,8 @@ const data = seedData();
 {
   const d = seedData();
   d.members = d.members.map((m) => (m.username === 'N008' ? { ...m, status: 'closed' as const, closedAt: '2026-12-22' } : m));
+  // کسری فقط برای ماهی است که ردیف واریز دارد؛ برای آذر، دی و بهمن مبلغ ناقص ثبت می‌شود
+  for (const month of [9, 10, 11]) d.payments.push({ id: `low-${month}`, memberId: 'N008', year: 1405, month, amount: 10_000_000, depositDate: null, method: null, trackingNumber: null, receiptImage: null, notes: '', review: 'confirmed', reviewedAt: null });
   // در بهمن ۱۴۰۵: آذر و دی گذشته‌اند — N008 تا پایان دی مقرر داشته (ماه تسویه)
   const rows = overdueDeposits(d, '2027-01-22');
   const n008Rows = rows.filter((r) => r.member.username === 'N008');

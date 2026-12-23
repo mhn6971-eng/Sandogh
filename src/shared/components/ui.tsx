@@ -3,8 +3,10 @@
  */
 
 import {
+  Platform,
   Pressable,
   StyleSheet,
+  Text,
   TextInput,
   View,
   type PressableProps,
@@ -288,7 +290,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   tableRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,
@@ -313,11 +315,16 @@ const styles = StyleSheet.create({
 /* ------------------------------------------------------------ مبلغ (ریال + تومان) */
 
 /** مبلغ: ریال (اصلی) و زیرش معادل تومان — ریزتر و کم‌رنگ‌تر */
+/** رقم‌های یک مبلغ هرگز وسط عدد نشکنند (در موبایل ۴۲,۳۱۳,۲۰۰ و ۰۰۰ دو خط می‌شد) */
+const NO_WRAP = Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as unknown as TextStyle) : undefined;
+/** در وب «تومان» خودش یک خط است؛ با \n اگر مبلغ دقیقاً پهنای کادر را پر کند یک خط خالی اضافه می‌افتد */
+const OWN_LINE = Platform.OS === 'web' ? ({ display: 'block' } as unknown as TextStyle) : undefined;
+
 export function Money({ value, style }: { value: number; style?: StyleProp<TextStyle> }) {
   return (
     <ThemedText style={style}>
-      {`${formatNumber(value)} ریال`}
-      <ThemedText style={{ fontSize: 10.5, lineHeight: 13, opacity: 0.5, fontWeight: '400' }}>{`\n${formatTomanHuman(value)}`}</ThemedText>
+      <Text style={NO_WRAP}>{`${formatNumber(value)} ریال`}</Text>
+      <ThemedText style={[{ fontSize: 10.5, lineHeight: 13, opacity: 0.5, fontWeight: '400' }, OWN_LINE]}>{`${OWN_LINE ? '' : '\n'}${formatTomanHuman(value)}`}</ThemedText>
     </ThemedText>
   );
 }

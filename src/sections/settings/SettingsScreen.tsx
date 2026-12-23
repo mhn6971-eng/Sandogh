@@ -9,6 +9,7 @@ import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
+import { BankBalanceForm } from '@/shared/components/bank-balance-form';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
@@ -17,11 +18,13 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, EmptyState, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { SyncButton } from '@/shared/components/sync-button';
 import { UpdateCard } from '@/shared/components/update-card';
+import { ExcelImportCard } from '@/sections/settings/ExcelImportCard';
 import { LocalBackupCard } from '@/sections/settings/LocalBackupCard';
+import { RateCalendarCard } from '@/sections/settings/RateCalendarCard';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
 import { resolveReviewTargets } from '@/shared/domain/reviewers';
-import { fundLoanRemainingCount, fundLoanRemainingTotal, memberSettlement } from '@/shared/domain/calc';
+import { confirmedPreviousCount, fundLoanRemainingCount, fundLoanRemainingTotal, fundPosition, isLoanPlanned, memberSettlement } from '@/shared/domain/calc';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
 import type { Loan, Member } from '@/shared/domain/types';
@@ -29,6 +32,7 @@ import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
 import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
 import { buildDailyReportChunks, overdueSendWindow } from '@/shared/domain/daily-report';
+import { useToday } from '@/shared/utils/clock';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -37,7 +41,12 @@ import { useTheme } from '@/theme/use-theme';
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
+  const { data, hydrated } = useApp();
   const theme = useTheme();
+  const s = data.settings;
+
+  // فرم‌ها مقدار آغازین را از داده می‌گیرند؛ پیش از بارگذاری ساخته نشوند (وگرنه «۰» نشان می‌دهند و ممکن است ذخیره شود)
+  if (!hydrated) return null;
 
   // نسخهٔ عضو/مدیر: تنظیمات شخصی — راهنما، بروزرسانی و خروج از حساب
   if (user?.role !== 'accountant') {
@@ -97,8 +106,13 @@ export default function SettingsScreen() {
           <SyncButton />
         </ScreenHeader>
 
-        <BalanceCard />
-        <FinancialValuesCard />
+        {/* key: با بارگذاری، همگام‌سازی یا درون‌ریزی، فرم مقدار تازه را بگیرد و مقدار قدیمی روی آن ذخیره نشود */}
+        <BalanceCard key={`b|${s.announcedAccountBalance}|${s.bankBaseDate ?? ''}|${s.bankReconciled === true}`} />
+        <RateCalendarCard />
+        <ExcelImportCard />
+        <FinancialValuesCard
+          key={`f|${s.monthlyRatePerShare}|${s.basePerShareUntilAban1405}|${s.totalContractualProfit}|${s.plannedExpenseNextMonth}|${s.defaultLoanProfitRate}|${s.defaultLoanProfitRateOther}|${s.profitMonths}|${s.latePenaltyRialPerMonth}`}
+        />
         <FundLoanCard />
         <MembersManager />
         <ReviewersCard />
@@ -337,43 +351,20 @@ function DriveBackupCard() {
 /* --------------------------------------------------- ۱) موجودی صندوق */
 
 function BalanceCard() {
-  const { data, setAnnouncedBalance } = useApp();
-  const [text, setText] = useState(String(data.settings.announcedAccountBalance));
-  const [saved, setSaved] = useState(false);
+  const { data } = useApp();
+  const today = useToday();
+  const position = fundPosition(data, today);
 
   return (
     <Card style={{ gap: Spacing.two, borderWidth: 2, borderColor: '#0F766E33' }}>
       <SectionTitle>💰 موجودی صندوق (مهم)</SectionTitle>
+      <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+        موجودی داخل حساب، امروز
+      </ThemedText>
       <ThemedText type="title" style={{ textAlign: 'center' }}>
-        <Money value={data.settings.announcedAccountBalance} />
+        <Money value={position.cash} />
       </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        ماندهٔ اعلامی حساب‌ها — مبنای گزارش‌های «موجودی» و «پول ماه». این مبلغ ثابت است و واریز/اقساط ماه دوباره به آن
-        اضافه نمی‌شود.
-      </ThemedText>
-      <AmountField
-        label="مبلغ جدید (ریال)"
-        value={text}
-        onChangeText={(t) => {
-          setText(t);
-          setSaved(false);
-        }}
-        keyboardType="numeric"
-        placeholder="مثلاً ۶٬۷۷۰٬۴۳۹٬۰۰۰"
-      />
-      <AppButton
-        label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ موجودی'}
-        variant="primary"
-        onPress={() => {
-          const v = parseAmount(text);
-          if (v === null || v < 0) {
-            alertDialog('مبلغ نامعتبر', 'یک مبلغ ریالی معتبر وارد کنید.');
-            return;
-          }
-          setAnnouncedBalance(v);
-          setSaved(true);
-        }}
-      />
+      <BankBalanceForm />
     </Card>
   );
 }
@@ -425,13 +416,14 @@ function FinancialValuesCard() {
     }
     updateSettings({ monthlyRatePerShare, basePerShareUntilAban1405, totalContractualProfit, plannedExpenseNextMonth, defaultLoanProfitRate, defaultLoanProfitRateOther, profitMonths, latePenaltyRialPerMonth });
     setSaved(true);
+    alertDialog('ذخیره شد ✓', 'مقادیر مالی ثبت شد.');
   };
 
   return (
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>💲 مقادیر مالی</SectionTitle>
       <AmountField
-        label="واریز مقرر هر ماه — هر سهم (ریال)"
+        label="نرخ آغازین هر سهم از آذر ۱۴۰۵ (ریال)"
         value={rate}
         onChangeText={(t) => {
           setRate(t);
@@ -691,7 +683,7 @@ function MembersManager() {
       shares,
       phone: phone.trim(),
       nationalId: nid,
-      joinedAt: null,
+      joinedAt: data.members.find((m) => m.id === editingId)?.joinedAt ?? null,
       baseUntilAban: base,
     };
     if (editingId) {
@@ -813,6 +805,7 @@ function LoansManager() {
   const [pctText, setPctText] = useState(String(data.settings.defaultLoanProfitRate));
   const [installmentsText, setInstallmentsText] = useState('10');
   const [paidText, setPaidText] = useState('0');
+  const [planned, setPlanned] = useState(false);
   const [disbursedAt, setDisbursedAt] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -834,6 +827,7 @@ function LoansManager() {
     setPctText(String(data.settings.defaultLoanProfitRate));
     setInstallmentsText('10');
     setPaidText('0');
+    setPlanned(false);
     setDisbursedAt(null);
     setNotes('');
     setFormError(null);
@@ -849,7 +843,8 @@ function LoansManager() {
     setProfitText(String(l.profit));
     setPctText(l.principal > 0 ? String(Math.round((l.profit / l.principal) * 1000) / 10) : '0');
     setInstallmentsText(String(l.installments));
-    setPaidText(String(l.paidInstallments));
+    setPaidText(String(confirmedPreviousCount(l))); // شمار دستی، نه شمارِ به‌روزشده با وصول‌ها
+    setPlanned(isLoanPlanned(l));
     setDisbursedAt(l.disbursedAt);
     setNotes(l.notes);
     setFormError(null);
@@ -877,7 +872,8 @@ function LoansManager() {
     if (principal === null || principal <= 0) return setFormError('اصل وام را درست وارد کنید.');
     if (profit === null || profit < 0) return setFormError('سود قرارداد را درست وارد کنید.');
     if (!installments || installments <= 0) return setFormError('تعداد اقساط را درست وارد کنید.');
-    if (paid > installments) return setFormError('اقساط پرداخت‌شده نمی‌تواند بیشتر از تعداد اقساط باشد.');
+    if (paid > installments) return setFormError('اقساط قبلی نمی‌تواند بیشتر از تعداد اقساط باشد.');
+    if (!planned && disbursedAt && disbursedAt > todayISO()) return setFormError('تاریخ وام در آینده است؛ وضعیت را «برنامه‌ریزی‌شده» بگذارید.');
 
     const payload = {
       id: loanId.trim(),
@@ -889,6 +885,7 @@ function LoansManager() {
       installments,
       disbursedAt,
       paidInstallments: paid,
+      disbursement: (planned ? 'planned' : 'paid') as Loan['disbursement'],
       notes: notes.trim(),
     };
     if (editingId) {
@@ -934,10 +931,15 @@ function LoansManager() {
               <TextField label="تعداد اقساط *" value={installmentsText} onChangeText={setInstallmentsText} keyboardType="numeric" />
             </View>
             <View style={{ flex: 1 }}>
-              <TextField label="اقساط پرداخت‌شده" value={paidText} onChangeText={setPaidText} keyboardType="numeric" />
+              <TextField label="اقساط قبلی تأییدشده" value={paidText} onChangeText={setPaidText} keyboardType="numeric" />
             </View>
           </View>
-          <JalaliDatePicker label="تاریخ واریز وام (در صورت داشتن سند)" value={disbursedAt} onChange={setDisbursedAt} />
+          <AppButton
+            label={planned ? '🗓 برنامه‌ریزی‌شده (هنوز پرداخت نشده)' : '☑ اصل وام پرداخت شده'}
+            variant="ghost"
+            onPress={() => setPlanned((v) => !v)}
+          />
+          <JalaliDatePicker label={planned ? 'تاریخ برنامه‌ریزی‌شده' : 'تاریخ واقعی پرداخت وام'} value={disbursedAt} onChange={setDisbursedAt} />
           <TextField label="توضیحات" value={notes} onChangeText={setNotes} multiline />
           {formError ? (
             <ThemedText type="small" style={{ color: theme.danger }}>
@@ -1165,9 +1167,9 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingBottom: Spacing.six,
   },
-  row: { flexDirection: 'row-reverse', gap: Spacing.two },
+  row: { flexDirection: 'row', gap: Spacing.two },
   manageRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     borderWidth: StyleSheet.hairlineWidth,

@@ -55,6 +55,14 @@ test('member can add new own payment and new own message only', () => {
   assert.ok(!out.messages.some((m: any) => m.id === 'x3'));
 });
 
+test('member cannot approve their own new payment', () => {
+  const s = server();
+  const client = { ...s, payments: [...s.payments, { id: 'p9', memberId: 'm1', amount: 5, review: 'confirmed', bankMatched: true }] };
+  const added = mergeForMember(s, client, 'N001')!.payments.find((p: any) => p.id === 'p9');
+  assert.equal(added.review, 'pending');
+  assert.equal(added.bankMatched, false);
+});
+
 test('member without a record gets null', () => {
   assert.equal(mergeForMember(server(), server(), 'N999'), null);
 });

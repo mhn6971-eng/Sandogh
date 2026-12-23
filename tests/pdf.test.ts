@@ -7,7 +7,7 @@
 
 import { writeFileSync } from 'node:fs';
 
-import { buildPdfFromImage, captureStyleFor, desaturateInPlace, inkSampleCount, planSlices } from '../src/shared/utils/pdf-core';
+import { buildPdfFromImage, captureStyleFor, desaturateInPlace, headerForPage, inkSampleCount, planSlices, safeCutPoints } from '../src/shared/utils/pdf-core';
 
 // یک JPEG کوچک و معتبر (۱×۱) برای تست
 const TINY_JPEG =
@@ -68,6 +68,17 @@ check('captureStyle: marginTop منفی برش صفحه', capStyle.marginTop ===
   check('desaturate: آلفا دست‌نخورده', px[3] === 255);
 }
 console.log('تشخیص عکس سفید و سیاه‌وسفیدسازی: ✓');
+
+{
+  const cuts = safeCutPoints([50, 90, 100, 150], [{ top: 60, bottom: 100 }, { top: 104, bottom: 150 }]);
+  check('برش از وسط ردیف نمی‌گذرد', JSON.stringify(cuts) === '[50,100,150]');
+}
+
+{
+  const two = [{ top: 100, bottom: 140 }, { top: 640, bottom: 680 }];
+  check('سرستون جدول ادامه‌دار تکرار می‌شود', headerForPage(two, 400)?.top === 100);
+  check('شروع جدول تازه: سرستون جدول قبلی تکرار نمی‌شود', headerForPage(two, 610) === null);
+}
 
 // ---------- planSlices: تکرار سرستون (هدر جدول) در هر صفحهٔ چندصفحه‌ای ----------
 {

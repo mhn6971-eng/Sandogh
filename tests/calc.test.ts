@@ -36,24 +36,17 @@ check('تعداد سهم‌ها', azar.shareCount, 22);
 check('نرخ ماهانهٔ هر سهم', azar.ratePerShare, 40_000_000);
 check('جمع مبلغ مقرر', azar.totalDue, 880_000_000);
 check('جمع واریزی ثبت‌شده', azar.totalPaid, 840_000_000);
-check('جمع کسری', azar.totalShortage, 40_000_000);
-
-const shortageRows = azar.rows.filter((r) => r.shortage > 0);
-console.log(`  ${shortageRows.length === 1 ? '✅' : '❌'} اعضای دارای کسری فقط یک نفر: ${shortageRows.map((r) => r.member.fullName).join('، ') || '—'}`);
-if (shortageRows.length !== 1) failures += 1;
-if (shortageRows[0]) {
-  check('کسری عضو نمونه ۰۸', shortageRows[0].shortage, 40_000_000);
-  const okStatus = shortageRows[0].member.fullName === 'عضو نمونه ۰۸' && shortageRows[0].status === 'awaiting';
-  console.log(`  ${okStatus ? '✅' : '❌'} نام و وضعیت: ${shortageRows[0].member.fullName} — ${shortageRows[0].status} (در ماه جاری: «در انتظار پرداخت»)`);
-  if (!okStatus) failures += 1;
-}
+check('جمع کسری — ماه بدون ردیف کسری نمی‌سازد', azar.totalShortage, 0);
+const missingRow = azar.rows.find((r) => r.member.id === 'N008');
+console.log(`  ${missingRow?.status === 'none' ? '✅' : '❌'} عضو بدون ردیف: وضعیت «ثبت نشده»`);
+if (missingRow?.status !== 'none') failures += 1;
 const completeCount = azar.rows.filter((r) => r.status === 'paid').length;
 check('تعداد وضعیت «پرداخت شد»', completeCount, 17);
-// بعد از پایان ماهِ بدون پرداخت → «معوق» (قرمز) — اول دی ۱۴۰۵ (۲۰۲۶-۱۲-۲۲ میلادی)
-const azarLate = monthlyReport(data, 1405, 9, '2026-12-22');
-const lateRow = azarLate.rows.find((r) => r.member.id === 'N008');
-const okLate = lateRow?.status === 'overdue';
-console.log(`  ${okLate ? '✅' : '❌'} بعد از موعد بدون پرداخت → وضعیت «معوق»`);
+// واریز ناقصِ ثبت‌شده بعد از پایان ماه → «معوق» با کسری همان ماه
+const lateData = { ...data, payments: [...data.payments, { id: 'low-9', memberId: 'N008', year: 1405, month: 9, amount: 10_000_000, depositDate: null, method: null, trackingNumber: null, receiptImage: null, notes: '', review: 'confirmed', reviewedAt: null } as Payment] };
+const lateRow = monthlyReport(lateData, 1405, 9, '2026-12-22').rows.find((r) => r.member.id === 'N008');
+const okLate = lateRow?.status === 'overdue' && lateRow.shortage === 30_000_000;
+console.log(`  ${okLate ? '✅' : '❌'} واریز ناقص بعد از موعد → «معوق» با ۳۰م کسری`);
 if (!okLate) failures += 1;
 
 console.log('');
@@ -85,7 +78,7 @@ if (!bahman) {
 } else {
   check('تعداد سهم', bahman.shareCount, 1);
   check('واریزی ماهانهٔ آذر (ندارد)', bahman.monthlyPaidTotal, 0);
-  check('کسری آذر', bahman.selectedShortage, 40_000_000);
+  check('کسری آذر (ردیفی ثبت نشده)', bahman.selectedShortage, 0);
   check('کل واریزی (فقط ماندهٔ پایه)', bahman.totalContributions, 915_000_000);
 }
 
@@ -115,7 +108,7 @@ data2.payments.push(pendingPay);
 const azarPending = monthlyReport(data2, 1405, 9, '2026-12-06');
 check('واریز «در حال بررسی» در جمع واریزی شمرده نمی‌شود', azarPending.totalPaid, 840_000_000);
 check('جمع «در انتظار تأیید»', azarPending.totalPending, 40_000_000);
-check('کسری همچنان حساب می‌شود', azarPending.totalShortage, 40_000_000);
+check('ردیف در حال بررسی با مبلغ کامل کسری ندارد', azarPending.totalShortage, 0);
 const n008PendingRow = azarPending.rows.find((r) => r.member.id === 'N008');
 const okReview = n008PendingRow?.status === 'review';
 console.log(`  ${okReview ? '✅' : '❌'} وضعیت N008 با واریز در انتظار → «در حال بررسی»`);

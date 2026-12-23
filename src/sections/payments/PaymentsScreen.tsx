@@ -24,7 +24,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { DUE_STATUS_LABELS, ERA_START, monthlyReport } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
-import { PAYMENT_METHODS, isAnnounced } from '@/shared/domain/types';
+import { PAYMENT_METHODS } from '@/shared/domain/types';
 import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, formatJalaliShort, isoToJalali, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -99,6 +99,7 @@ export default function PaymentsScreen() {
         const row = report.rows.find((r) => r.member.id === m.id);
         if (filter === 'all') return true;
         if (filter === 'shortage') return (row?.shortage ?? 0) > 0;
+        if (filter === 'awaiting') return row?.status === 'none' || row?.status === 'awaiting';
         return row?.status === filter;
       });
   }, [data.members, query, filter, report]);
@@ -108,6 +109,8 @@ export default function PaymentsScreen() {
     [data.payments],
   );
   const grandConfirmed = allPayments.filter((p) => p.review === 'confirmed').reduce((s, p) => s + p.amount, 0);
+  const grandMatched = allPayments.filter((p) => p.review === 'confirmed' && p.bankMatched).reduce((s, p) => s + p.amount, 0);
+  const monthMatched = data.payments.filter((p) => p.review === 'confirmed' && p.bankMatched && p.year === year && p.month === month).reduce((s, p) => s + p.amount, 0);
   const grandPending = allPayments.filter((p) => p.review === 'pending').reduce((s, p) => s + p.amount, 0);
 
   // عضو: فقط پرداخت‌های خودش (ثبت واریز + فیش و توضیحات + تاریخچه)
@@ -224,6 +227,8 @@ export default function PaymentsScreen() {
             <SummaryBox label="نرخ ماهانهٔ هر سهم" value=<Money value={report.ratePerShare} /> />
             <SummaryBox label="جمع مبلغ مقرر" value=<Money value={report.totalDue} /> />
             <SummaryBox label="واریزی تأییدشده" value=<Money value={report.totalPaid} /> />
+            <SummaryBox label="از این مبلغ، تطبیق‌شده با بانک" value=<Money value={monthMatched} /> />
+            <SummaryBox label="از این مبلغ، فقط اعلامی" value=<Money value={report.totalPaid - monthMatched} /> />
             <SummaryBox
               label="در انتظار تأیید"
               value=<Money value={report.totalPending} />
@@ -241,7 +246,7 @@ export default function PaymentsScreen() {
             [
               ['all', 'همه'],
               ['shortage', 'کسری‌دار'],
-              ['awaiting', 'واریز نکرده'],
+              ['awaiting', 'ثبت نشده'],
               ['overdue', 'معوق'],
               ['review', 'در حال بررسی'],
             ] as const
@@ -381,7 +386,7 @@ export default function PaymentsScreen() {
               </View>
               <View style={{ flex: 1.4 }}>
                 <ThemedText type="small">
-                  {r.status === 'paid' ? 'تکمیل' : r.status === 'partial' ? 'ناقص' : r.status === 'review' ? 'در حال بررسی' : r.status === 'overdue' ? 'معوق' : r.status === 'future' ? 'آینده' : 'واریز نکرده'}
+                  {DUE_STATUS_LABELS[r.status]}
                 </ThemedText>
               </View>
             </ZebraRow>
@@ -392,9 +397,9 @@ export default function PaymentsScreen() {
         <View ref={detailRef} style={exportAreaStyle.area} collapsable={false}>
           <ExportHeader
             title="ریز واریزهای ثبت‌شده"
-            subtitle={`همهٔ ماه‌ها · تعداد: ${formatNumber(allPayments.length)} رکورد\nجمع تأییدشده: ${formatRial(grandConfirmed)} · در انتظار: ${formatRial(grandPending)}`}
+            subtitle={`همهٔ ماه‌ها · تعداد: ${formatNumber(allPayments.length)} رکورد\nجمع تأییدشده: ${formatRial(grandConfirmed)} (تطبیق‌شده با بانک: ${formatRial(grandMatched)}) · در انتظار: ${formatRial(grandPending)}`}
           />
-          <TableHead cells={['عضو', 'ماه', 'مبلغ', 'تاریخ واریز', 'روش', 'شماره پیگیری', 'سند', 'تأیید']} widths={[1.8, 1.2, 1.6, 1.3, 0.9, 1.3, 1, 1.1]} />
+          <TableHead cells={['عضو', 'ماه', 'مبلغ', 'تاریخ واریز', 'روش', 'شماره پیگیری', 'بانک', 'تأیید']} widths={[1.8, 1.2, 1.6, 1.3, 0.9, 1.3, 1, 1.1]} />
           {allPayments.map((p, i) => (
             <ZebraRow key={`x${p.id}`} index={i}>
               <View style={{ flex: 1.8 }}>
@@ -418,9 +423,9 @@ export default function PaymentsScreen() {
                 <ThemedText type="small">{p.trackingNumber ?? '—'}</ThemedText>
               </View>
               <View style={{ flex: 1 }}>
-                <ThemedText type="small">{isAnnounced(p) ? 'اعلامی' : 'دارای سند'}</ThemedText>
+                <ThemedText type="small">{p.bankMatched ? 'تطبیق‌شده' : 'اعلامی'}</ThemedText>
               </View>
-              <View style={{ flex: 1.1, flexDirection: 'row-reverse', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <View style={{ flex: 1.1, flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                 <ThemedText type="small">
                   {p.review === 'confirmed' ? 'تأیید شد' : p.review === 'pending' ? 'در حال بررسی' : 'برگشت خورد'}
                 </ThemedText>
@@ -452,8 +457,8 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingBottom: Spacing.six,
   },
-  summaryGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
-  filterRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one },
+  summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   filterChip: {
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.one,
@@ -469,22 +474,22 @@ const styles = StyleSheet.create({
     padding: Spacing.two,
   },
   lockRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
   rowAmounts: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.three,
     marginTop: 2,
   },
   miniAmount: {
     gap: 1,
-    alignItems: 'flex-end',
+    alignItems: 'flex-start',
   },
   memberRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     padding: Spacing.three,
