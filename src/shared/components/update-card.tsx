@@ -15,7 +15,7 @@ export const PUBLISHED_LINKS = [
   { label: 'نسخهٔ آنلاین (سایت)', url: 'https://mhn6971-eng.github.io/Sandogh/' },
   {
     label: 'بستهٔ دانلود (zip)',
-    url: 'https://raw.githubusercontent.com/mhn6971-eng/Sandogh/arena/61e113e6-sandogh/release/sandogh-web-v2.zip',
+    url: 'https://raw.githubusercontent.com/mhn6971-eng/Sandogh/main/release/sandogh-web-v2.zip',
   },
   { label: 'مخزن برنامه (GitHub)', url: 'https://github.com/mhn6971-eng/Sandogh' },
 ];
