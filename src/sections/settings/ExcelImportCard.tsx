@@ -111,7 +111,7 @@ export function ExcelImportCard() {
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>📗 فایل اکسل صندوق (۱۱ شیت)</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        اکسل مرجع اصلی است. فایل را انتخاب کنید، اختلاف‌ها را ببینید و تأیید کنید.
+        اکسل مرجع اصلی است. فایل را انتخاب کنید، اختلاف‌ها را ببینید و تأیید کنید. فایل خروجی یک شیت جدا برای معوق‌ها هم دارد.
       </ThemedText>
       <AppButton label="📂 وارد کردن اکسل" onPress={pick} />
       <AppButton label="⬇ خروجی اکسل" variant="secondary" onPress={exportFile} />

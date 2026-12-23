@@ -288,13 +288,16 @@ export function SendPdfButton({
   captureRef,
   filename,
   caption,
-  label = 'ارسال',
+  label = 'ارسال به بله',
+  channel = 'reports',
   guardMessage,
 }: {
   captureRef: RefObject<ViewElement | null>;
   filename: string;
   caption?: string;
   label?: string;
+  /** کانال مقصد: گزارش‌ها (پیش‌فرض) یا فقط معوقات */
+  channel?: 'reports' | 'overdue';
   /** اگر پر شود، به‌جای ارسال خروجی خالی، همین پیام نشان داده می‌شود */
   guardMessage?: string;
 }) {
@@ -310,7 +313,10 @@ export function SendPdfButton({
       alertDialog('ارسال به بله', guardMessage);
       return;
     }
-    const target = { token: data.settings.baleBotToken, channelId: data.settings.baleChannelId };
+    const target = {
+      token: data.settings.baleBotToken,
+      channelId: channel === 'overdue' ? (data.settings.baleOverdueChannel ?? '') : data.settings.baleChannelId,
+    };
     if (!baleConfigured(target)) {
       alertDialog('ارسال به بله', 'ابتدا در «تنظیمات» توکن ربات و شناسهٔ کانال بله را وارد کنید.');
       return;

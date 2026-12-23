@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BankBalanceForm } from '@/shared/components/bank-balance-form';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
-import { ExportHeader, PdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SyncButton } from '@/shared/components/sync-button';
 import { ThemedText } from '@/shared/components/themed-text';
@@ -93,6 +93,7 @@ export default function BalanceScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <PdfButton captureRef={exportRef} label="چاپ / PDF" filename="sandogh-balance.pdf" />
+            <SendPdfButton captureRef={exportRef} filename="sandogh-balance.pdf" caption="صندوق شب‌زنده‌داران — موجودی صندوق" />
           </View>
         </ScreenHeader>
 

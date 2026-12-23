@@ -56,8 +56,10 @@ function measureCapture(el: HTMLElement): {
   const cutPoints: number[] = [];
   const rows: { top: number; bottom: number }[] = [];
   const all = clone.querySelectorAll('*');
+  let contentBottom = 0;
   for (let i = 0; i < all.length; i += 1) {
     const r = all[i].getBoundingClientRect();
+    contentBottom = Math.max(contentBottom, r.bottom - base);
     if (r.height >= 4 && r.height <= height * 0.7) cutPoints.push(r.bottom - base);
     // ردیف جدول/کادر: هیچ برشی نباید از وسط آن بگذرد (لبهٔ متنِ داخل ردیف، شکاف امن نیست)
     if (r.height >= 10 && r.height <= 240 && all[i].children.length >= 2 && getComputedStyle(all[i]).flexDirection === 'row') {
@@ -77,7 +79,8 @@ function measureCapture(el: HTMLElement): {
   for (const h of headers) rows.push({ top: h.top - 30, bottom: h.bottom + 30 });
 
   document.body.removeChild(wrapper);
-  return { height, cutPoints: safeCutPoints(cutPoints, rows), headers };
+  // فاصلهٔ خالی ته ناحیه، صفحهٔ سفید اضافه نسازد
+  return { height: contentBottom > 0 ? Math.min(height, contentBottom + 8) : height, cutPoints: safeCutPoints(cutPoints, rows), headers };
 }
 
 /** نوشتن متن فارسی در PDF — قلم‌های داخلی jsPDF فارسی ندارند، پس متن با قلم مرورگر عکس می‌شود */

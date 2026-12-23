@@ -27,8 +27,9 @@ import { useApp } from '@/shared/domain/store';
 import type { Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup, parseBackup, pickBackupFile } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
+import { sendOverdueReport } from '@/shared/utils/overdue-send';
 import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
-import { buildDailyReportChunks, overdueSendWindow } from '@/shared/domain/daily-report';
+import { overdueSendWindow } from '@/shared/domain/daily-report';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -86,7 +87,6 @@ export default function SettingsScreen() {
           <Fold title="گزارش‌های دیگر">
             <Card style={{ gap: Spacing.one }}>
               {accountant ? <LinkRow label="گردش صندوق" to="/fund-activity" /> : null}
-              <LinkRow label="تراکنش‌های صندوق" to="/fund-transactions" />
               <LinkRow label="پول این ماه" to="/cash" />
               <LinkRow label="تفکیک وام‌ها" to="/loan-breakdown" />
               <LinkRow label="تفکیک واریزها" to="/payment-breakdown" />
@@ -850,11 +850,7 @@ function BaleCard() {
     setTesting(kind);
     try {
       if (kind === 'overdue') {
-        let last = { ok: true, confirmed: true } as Awaited<ReturnType<typeof sendBaleText>>;
-        for (const chunk of buildDailyReportChunks(data, todayISO())) {
-          last = await sendBaleText({ token, channelId: overdueChannel }, chunk);
-          if (!last.ok && !last.uncertain) break;
-        }
+        const last = await sendOverdueReport(data, { token, channelId: overdueChannel }, todayISO());
         // ارسال دستی گزارش امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
         if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: overdueSendWindow(todayISO()) });
         const outcome = baleSendOutcome(last);
@@ -875,15 +871,15 @@ function BaleCard() {
 
   return (
     <Card style={{ gap: Spacing.two }}>
-      <SectionTitle>🔗 بله (Bale) — دو کانال</SectionTitle>
+      <SectionTitle>🔗 بله (Bale) — سه کانال</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        توکن ربات و شناسهٔ کانال‌ها را از «@BotBale» بگیرید. «کانال گزارشات» جای فیش‌های اعضا و خروجی‌های PDF است؛ «کانال
-        بک‌آپ» فقط مخصوص نسخه‌های پشتیبان برنامه است.
+        توکن ربات و شناسهٔ کانال‌ها را از «@BotBale» بگیرید. «گزارشات»: فیش‌ها و خروجی هر صفحه. «بک‌آپ»: فقط نسخهٔ پشتیبان. «معوقات»: فقط
+        قسط‌های معوق و کسری واریز؛ خودکار در روزهای ۱، ۱۱ و ۲۱ هر ماه، اگر برنامه آن روز باز شود.
       </ThemedText>
       <TextField label="توکن ربات بله" value={token} onChangeText={(t) => { setToken(t); setSaved(false); }} placeholder="مثال: 123456789:ABCdef…" />
       <TextField label="کانال گزارشات (فیش‌ها و PDF)" value={channelId} onChangeText={(t) => { setChannelId(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
       <TextField label="کانال بک‌آپ برنامه" value={backupChannel} onChangeText={(t) => { setBackupChannel(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
-      <TextField label="کانال اقساط معوق و واریزها" value={overdueChannel} onChangeText={(t) => { setOverdueChannel(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
+      <TextField label="کانال معوقات" value={overdueChannel} onChangeText={(t) => { setOverdueChannel(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
       <View style={styles.row}>
         <AppButton
           label={saved ? '✓ ذخیره شد' : 'ذخیرهٔ تنظیمات'}
@@ -908,7 +904,7 @@ function BaleCard() {
           variant="secondary"
           disabled={testing !== null}
           onPress={() => {
-            confirmDialog('ارسال گزارش', 'گزارش اقساط معوق و واریزهای عقب‌افتاده الان به کانال «اقساط معوق و واریزها» فرستاده شود؟', () => {
+            confirmDialog('ارسال گزارش', 'گزارش اقساط معوق و واریزهای عقب‌افتاده الان به کانال معوقات فرستاده شود؟', () => {
               void testSend('overdue');
             });
           }}

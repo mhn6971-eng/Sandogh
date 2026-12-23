@@ -1,6 +1,6 @@
 /**
  * صفحهٔ «تراکنش‌های صندوق» — ردیف‌های ماهانهٔ موجودی صندوق (واریز، سود، هزینه، بانک) و خروجی اکسل.
- * از صفحهٔ «موجودی ماه بعد» جدا شد؛ از دکمهٔ همان صفحه باز می‌شود.
+ * از منوی پایین حسابدار باز می‌شود.
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
@@ -10,13 +10,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, Money, SectionTitle } from '@/shared/components/ui';
+import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { fundLedger, groupLedgerByMonth, type FundLedgerReport } from '@/shared/domain/ledger';
 import { useApp } from '@/shared/domain/store';
 import { downloadExcel } from '@/shared/utils/excel';
 import { useTheme } from '@/theme/use-theme';
-import { formatRial, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, isoToJalali, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
@@ -37,6 +38,7 @@ export default function FundTransactionsScreen() {
   const theme = useTheme();
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const todayStr = todayISO();
+  const exportRef = useExportRef();
 
   const fundTx: FundLedgerReport = useMemo(() => fundLedger(data, todayStr), [data, todayStr]);
   // انتخاب ماه تراکنش‌ها: null = همهٔ ماه‌ها؛ در غیر این صورت فقط همان ماه
@@ -62,12 +64,17 @@ export default function FundTransactionsScreen() {
     };
   }, [fundTx, selRows, txYear, txMonth]);
 
+  const monthLabel = `${JALALI_MONTHS[txMonth - 1]} ${toFaDigits(txYear)}`;
+  const filename = `sandogh-transactions-${txYear}-${String(txMonth).padStart(2, '0')}.pdf`;
+
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHeader title="تراکنش‌های صندوق" subtitle="ردیف‌های ماهانهٔ موجودی صندوق" />
+        <ScreenHeader title="تراکنش‌های صندوق">
+          <PdfButton captureRef={exportRef} label="چاپ / PDF" filename={filename} />
+          <SendPdfButton captureRef={exportRef} filename={filename} caption={`صندوق شب‌زنده‌داران — تراکنش‌های ${monthLabel}`} />
+        </ScreenHeader>
         <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>📖 تراکنش‌های صندوق</SectionTitle>
           <MonthYearPicker
             year={txYear}
             month={txMonth}
@@ -122,6 +129,31 @@ export default function FundTransactionsScreen() {
           />
         </Card>
 
+        {/* ناحیهٔ خروجی PDF — ماه انتخابی */}
+        <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
+          <ExportHeader
+            title={`تراکنش‌های صندوق — ${monthLabel}`}
+            facts={[
+              { label: 'سرمایه و سود وصول‌شده — ابتدای ماه', value: selSummary.start },
+              { label: 'سرمایه و سود وصول‌شده — پایان ماه', value: selSummary.end },
+              { label: 'واریز تأییدشده', value: selSummary.deposits },
+              { label: 'سود اقساط وصول‌شده', value: selSummary.profit },
+              { label: 'هزینه‌ها', value: selSummary.expenses },
+              { label: 'اقساط بانک پرداخت‌شده', value: selSummary.bankPaid },
+            ]}
+          />
+          <SummaryTable
+            headers={['شرح', 'اثر (ریال)']}
+            rows={
+              selRows.length > 0
+                ? selRows.map((r) => ({
+                    label: `${r.dateLabel} — ${r.label}`,
+                    value: r.balanceDelta === 0 ? '—' : `${r.balanceDelta > 0 ? '+' : '−'} ${formatNumber(Math.abs(r.balanceDelta))}`,
+                  }))
+                : [{ label: 'تراکنشی برای این ماه ثبت نشده است.', value: '—' }]
+            }
+          />
+        </View>
       </ScrollView>
       <Modal visible={ledgerOpen} animationType="slide" onRequestClose={() => setLedgerOpen(false)}>
         <SafeAreaView edges={['top', 'bottom']} style={[styles.modalContainer, { backgroundColor: theme.background }]}>

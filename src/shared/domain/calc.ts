@@ -10,7 +10,7 @@
  */
 
 import type { AppData, FundSettings, FundSummary, InstallmentReceipt, Loan, Member, Payment } from './types';
-import { addJalaliMonths, isoToJalali, jalaliMonthDays, todayISO, type ISODate } from '@/shared/utils/jalali';
+import { addJalaliMonths, isoToJalali, jalaliMonthDays, jalaliToISO, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 /** شروع دورهٔ واریز ماهانه: آذر ۱۴۰۵ */
 export const ERA_START = { year: 1405, month: 9 } as const;
@@ -1442,4 +1442,25 @@ export function cashThisMonthReport(data: AppData, year: number, month: number, 
     remainingInstallmentsTotal: balance.remainingInstallmentsTotal,
     accountIfAllRemainingArrive: balance.accountIfAllRemainingArrive,
   };
+}
+
+export interface OverdueRow {
+  loan: Loan;
+  installment: InstallmentState;
+  /** روزهای گذشته از سررسید */
+  daysLate: number;
+}
+
+/** همهٔ قسط‌های معوق وام‌ها در یک فهرست جدا — قدیمی‌ترین سررسید اول */
+export function overdueList(report: Pick<LoanReport, 'rows'>, today: ISODate): OverdueRow[] {
+  const at = (iso: ISODate) => Date.parse(`${iso}T00:00:00Z`);
+  return report.rows
+    .flatMap(({ loan, schedule }) =>
+      schedule.overdueRows.map((installment) => ({
+        loan,
+        installment,
+        daysLate: installment.due ? Math.max(0, Math.round((at(today) - at(jalaliToISO(installment.due))) / 86_400_000)) : 0,
+      })),
+    )
+    .sort((a, b) => b.daysLate - a.daysLate || a.loan.id.localeCompare(b.loan.id));
 }

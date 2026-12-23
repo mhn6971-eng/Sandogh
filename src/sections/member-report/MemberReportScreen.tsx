@@ -15,7 +15,7 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountText, AppButton, Card, EmptyState, Money, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
@@ -174,6 +174,7 @@ export default function MemberReportScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             {report ? <PdfButton captureRef={exportRef} label="چاپ / PDF" filename={`sandogh-member-${selectedId}.pdf`} /> : null}
+            {report ? <SendPdfButton captureRef={exportRef} filename={`sandogh-member-${selectedId}.pdf`} caption={`صندوق شب‌زنده‌داران — گزارش عضو ${report.member.fullName}`} /> : null}
           </View>
         </ScreenHeader>
 

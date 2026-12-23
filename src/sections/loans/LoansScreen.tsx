@@ -15,19 +15,20 @@ import { SelectField } from '@/shared/components/select-field';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AmountText, AppButton, Card, EmptyState, Money, pdfHeadMarker, SectionTitle, TextField } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
-import { overdueLabel, overdueText } from '@/shared/components/overdue-text';
+import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { overdueText } from '@/shared/components/overdue-text';
 import { SyncButton } from '@/shared/components/sync-button';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { checkInstallmentReceipt, confirmedPreviousCount, installmentAmount, isLoanPlanned, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
+import { checkInstallmentReceipt, confirmedPreviousCount, installmentAmount, isLoanPlanned, loanPenalty, loanReport, overdueList, settlementBreakdown } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useToday } from '@/shared/utils/clock';
 import { useAuth } from '@/shared/domain/auth';
 import { LOAN_INSTALLMENT_PAY_LABELS, type InstallmentReceipt, type Loan, type LoanInstallmentPayType } from '@/shared/domain/types';
 import { LoanScheduleModal } from './LoanScheduleModal';
+import { OverdueSection, OverdueTable } from './OverdueSection';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatRial, formatRialOnly, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, isoToJalali, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
 
 const EMPTY_LOAN: LoanInput = {
@@ -130,6 +131,10 @@ export default function LoansScreen() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [report, loanQuery, role, myUsername, data.loans]);
+
+  /** معوق‌ها جدا از وام‌ها: کل صندوق برای صفحه، و همان وام‌های نمایش‌داده‌شده برای چاپ */
+  const allOverdue = useMemo(() => overdueList(report, today), [report, today]);
+  const visibleOverdue = useMemo(() => overdueList({ rows: visibleLoans }, today), [visibleLoans, today]);
 
   const settledCount = visibleLoans.filter((r) => r.schedule.remainingTotal <= 0).length;
   /** پیش‌فرض فقط وام‌های جاری؛ جستجو همه را می‌گردد */
@@ -521,6 +526,11 @@ export default function LoansScreen() {
           <View style={styles.headerButtons}>
             <SyncButton />
             <PdfButton captureRef={exportRef} label="چاپ / PDF" filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
+            <SendPdfButton
+              captureRef={exportRef}
+              filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`}
+              caption={`صندوق شب‌زنده‌داران — گزارش وام‌ها ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+            />
             {canEdit ? <AppButton label={formOpen ? 'بستن فرم' : '＋ ثبت وام'} onPress={() => (formOpen ? closeForm() : openAdd())} /> : null}
           </View>
         </ScreenHeader>
@@ -544,6 +554,8 @@ export default function LoansScreen() {
           </View>
         </Card>
         )}
+
+        {role !== 'member' ? <OverdueSection rows={allOverdue} today={today} /> : null}
 
         {formOpen && !editingId ? (
           <Card style={{ gap: Spacing.two }}>
@@ -640,11 +652,17 @@ export default function LoansScreen() {
                     ) : null}
                   </View>
                 ) : null}
-                {schedule.overdueRows.map((o) => (
-                  <ThemedText key={o.n} type="small" style={{ color: theme.danger }}>
-                    {overdueText(loan.id, o)}
+                {role === 'member' ? (
+                  schedule.overdueRows.map((o) => (
+                    <ThemedText key={o.n} type="small" style={{ color: theme.danger }}>
+                      {overdueText(loan.id, o)}
+                    </ThemedText>
+                  ))
+                ) : schedule.overdueAmount > 0 ? (
+                  <ThemedText type="small" style={{ color: theme.danger }}>
+                    معوق: {formatRialOnly(schedule.overdueAmount)}
                   </ThemedText>
-                ))}
+                ) : null}
                 {formOpen && editingId === loan.id ? (
                   <View style={[styles.inlineEditPanel, { borderTopColor: theme.border }]}>
                     <SectionTitle>{`ویرایش «${loan.id}» — ${loan.borrowerName}`}</SectionTitle>
@@ -824,18 +842,10 @@ export default function LoansScreen() {
               </View>
             );
           })()}
-          {visibleLoans.some(({ schedule }) => schedule.overdueRows.length > 0) ? (
-            <View style={{ gap: 6, marginTop: 12 }}>
-              <ThemedText type="smallBold">ریز اقساط معوق</ThemedText>
-              <SummaryTable
-                headers={['قسط', 'مانده']}
-                rows={[
-                  ...visibleLoans.flatMap(({ loan, schedule }) =>
-                    schedule.overdueRows.map((o) => ({ label: `${loan.borrowerName} — ${overdueLabel(loan.id, o)}`, value: <Money value={o.remaining} /> })),
-                  ),
-                  { label: 'جمع معوق', value: <Money value={visibleLoans.reduce((sum, x) => sum + x.schedule.overdueAmount, 0)} />, strong: true },
-                ]}
-              />
+          {visibleOverdue.length > 0 ? (
+            <View style={{ gap: 6, marginTop: 16 }}>
+              <ThemedText style={{ fontSize: 14, fontWeight: '700' }}>معوق‌ها</ThemedText>
+              <OverdueTable rows={visibleOverdue} />
             </View>
           ) : null}
           {visibleChecks.length > 0 ? (
