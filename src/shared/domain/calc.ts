@@ -1239,6 +1239,23 @@ export function profitOfShares(surplus: number, totalShares: number, shares: num
 }
 
 /**
+ * ماه پیش‌فرض «مقرر هر سهم» (خانهٔ H4 شیت ۰۹): آخرین ماهی که همهٔ اعضای فعال واریز تأییدشده دارند، و دست‌کم آذر ۱۴۰۵.
+ * ماهی که هنوز همه واریز نکرده‌اند به «کل محاسباتی هر سهم» اضافه نمی‌شود.
+ */
+export function defaultShareMonth(data: AppData, today: ISODate = todayISO()): { y: number; m: number } {
+  const t = isoToJalali(today);
+  let best = { y: ERA_START.year as number, m: ERA_START.month as number };
+  for (let k = ERA_START.year * 12 + ERA_START.month - 1; k <= t.jy * 12 + t.jm - 1; k += 1) {
+    const y = Math.floor(k / 12);
+    const m = (k % 12) + 1;
+    const active = data.members.filter((mm) => mm.status === 'active' && mm.shares > 0);
+    if (active.length === 0 || !active.every((mm) => paidOfMember(data.payments, mm.id, y, m) > 0)) break;
+    best = { y, m };
+  }
+  return best;
+}
+
+/**
  * وضعیت «هر سهم» تا ماه انتخابی — منبع واحد کارت موجودی و گزارش اعضا.
  * - contrib = مبلغ «مقرر» تجمعی هر سهم تا ماه انتخابی (واریزی واقعی نیست)
  * - netProfit = سود محاسباتی هر سهم؛ به ماه انتخابی وابسته نیست

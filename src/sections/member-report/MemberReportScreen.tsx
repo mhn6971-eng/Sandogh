@@ -44,6 +44,8 @@ function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNo
   );
 }
 
+type FileCard = { label: string; value: number | null; strong?: boolean };
+
 const WAITING = 'در انتظار بروزرسانی توسط حسابدار';
 
 const ROW_WIDTHS = [1.5, 1.6, 1.3, 1.4, 1.7, 1.2];
@@ -127,14 +129,23 @@ export default function MemberReportScreen() {
   );
   /** سه کارت پروندهٔ عضو — واریزی واقعی، سود به نسبت سهم، و جمع آن دو */
   const totalDeposits = report ? memberTotalDeposits(data, report.member) : 0;
-  // شیت ۰۷: کل سود قراردادی وام‌ها × سهم عضو ÷ کل سهم‌ها. عضو، کل سود را از خلاصهٔ صندوق می‌گیرد (فقط وام‌های خودش را دارد)
-  const contractualProfit = user?.role === 'member' ? data.fundSummary?.contractualProfit : contractualProfitOf(data);
-  const memberProfit = contractualProfit === undefined || !report ? null : profitOfShares(contractualProfit, perShare.totalShares, report.member.shares);
-  const memberTotal = memberProfit === null ? null : totalDeposits + memberProfit;
-  const fileCards: { label: string; value: number | null; strong?: boolean }[] = [
+  // شیت ۰۹: سود محاسباتی هر سهم = (موجودی کل صندوق − واریزی همهٔ اعضا) ÷ کل سهم‌ها؛ سود عضو = همان × سهم او.
+  // عضو مازاد صندوق را از خلاصهٔ صندوق می‌گیرد؛ نبودِ آن = «در انتظار بروزرسانی»
+  const surplus = user?.role === 'member' ? data.fundSummary?.surplus : perShare.surplus;
+  const memberProfit = surplus === undefined || !report ? null : profitOfShares(surplus, perShare.totalShares, report.member.shares);
+  const fileCards: FileCard[] = [
     { label: 'جمع واریزی عضو', value: totalDeposits },
-    { label: 'سهم سود قراردادی', value: memberProfit },
-    { label: 'ارزش سهم (واریزی + سود)', value: memberTotal, strong: true },
+    { label: 'سود محاسباتی', value: memberProfit },
+    { label: 'جمع کل (واریزی + سود)', value: memberProfit === null ? null : totalDeposits + memberProfit, strong: true },
+  ];
+  // صورت‌حساب پایان عضویت — شیت ۰۷: کل سود قراردادی وام‌ها × سهم عضو ÷ کل سهم‌ها. عضو، کل سود را از خلاصهٔ صندوق می‌گیرد (فقط وام‌های خودش را دارد)
+  const contractualProfit = user?.role === 'member' ? data.fundSummary?.contractualProfit : contractualProfitOf(data);
+  const closureProfit = contractualProfit === undefined || !report ? null : profitOfShares(contractualProfit, perShare.totalShares, report.member.shares);
+  const closureTotal = closureProfit === null ? null : totalDeposits + closureProfit;
+  const closureCards: FileCard[] = [
+    { label: 'جمع واریزی عضو', value: totalDeposits },
+    { label: 'سهم سود قراردادی', value: closureProfit },
+    { label: 'ارزش سهم (واریزی + سود)', value: closureTotal, strong: true },
   ];
   // همهٔ وام‌های عضو؛ «باز» یعنی هنوز بدهی دارد
   const loanRows = report
@@ -306,7 +317,7 @@ export default function MemberReportScreen() {
               <SummaryTable
                 rows={[
                   { label: 'ماندهٔ پایه تا پایان آبان ۱۴۰۵', value: <Money value={report.baseUntilAban} /> },
-                  ...fileCards.map((c) => ({ label: c.label, value: c.value === null ? WAITING : moneyBoth(c.value), strong: c.strong })),
+                  ...closureCards.map((c) => ({ label: c.label, value: c.value === null ? WAITING : moneyBoth(c.value), strong: c.strong })),
                   ...(report.pendingTotal > 0
                     ? [{ label: 'واریزهای در انتظار بررسی (پس از تأیید اضافه می‌شود)', value: <Money value={report.pendingTotal} /> }]
                     : []),
@@ -335,7 +346,7 @@ export default function MemberReportScreen() {
                     rows={[
                       ...debtRows,
                       { label: 'جمع ماندهٔ بدهی وام‌ها', value: <Money value={debt} />, strong: true, tone: theme.danger },
-                      { label: 'ماندهٔ نهایی قابل تسویه (جمع محاسباتی − بدهی وام)', value: memberTotal === null ? WAITING : <Money value={memberTotal - debt} />, strong: true },
+                      { label: 'ماندهٔ نهایی قابل تسویه (جمع محاسباتی − بدهی وام)', value: closureTotal === null ? WAITING : <Money value={closureTotal - debt} />, strong: true },
                     ]}
                   />
                 );

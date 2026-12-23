@@ -14,7 +14,7 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, Money, SectionTitle } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
-import { compareYearMonth, contractualProfitOf, ERA_START, fundPosition, loanReport, scheduledPerShareThrough } from '@/shared/domain/calc';
+import { contractualProfitOf, defaultShareMonth, fundPosition, loanReport, scheduledPerShareThrough } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useToday } from '@/shared/utils/clock';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
@@ -51,11 +51,11 @@ export default function BalanceScreen() {
   const t = isoToJalali(today);
   const [editing, setEditing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  // ماه منتخب فقط «مقرر هر سهم» را عوض می‌کند (خانهٔ H4 شیت ۰۹)
-  const beforeEra = compareYearMonth(t.jy, t.jm, ERA_START.year, ERA_START.month) < 0;
+  // ماه منتخب فقط «مقرر هر سهم» را عوض می‌کند (خانهٔ H4 شیت ۰۹)؛ پیش‌فرض: آخرین ماهی که همه واریز کرده‌اند
+  const shareMonth = useMemo(() => defaultShareMonth(data, today), [data, today]);
   const [picked, setPicked] = useState<{ y: number; m: number } | null>(null);
-  const selY = picked?.y ?? (beforeEra ? ERA_START.year : t.jy);
-  const selM = picked?.m ?? (beforeEra ? ERA_START.month : t.jm);
+  const selY = picked?.y ?? shareMonth.y;
+  const selM = picked?.m ?? shareMonth.m;
 
   const position = useMemo(() => fundPosition(data, today), [data, today]);
   const loans = useMemo(() => loanReport(data, t.jy, t.jm, today), [data, t.jy, t.jm, today]);
