@@ -46,9 +46,9 @@ src/shared/
 src/sections/             # هر صفحه یک پوشه: payments/ loans/ member-report/ balance/
                           # expenses/ settings/ profile/ notifications/ auth/
 tests/                    # ۱۹ فایل تست tsx (با tsx اجرا می‌شوند)
-scripts/                  # build-web.mjs (تزریق base و نشان نسخه به HTMLها) · release-zip.mjs
+scripts/                  # build-web.mjs (تزریق base و نشان نسخه به HTMLها)
 docs/                     # خروجی وب ساخته‌شده (GitHub Pages) + MASTER-PROMPT.md
-release/                  # zip انتشار + نسخه‌های تاریخ‌دار
+release/                  # نسخه‌های تاریخ‌دار قبلی
 ```
 
 ## ۴) توکن‌های طراحی (theme)
@@ -123,7 +123,7 @@ release/                  # zip انتشار + نسخه‌های تاریخ‌د
 ### ۵-۱۱) 📁 پوشهٔ فایل‌ها (دکمهٔ گوشهٔ برنامه)
 - یک دکمهٔ شناور کوچک 📁 در گوشهٔ صفحه‌های اصلی (همهٔ نقش‌ها) که «پوشهٔ فایل‌ها» را باز می‌کند:
   1. **عکس فیش‌های واریزی**: همهٔ واریزهای دارای فیش — نام عضو، تاریخ، مبلغ + مشاهده و دانلود عکس.
-  2. **اصل کدها و برنامهٔ اصلی**: لینک دانلود zip برنامه + مخزن گیت‌هاب.
+  2. **اصل کدها و برنامهٔ اصلی**: لینک مخزن گیت‌هاب.
   3. **پرامپت ساخت کلی برنامه**: همین متن — مشاهده + کپی + دانلود .md.
 
 ## ۶) قوانین مالی (مطلق — هیچ‌کدام نقض نشود)
@@ -162,7 +162,6 @@ N014 = ۲٬۷۶۸٬۰۰۰٬۰۰۰ · ماندهٔ اعلامی = ۶٬۷۷۰٬۴�
 ## ۱۰) ساخت و انتشار
 - `EXPO_BASE_URL=/Sandogh NODE_OPTIONS=--max-old-space-size=4096 node scripts/build-web.mjs` → `dist/` با base درست + نشان نسخه (assert در postbuild).
 - `docs/` = dist بدون sourcemap + `.nojekyll` (GitHub Pages از شاخه).
-- `node scripts/release-zip.mjs` → `release/sandogh-web-v2.zip` + نسخه‌های تاریخ‌دار.
 - هر تغییر + گزارش + بک‌آپ → گوگل‌درایو (پوشه‌های: فایل اصلی / آپدیت‌ها / گزارشات / بک‌آپ‌ها).
 
 ## ۱۱) قواعد ریز رابط کاربری (نباید فراموش شود)

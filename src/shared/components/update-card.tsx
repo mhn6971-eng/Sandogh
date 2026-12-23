@@ -13,10 +13,6 @@ import { Spacing } from '@/theme/theme';
 
 export const PUBLISHED_LINKS = [
   { label: 'نسخهٔ آنلاین (سایت)', url: 'https://mhn6971-eng.github.io/Sandogh/' },
-  {
-    label: 'بستهٔ دانلود (zip)',
-    url: 'https://raw.githubusercontent.com/mhn6971-eng/Sandogh/main/release/sandogh-web-v2.zip',
-  },
   { label: 'مخزن برنامه (GitHub)', url: 'https://github.com/mhn6971-eng/Sandogh' },
 ];
 
@@ -101,7 +97,7 @@ export function UpdateCard() {
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>بروزرسانی</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        با زدن این دکمه، برنامه به همهٔ لینک‌های منتشرشده (سایت، بستهٔ دانلود و مخزن) وصل می‌شود و به آخرین نسخه
+        با زدن این دکمه، برنامه به همهٔ لینک‌های منتشرشده (سایت و مخزن) وصل می‌شود و به آخرین نسخه
         به‌روز می‌شود.
       </ThemedText>
       <View>

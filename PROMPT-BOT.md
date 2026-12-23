@@ -109,7 +109,7 @@ src/
     utils/              # format, jalali, pdf, excel, cloud(sync), backup…
   theme/                # رنگ/فضا (رنگ برند: #0F766E)
 tests/                  # تست واحد برای منطق خالص (بدون UI)
-scripts/                # build-web.mjs / postbuild-web.mjs / release-zip.mjs
+scripts/                # build-web.mjs / postbuild-web.mjs
 public/                 # manifest.json, sw.js, آیکون‌ها
 .github/workflows/      # انتشار خودکار
 docs/                   # خروجی ساخت‌شده — فقط ربات Actions می‌سازد، دستی ویرایش نشود
