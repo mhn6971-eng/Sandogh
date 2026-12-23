@@ -1334,8 +1334,6 @@ export interface CashThisMonthReport {
   installmentsDueThisMonth: number;
   /** هزینه‌های ثبت‌شدهٔ خارج از ماندهٔ اعلامی (همهٔ هزینه‌های شیت ۰۸ — طبق فرمول اکسل) */
   expensesTotal: number;
-  /** قسط ماهانهٔ وام صندوق در همین ماه (0 اگر خارج از بازه باشد) */
-  fundLoanInstallmentThisMonth: number;
   /** اصل طلبِ هنوز بازپرداخت‌نشده (جدا از نقد) */
   unpaidPrincipalTotal: number;
   /** حساب + اصل طلب − هزینه جدید */
@@ -1436,7 +1434,6 @@ export function cashThisMonthReport(data: AppData, year: number, month: number, 
     loansDisbursedThisMonth,
     installmentsDueThisMonth: loans.dueInMonthTotal,
     expensesTotal,
-    fundLoanInstallmentThisMonth: fundLoanDueInMonth(data.settings, year, month),
     unpaidPrincipalTotal: balance.unpaidPrincipalTotal,
     balancePlusReceivables: balance.balancePlusReceivables,
     remainingInstallmentsTotal: balance.remainingInstallmentsTotal,

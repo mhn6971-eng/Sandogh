@@ -50,7 +50,7 @@ const STAFF_STEPS: TourStep[] = [
   {
     route: '/fund-transactions',
     title: 'تراکنش‌ها',
-    lines: ['واریز، سود اقساط، هزینه و قسط بانک صندوق، ماه به ماه.'],
+    lines: ['واریز، سود اقساط و هزینه، ماه به ماه.'],
   },
   {
     route: '/member-report',

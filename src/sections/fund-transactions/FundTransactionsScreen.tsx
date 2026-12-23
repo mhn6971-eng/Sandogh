@@ -87,7 +87,7 @@ export default function FundTransactionsScreen() {
           <InfoRow label="واریز تأییدشده" value=<Money value={selSummary.deposits} /> />
           <InfoRow label="سود اقساط وصول‌شده" value=<Money value={selSummary.profit} /> />
           <InfoRow label="هزینه‌ها" value=<Money value={selSummary.expenses} /> tone={theme.danger} />
-          <InfoRow label="اقساط بانک پرداخت‌شده" value=<Money value={selSummary.bankPaid} /> tone={theme.danger} />
+          {selSummary.bankPaid > 0 ? <InfoRow label="اقساط بانک پرداخت‌شده" value=<Money value={selSummary.bankPaid} /> tone={theme.danger} /> : null}
           <InfoRow label="سرمایه و سود وصول‌شده — پایان ماه" value=<Money value={selSummary.end} /> strong tone={theme.primary} />
           <SectionTitle>ردیف‌های {JALALI_MONTHS[txMonth - 1]} {toFaDigits(txYear)}</SectionTitle>
           {selRows.length === 0 ? (
@@ -139,7 +139,7 @@ export default function FundTransactionsScreen() {
               { label: 'واریز تأییدشده', value: selSummary.deposits },
               { label: 'سود اقساط وصول‌شده', value: selSummary.profit },
               { label: 'هزینه‌ها', value: selSummary.expenses },
-              { label: 'اقساط بانک پرداخت‌شده', value: selSummary.bankPaid },
+              ...(selSummary.bankPaid > 0 ? [{ label: 'اقساط بانک پرداخت‌شده', value: selSummary.bankPaid }] : []),
             ]}
           />
           <SummaryTable
@@ -197,7 +197,7 @@ export default function FundTransactionsScreen() {
               <InfoRow label="واریزهای تأییدشده" value=<Money value={fundTx.totals.deposits} /> />
               <InfoRow label="سودِ اقساط وصول‌شده" value=<Money value={fundTx.totals.profitCollected} /> />
               <InfoRow label="هزینه‌ها" value=<Money value={fundTx.totals.expenses} /> tone={theme.danger} />
-              <InfoRow label="اقساط بانکِ پرداخت‌شده" value=<Money value={fundTx.totals.bankPaid} /> tone={theme.danger} />
+              {fundTx.totals.bankPaid > 0 ? <InfoRow label="اقساط بانکِ پرداخت‌شده" value=<Money value={fundTx.totals.bankPaid} /> tone={theme.danger} /> : null}
               <InfoRow label="سرمایه و سود وصول‌شده" value=<Money value={fundTx.balance} /> strong tone={theme.primary} />
             </View>
           </ScrollView>

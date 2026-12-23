@@ -83,11 +83,6 @@ export default function CashScreen() {
           <InfoRow label="وام‌های پرداختی همین ماه" value=<Money value={report.loansDisbursedThisMonth} /> />
           <InfoRow label="اقساط سررسید همین ماه (نه وصول واقعی)" value=<Money value={report.installmentsDueThisMonth} /> />
           <InfoRow label="هزینه‌های ثبت‌شدهٔ خارج از مانده" value=<Money value={report.expensesTotal} /> />
-          <InfoRow
-            label="قسط ماهانهٔ وام صندوق"
-            value={report.fundLoanInstallmentThisMonth > 0 ? <Money value={report.fundLoanInstallmentThisMonth} /> : '—'}
-            tone={report.fundLoanInstallmentThisMonth > 0 ? theme.danger : undefined}
-          />
           <ThemedText type="small" themeColor="textSecondary">
             اعداد واریزی، وصول فیش‌دار و وامِ ماه فقط برای نمایش‌اند و در موجودی حساب دوباره شمرده نمی‌شوند. برای وصول بدون
             فیش، مبلغ ماهانه را حدس نمی‌زنیم.
@@ -115,7 +110,6 @@ export default function CashScreen() {
               { label: 'وام‌های پرداختی همین ماه', value: <Money value={report.loansDisbursedThisMonth} /> },
               { label: 'اقساط سررسید همین ماه', value: <Money value={report.installmentsDueThisMonth} /> },
               { label: 'هزینه‌های ثبت‌شده', value: <Money value={report.expensesTotal} /> },
-              { label: 'قسط ماهانهٔ وام صندوق', value: report.fundLoanInstallmentThisMonth > 0 ? <Money value={report.fundLoanInstallmentThisMonth} /> : '—' },
               { label: 'اصل طلبِ بازپرداخت‌نشده', value: <Money value={report.unpaidPrincipalTotal} /> },
               { label: 'دارایی محاسباتی (نقد + طلب اقساط)', value: <Money value={report.accountIfAllRemainingArrive} />, strong: true },
             ]}
