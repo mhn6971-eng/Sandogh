@@ -59,7 +59,7 @@ console.log('عدم اثر وام در مانده: ✓');
   for (const r of ledger.rows) {
     assert.ok(r.label.length > 0, 'برچسب ردیف خالی نیست');
     if (r.kind === 'deposit') assert.ok(r.balanceDelta === r.amount, 'واریز تأییدشده = اثر کامل در مانده');
-    if (r.kind === 'pending' || r.kind === 'shortage' || r.kind === 'profit') {
+    if (r.kind === 'pending' || r.kind === 'shortage') {
       assert.strictEqual(r.balanceDelta, 0, `${r.kind} نباید مانده را عوض کند`);
     }
   }
@@ -72,6 +72,19 @@ console.log('عدم اثر وام در مانده: ✓');
   }
 }
 console.log('جدا بودن دسته‌ها + ترتیب زمانی: ✓');
+
+// سود در دفتر عضو ردیف ندارد — نه با دادهٔ کامل، نه با دادهٔ خود عضو (قبلاً آنجا کل سود صندوق به نام یک نفر می‌آمد)
+{
+  const d = makeData();
+  for (const member of d.members) {
+    const view = { ...d, members: [member], payments: d.payments.filter((p) => p.memberId === member.id), loans: d.loans.filter((l) => l.memberUsername === member.username) };
+    for (const data of [d, view]) {
+      const rows = memberLedger(data, member, '2027-03-22').rows;
+      assert.ok(rows.length > 0 && rows.every((r) => !r.label.includes('سود')), `${member.username}: ردیف سود نباید باشد`);
+    }
+  }
+}
+console.log('بدون ردیف سود در دفتر عضو: ✓');
 
 // واریز چندنوبتی = چند ردیف
 {
@@ -100,14 +113,14 @@ console.log('جدا بودن دسته‌ها + ترتیب زمانی: ✓');
 console.log('واریز چندنوبتی = چند ردیف: ✓');
 
 
-// ————— دفتر عضو بعد از تسویه: بدون ردیف کسری/سود افسانه‌ای —————
+// ————— دفتر عضو بعد از تسویه: بدون ردیف کسری افسانه‌ای —————
 {
   const d = seedData();
   d.members = d.members.map((mm) => (mm.username === 'N008' ? { ...mm, status: 'closed' as const, closedAt: '2027-01-22' } : mm)); // تسویه 1405/11
   const n008 = d.members.find((mm) => mm.username === 'N008')!;
   const led = memberLedger(d, n008, '2027-03-22');
-  const lateRows = led.rows.filter((r) => r.year * 12 + r.month > 1405 * 12 + 11 && (r.kind === 'shortage' || r.kind === 'profit'));
-  assert.equal(lateRows.length, 0, 'ledger: no shortage/profit rows after closure month');
+  const lateRows = led.rows.filter((r) => r.year * 12 + r.month > 1405 * 12 + 11 && r.kind === 'shortage');
+  assert.equal(lateRows.length, 0, 'ledger: no shortage rows after closure month');
 }
 
 // دفتر تراکنش‌های «موجودی کل» — با جزئیات و اثر هر ردیف
