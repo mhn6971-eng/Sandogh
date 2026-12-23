@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     left: -10000,
-    width: 900,
+    width: 1120,
     backgroundColor: '#ffffff',
     padding: Spacing.four,
     gap: Spacing.two,
