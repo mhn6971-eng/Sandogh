@@ -602,12 +602,16 @@ export default function LoansScreen() {
                     {schedule.remainingTotal > 0 ? `${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)} قسط` : 'تسویه‌شده'}
                   </ThemedText>
                 </View>
-                {schedule.remainingTotal > 0 ? (
-                  <View style={styles.summaryGrid}>
-                    <SummaryBox label="مانده" value=<Money value={schedule.remainingTotal} /> />
-                    <SummaryBox label="هر قسط" value=<Money value={schedule.installment} /> />
-                  </View>
-                ) : null}
+                <View style={styles.summaryGrid}>
+                  <SummaryBox label="اصل وام" value=<Money value={loan.principal} /> />
+                  <SummaryBox label="سود" value=<Money value={loan.profit} /> />
+                  {schedule.remainingTotal > 0 ? (
+                    <>
+                      <SummaryBox label="مانده" value=<Money value={schedule.remainingTotal} /> />
+                      <SummaryBox label="هر قسط" value=<Money value={schedule.installment} /> />
+                    </>
+                  ) : null}
+                </View>
                 <View style={styles.rowActions}>
                   {canEdit && schedule.remainingTotal > 0 ? <AppButton label="پرداخت قسط" onPress={() => openInstallmentPayment(loan)} style={styles.rowButton} /> : null}
                   <AppButton label="جدول اقساط" variant="secondary" onPress={() => setScheduleLoanId(loan.id)} style={styles.rowButton} />
@@ -616,7 +620,7 @@ export default function LoansScreen() {
                 {moreId === loan.id ? (
                   <View style={{ gap: Spacing.one }}>
                     <ThemedText type="small" themeColor="textSecondary">
-                      اصل {formatRial(loan.principal)} · سود {formatRial(loan.profit)} · تاریخ {loan.disbursedAt ? formatJalaliShort(loan.disbursedAt) : 'ندارد'}
+                      تاریخ {loan.disbursedAt ? formatJalaliShort(loan.disbursedAt) : 'ندارد'}
                       {loan.installmentPayType ? ` · ${LOAN_INSTALLMENT_PAY_LABELS[loan.installmentPayType]}` : ''}
                       {loan.notes ? ` · ${loan.notes}` : ''}
                     </ThemedText>
