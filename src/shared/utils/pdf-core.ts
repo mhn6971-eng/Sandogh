@@ -7,7 +7,7 @@
 import { jsPDF } from 'jspdf/dist/jspdf.es.min.js';
 
 /** حاشیه‌های صفحه (میلی‌متر) — هم در ساخت PDF و هم در محاسبهٔ ارتفاع هر صفحه استفاده می‌شود */
-export const PDF_MARGINS = { x: 9, top: 8, bottom: 10 } as const;
+export const PDF_MARGINS = { x: 12, top: 11, bottom: 10 } as const;
 
 export interface PdfImage {
   dataUrl: string;
@@ -39,10 +39,8 @@ export function planSlices(
   while (pos < totalHeight - 0.5 && guard < 500) {
     guard += 1;
     // هدرِ تکراریِ بالای این برش (کاملاً بالاتر از شروع آن) از فضای محتوای صفحه کم می‌شود
-    let stripH = 0;
-    for (const h of headers) {
-      if (h.bottom <= pos + 0.5 && h.bottom - h.top > stripH) stripH = h.bottom - h.top;
-    }
+    const strip = headerForPage(headers, pos);
+    const stripH = strip ? strip.bottom - strip.top : 0;
     const usable = Math.max(pageContentPx * 0.5, pageContentPx - stripH);
     let ideal = Math.min(pos + usable, totalHeight);
     // انتهای خیلی کوتاه را به همان صفحه می‌چسبانیم (صفحهٔ ۴ پیکسلی نسازیم) —
@@ -73,7 +71,24 @@ export function planSlices(
   return slices.length ? slices : [{ offset: 0, height: totalHeight }];
 }
 
-const CAPTURE_WIDTH_PX_EXPORT = 900;
+/** عرض ناحیهٔ خروجی (exportAreaStyle) — عکس‌برداری و اندازه‌گیری باید همین عرض را داشته باشند */
+export const CAPTURE_WIDTH_PX_EXPORT = 1120;
+
+/**
+ * سرستونی که باید بالای صفحهٔ شروع‌شده از offset تکرار شود؛ اگر همان بالای صفحه جدول تازه‌ای
+ * شروع می‌شود (فقط عنوان کوتاهی بالایش است)، سرستون جدول قبلی تکرار نمی‌شود.
+ */
+export function headerForPage(headers: { top: number; bottom: number }[], offset: number): { top: number; bottom: number } | null {
+  if (headers.some((h) => h.top >= offset - 1 && h.top <= offset + 60)) return null;
+  let match: { top: number; bottom: number } | null = null;
+  for (const h of headers) if (h.bottom <= offset + 0.5) match = h;
+  return match;
+}
+
+/** حذف نقطه‌های برشی که از وسط یک ردیف می‌گذرند */
+export function safeCutPoints(cutPoints: number[], rows: { top: number; bottom: number }[]): number[] {
+  return cutPoints.filter((c) => !rows.some((r) => c > r.top + 1 && c < r.bottom - 1));
+}
 
 export function captureStyleFor(offset: number): Record<string, string> {
   // بدون filter/grayscale روی ریشه — «filter» داخل foreignObject برخی مرورگرها را سفید می‌کند؛

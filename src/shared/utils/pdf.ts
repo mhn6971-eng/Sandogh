@@ -2,16 +2,18 @@
  * خروجی PDF از روی عناصر صفحه (فقط وب).
  *
  * نسخهٔ ۵ — پایدار روی موبایل:
- * ۱) عرض عکس‌برداری همیشه ۹۰۰px (کیفیت دسکتاپ) — روی گوشی متن کشیده/محو و خط‌های جدول ناپدید نمی‌شود.
+ * ۱) عرض عکس‌برداری همیشه CAPTURE_WIDTH_PX (کیفیت دسکتاپ) — روی گوشی متن کشیده/محو و خط‌های جدول ناپدید نمی‌شود.
  * ۲) عکس‌برداری تکه‌تکه به اندازهٔ هر صفحهٔ A4 — از حد مجاز بوم گوشی‌ها رد نمی‌شود (تصویر خراب/نیمه‌خالی نمی‌شود).
  * ۳) رندر با html-to-image (موتور خود مرورگر) — حروف فارسی درست به‌هم می‌پیوندند و راست‌به‌چپ درست است.
  * ۴) JPEG با کیفیت بالا (بدون فشرده‌سازی «سریع») — جدول‌ها و خط‌ها خوانا می‌مانند.
- * ۵) خروجی «سیاه‌وسفید» (grayscale) و جهت صفحهٔ خودکار: جدول‌های پهن/بلند «افقی» چاپ می‌شوند.
+ * ۵) خروجی «سیاه‌وسفید» (grayscale) و همهٔ گزارش‌ها A4 «افقی»؛ تاریخ چاپ در سربرگ چپ و شمارهٔ صفحه در پابرگ چپ هر صفحه.
  */
 
 import { jsPDF } from 'jspdf/dist/jspdf.es.min.js';
 
-import { PDF_MARGINS, captureStyleFor, desaturateInPlace, inkSampleCount, planSlices } from '@/shared/utils/pdf-core';
+import { toFaDigits } from '@/shared/utils/format';
+import { formatJalaliLong, todayISO } from '@/shared/utils/jalali';
+import { CAPTURE_WIDTH_PX_EXPORT, PDF_MARGINS, captureStyleFor, desaturateInPlace, inkSampleCount, headerForPage, planSlices, safeCutPoints } from '@/shared/utils/pdf-core';
 
 export interface PdfResult {
   url: string;
@@ -19,10 +21,10 @@ export interface PdfResult {
 }
 
 /** عرض ثابت عکس‌برداری (پیکسل) — کیفیت خروجی روی همهٔ دستگاه‌ها یکسان */
-const CAPTURE_WIDTH_PX = 1000;
+const CAPTURE_WIDTH_PX = CAPTURE_WIDTH_PX_EXPORT;
 /** ارتفاع محتوای هر صفحهٔ A4 با این عرض — داخل «جعبهٔ قابل‌چاپ» (حاشیه‌ها در PDF_MARGINS):
- *  عمودی ≈ (297−18) × 1000/(210−18) ≈ 1450px · افقی ≈ (210−18) × 1000/(297−18) ≈ 690px */
-const PAGE_CONTENT_PX = ((297 - PDF_MARGINS.top - PDF_MARGINS.bottom) * CAPTURE_WIDTH_PX) / (210 - 2 * PDF_MARGINS.x);
+ *  افقی ≈ (210−21) × 1120/(297−24) ≈ 775px */
+const PAGE_CONTENT_PX = ((210 - PDF_MARGINS.top - PDF_MARGINS.bottom) * CAPTURE_WIDTH_PX) / (297 - 2 * PDF_MARGINS.x);
 const PIXEL_RATIO = 2;
 
 export function resolveElement(element: unknown): HTMLElement | null {
@@ -33,12 +35,11 @@ export function resolveElement(element: unknown): HTMLElement | null {
   return null;
 }
 
-/** ارتفاع کل محتوا وقتی عرض ۹۰۰px باشد (اندازه‌گیری بیرون از صفحه) */
-/** ارتفاع کل محتوا + نقاط امن برش (شکاف بین عناصر) + پهنای جدول + ردیف‌های عنوان ستون وقتی عرض ۹۰۰px باشد */
+/** ارتفاع کل محتوا وقتی عرض CAPTURE_WIDTH_PX باشد (اندازه‌گیری بیرون از صفحه) */
+/** ارتفاع کل محتوا + نقاط امن برش (شکاف بین عناصر) + پهنای جدول + ردیف‌های عنوان ستون وقتی عرض CAPTURE_WIDTH_PX باشد */
 function measureCapture(el: HTMLElement): {
   height: number;
   cutPoints: number[];
-  maxCells: number;
   headers: { top: number; bottom: number }[];
 } {
   const wrapper = document.createElement('div');
@@ -53,15 +54,14 @@ function measureCapture(el: HTMLElement): {
   // لبهٔ پایین هر عنصر کوچک/متوسط = شکاف امن برای برش صفحه (متنی بین دو کاغذ نمی‌افتد)
   const base = clone.getBoundingClientRect().top;
   const cutPoints: number[] = [];
-  let maxCells = 0;
+  const rows: { top: number; bottom: number }[] = [];
   const all = clone.querySelectorAll('*');
   for (let i = 0; i < all.length; i += 1) {
     const r = all[i].getBoundingClientRect();
     if (r.height >= 4 && r.height <= height * 0.7) cutPoints.push(r.bottom - base);
-    // سطرهای جدول (چند فرزند کوتاه) → شمار ستون‌ها برای تشخیص «پهن» بودن
-    const cells = all[i].children.length;
-    if (cells >= 3 && cells <= 12 && r.height <= 240 && r.height >= 10) {
-      if (cells > maxCells) maxCells = cells;
+    // ردیف جدول/کادر: هیچ برشی نباید از وسط آن بگذرد (لبهٔ متنِ داخل ردیف، شکاف امن نیست)
+    if (r.height >= 10 && r.height <= 240 && all[i].children.length >= 2 && getComputedStyle(all[i]).flexDirection === 'row') {
+      rows.push({ top: r.top - base, bottom: r.bottom - base });
     }
   }
 
@@ -73,9 +73,33 @@ function measureCapture(el: HTMLElement): {
     if (r.height >= 4) headers.push({ top: r.top - base, bottom: r.bottom - base });
   }
   headers.sort((a, b) => a.bottom - b.bottom);
+  // عنوان بخش، سرستون و اولین ردیف با هم بمانند (عنوان تنها ته صفحه نماند)
+  for (const h of headers) rows.push({ top: h.top - 30, bottom: h.bottom + 30 });
 
   document.body.removeChild(wrapper);
-  return { height, cutPoints, maxCells, headers };
+  return { height, cutPoints: safeCutPoints(cutPoints, rows), headers };
+}
+
+/** نوشتن متن فارسی در PDF — قلم‌های داخلی jsPDF فارسی ندارند، پس متن با قلم مرورگر عکس می‌شود */
+function drawFaText(pdf: jsPDF, text: string, xMm: number, yMm: number): void {
+  const heightPx = 48;
+  const canvas = document.createElement('canvas');
+  const font = '30px Vazirmatn, Tahoma, sans-serif';
+  const probe = canvas.getContext('2d');
+  if (!probe) return;
+  probe.font = font;
+  canvas.width = Math.ceil(probe.measureText(text).width) + 8;
+  canvas.height = heightPx;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.font = font;
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#555555';
+  ctx.fillText(text, canvas.width - 4, heightPx / 2);
+  const heightMm = 5;
+  pdf.addImage(canvas.toDataURL('image/png'), 'PNG', xMm, yMm, (canvas.width / heightPx) * heightMm, heightMm);
 }
 
 /**
@@ -91,12 +115,9 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
     throw new Error('ناحیهٔ خروجی هنوز آماده نیست؛ چند لحظه بعد دوباره تلاش کنید.');
   }
 
-  const { height: totalHeight, cutPoints, maxCells, headers } = measureCapture(el);
+  const { height: totalHeight, cutPoints, headers } = measureCapture(el);
 
-  // جهت صفحه خودکار: جدول «پهن» (۵ ستون به بالا) افقی؛ محتوای دراز/باریک عمودی و چندصفحه‌ای
-  const landscape = maxCells >= 5;
-  // ارتفاع محتوای هر صفحه با جهت انتخابی — داخل جعبهٔ قابل‌چاپ
-  const pageContentPx = landscape ? ((210 - PDF_MARGINS.top - PDF_MARGINS.bottom) * CAPTURE_WIDTH_PX) / (297 - 2 * PDF_MARGINS.x) : PAGE_CONTENT_PX;
+  const pageContentPx = PAGE_CONTENT_PX;
   // برش‌ها روی شکاف بین عناصر می‌افتند تا متن/ردیفی بین دو کاغذ نیفتد؛
   // اگر بالای برشی ردیف عنوان ستون باشد، همان هدر در ابتدای آن صفحه تکرار می‌شود
   const slices = planSlices(totalHeight, pageContentPx, cutPoints, headers);
@@ -142,13 +163,7 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
   };
 
   /** هدرِ جدولی که کاملاً بالای این برش قرار دارد — برای تکرار در ابتدای صفحهٔ PDF */
-  const stripFor = (offset: number): { top: number; bottom: number } | null => {
-    let match: { top: number; bottom: number } | null = null;
-    for (const h of headers) {
-      if (h.bottom <= offset + 0.5) match = h;
-    }
-    return match;
-  };
+  const stripFor = (offset: number) => headerForPage(headers, offset);
 
   type BandImage = { dataUrl: string; heightPx: number };
 
@@ -208,14 +223,12 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
     );
   }
 
-  const pdf = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
 
   // حاشیهٔ استاندارد A4 — محتوا «متناسب کاغذ» و داخل جعبهٔ قابل‌چاپ
-  const MARGIN_X = 12;
-  const MARGIN_TOP = 10;
-  const MARGIN_BOTTOM = 12;
+  const { x: MARGIN_X, top: MARGIN_TOP, bottom: MARGIN_BOTTOM } = PDF_MARGINS;
   const printableW = pageWidth - MARGIN_X * 2;
   const printableH = pageHeight - MARGIN_TOP - MARGIN_BOTTOM;
 
@@ -233,20 +246,14 @@ export async function exportElementToPdf(element: unknown, filename: string): Pr
     pdf.addImage(slice.dataUrl, 'JPEG', MARGIN_X, y, printableW, drawHeight);
   });
 
-  // شمارهٔ صفحه در حاشیهٔ پایین
-  const api = pdf as unknown as {
-    getNumberOfPages(): number;
-    setPage(n: number): void;
-    setFontSize(n: number): void;
-    setTextColor(n: number): void;
-    text(t: string, x: number, y: number, opts?: { align?: string }): void;
-  };
+  // تاریخ چاپ (سربرگ چپ) و شمارهٔ صفحه (پابرگ چپ) در هر صفحه
+  const api = pdf as unknown as { getNumberOfPages(): number; setPage(n: number): void };
   const total = api.getNumberOfPages();
+  const printed = `تاریخ چاپ: ${formatJalaliLong(todayISO())}`;
   for (let i = 1; i <= total; i += 1) {
     api.setPage(i);
-    api.setFontSize(8);
-    api.setTextColor(130);
-    api.text(`${i} / ${total}`, pageWidth / 2, pageHeight - 5, { align: 'center' });
+    drawFaText(pdf, printed, MARGIN_X, 4);
+    drawFaText(pdf, `صفحه ${toFaDigits(i)} از ${toFaDigits(total)}`, MARGIN_X, pageHeight - 8);
   }
 
   const blob = pdf.output('blob');

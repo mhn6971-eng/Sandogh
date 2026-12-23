@@ -13,6 +13,9 @@ export const FUND_NAME = 'صندوق شب زنده‌داران';
 export const SETTINGS: AppData['settings'] = {
   fundName: FUND_NAME,
   monthlyRatePerShare: 40_000_000, // از آذر ۱۴۰۵
+  monthlyRateChanges: [], // تقویم نرخ — فقط ماه‌هایی که نرخ عوض می‌شود
+  bankBaseDate: null, // تاریخ مبنای ماندهٔ بانک؛ تا وارد نشود، مانده دستی است
+  bankReconciled: false,
   basePerShareUntilAban1405: 915_000_000, // تا پایان آبان ۱۴۰۵، بدون سود
   totalContractualProfit: 0, // سود کل قراردادهای وام (شیت ۰۵)
   announcedAccountBalance: 0, // ماندهٔ اعلامی حساب‌ها (شیت ۰۵ — مبنای ثابت)

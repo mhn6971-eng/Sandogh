@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
     zIndex: 60,
   },
   item: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     paddingVertical: 2,

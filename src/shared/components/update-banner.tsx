@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     right: Spacing.two,
     maxWidth: 480,
     marginHorizontal: 'auto',
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     padding: Spacing.two,

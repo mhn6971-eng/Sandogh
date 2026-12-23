@@ -21,6 +21,10 @@ export interface Member {
   shares: number; // تعداد سهم
   phone: string; // شماره تماس
   nationalId: string; // کد ملی
+  /** اطلاعات بانکی عضو (شیت ۰۱، ستون‌های G تا I) — محرمانه؛ در گزارش‌ها و چاپ نمایش داده نمی‌شود */
+  accountNumber?: string;
+  cardNumber?: string;
+  sheba?: string;
   joinedAt: ISODate | null; // تاریخ عضویت (شمسی)
   /** ماندهٔ پایه تا پایان آبان ۱۴۰۵ (ریال) — جدا از واریزی‌های ماهانه؛ برای تطبیق دقیق با اکسل */
   baseUntilAban: number;
@@ -62,8 +66,17 @@ export interface Payment {
   review: PaymentReview;
   /** تاریخ تأیید/برگشت — وقتی هنوز بررسی نشده باشد null */
   reviewedAt: ISODate | null;
+  /** با صورت‌حساب بانک تطبیق شده؟ جدا از تأیید حسابدار و داشتن فیش؛ نبودن/false = «اعلامی» */
+  bankMatched?: boolean;
   /** آخرین زمان ارسال موفق به سرور (همگام‌سازی) — null یعنی «در صف ارسال» (هنوز روی سرور نرفته) */
   syncedAt?: string | null;
+  source?: SourceRef;
+}
+
+/** ردیف مبدأ در فایل اکسل — برای حسابرسی درون‌ریزی (نام شیت + شمارهٔ ردیف) */
+export interface SourceRef {
+  sheet: string;
+  row: number;
 }
 
 /**
@@ -99,6 +112,12 @@ export interface Loan {
   status?: 'active' | 'settled' | 'cancelled';
   /** تاریخ تسویه/فسخ (شمسی) */
   closedAt?: ISODate | null;
+  /**
+   * وضعیت پرداخت واقعی اصل وام: «planned» = فقط یادآوری (پولی خارج نشده) · «paid» = واقعاً پرداخت شده.
+   * از روی تاریخ حدس زده نمی‌شود؛ رکوردهای قدیمیِ بدون این فیلد را isLoanPlanned تعیین می‌کند.
+   */
+  disbursement?: 'planned' | 'paid';
+  source?: SourceRef;
 }
 
 /** هزینهٔ جدیدِ خارج از ماندهٔ اعلامی حساب (شیت «۰۸-ثبت هزینه‌ها») */
@@ -112,6 +131,7 @@ export interface Expense {
   notes: string;
   /** عکس فیش هزینه — در صورت وجود (شیت ۰۸، ستون «فیش») */
   receiptImage: string | null;
+  source?: SourceRef;
 }
 
 /**
@@ -122,6 +142,9 @@ export interface Expense {
 export interface InstallmentReceipt {
   id: string;
   loanId: string;
+  /** شمارهٔ واقعی قسط؛ null = رکورد قدیمیِ بدون شماره (به ترتیب روی اولین قسط‌های مانده می‌نشیند) */
+  installmentNo?: number | null;
+  source?: SourceRef;
   date: ISODate | null;
   amount: number;
   trackingNumber: string | null;
@@ -158,12 +181,28 @@ export interface StatuteArticle {
   highlight?: boolean;
 }
 
+/** تغییر نرخ مقرر هر سهم — از همین ماه به بعد اعمال می‌شود و گذشته را عوض نمی‌کند */
+export interface MonthlyRateChange {
+  year: number;
+  month: number;
+  rate: number;
+}
+
 export interface FundSettings {
   fundName: string;
   /** اندازهٔ متن برنامه: نرمال | درشت (برای چشم‌های ضعیف) */
   textSize: 'normal' | 'large';
   /** روش تسویهٔ زودهنگام وام‌ها — در «تنظیمات» قابل تغییر */
-  monthlyRatePerShare: number; // نرخ ماهانهٔ هر سهم از آذر ۱۴۰۵
+  monthlyRatePerShare: number; // نرخ آغازین هر سهم از آذر ۱۴۰۵ (تغییرهای بعدی در monthlyRateChanges)
+  /** تقویم نرخ (شیت «۱۰-تنظیمات»): هر تغییر از ماه خودش تا تغییر بعدی معتبر است */
+  monthlyRateChanges?: MonthlyRateChange[];
+  /**
+   * تاریخ مبنای ماندهٔ بانک (شیت ۰۹، خانهٔ E3). با وجود این تاریخ، announcedAccountBalance ثابت می‌ماند
+   * و فقط ورودی/خروجی‌های بعد از آن محاسبه می‌شود. null = روش قدیمی (مانده دستی به‌روز می‌شود).
+   */
+  bankBaseDate?: ISODate | null;
+  /** ماندهٔ مبنا با صورت‌حساب بانک تطبیق شده است؟ */
+  bankReconciled?: boolean;
   basePerShareUntilAban1405: number; // پایهٔ هر سهم تا پایان آبان ۱۴۰۵ (پیش‌فرض محاسبهٔ ماندهٔ پایه)
   totalContractualProfit: number; // سود کل قراردادهای وام (سرانهٔ سهم‌ها)
   /** ماندهٔ اعلامی حساب‌ها (شیت ۰۵) — مبنای ثابت؛ واریزی/اقساط/وام ماه دوباره به آن اضافه نمی‌شود */
@@ -333,8 +372,12 @@ export interface AppData {
 export interface FundSummary {
   totalShares: number;
   activeMembers: number;
-  /** ارزش هر سهم (ریال) بر اساس وضعیت صندوق در تاریخ asOf */
+  /** دارایی هر سهم (ریال) در تاریخ asOf */
   value: number;
+  /** (دارایی صندوق − کل واریزی واقعی اعضا) — سود محاسباتی هر سهم = این ÷ totalShares. نبودن = خلاصهٔ قدیمی */
+  surplus?: number;
+  /** کل سود قراردادی وام‌ها — سهم هر عضو در پرونده‌اش = این × سهم عضو ÷ totalShares (شیت ۰۷) */
+  contractualProfit?: number;
   asOf: string;
 }
 

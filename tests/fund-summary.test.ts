@@ -20,5 +20,5 @@ test('member per-share numbers match the full-fund calculation', () => {
 
 test('summary carries no member names or personal fields', () => {
   const summary = fundSummaryOf(seedData(), '2026-12-06');
-  assert.deepEqual(Object.keys(summary).sort(), ['activeMembers', 'asOf', 'totalShares', 'value']);
+  assert.deepEqual(Object.keys(summary).sort(), ['activeMembers', 'asOf', 'contractualProfit', 'surplus', 'totalShares', 'value']);
 });

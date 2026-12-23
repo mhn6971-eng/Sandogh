@@ -59,15 +59,18 @@ const byId = (id: string) => {
   const rowsMid = overdueDeposits(data, TODAY);
   assert.equal(rowsMid.length, 0, 'current month is never overdue');
 
-  // روز بعد (۲ دی): آذر تمام شده و کسری N008 «عقب‌افتاده» است
-  const rows = overdueDeposits(data, '2026-12-22');
+  // ماهی که ردیف واریز ندارد «ثبت نشده» است و بدهی نمی‌سازد
+  assert.equal(overdueDeposits(data, '2026-12-22').length, 0, 'missing row is not a shortage');
+  // N008 برای آذر ۱۰م ثبت کرده: بعد از پایان ماه، ۳۰م کسری دارد
+  const withRow = { ...data, payments: [...data.payments, { id: 'low-9', memberId: 'N008', year: 1405, month: 9, amount: 10_000_000, depositDate: null, method: null, trackingNumber: null, receiptImage: null, notes: '', review: 'confirmed', reviewedAt: null } as const] };
+  const rows = overdueDeposits(withRow, '2026-12-22');
   assert.equal(rows.length, 1, 'only N008 has a shortage for Azar');
   assert.equal(rows[0].member.username, 'N008');
   assert.equal(rows[0].month, ERA_START.month);
-  // N008 یک سهم دارد: مقرر آذر ۴۰م، بدون واریز → کسری ۴۰م
+  // N008 یک سهم دارد: مقرر آذر ۴۰م، واریز ۱۰م → کسری ۳۰م
   assert.equal(rows[0].due, 40_000_000);
-  assert.equal(rows[0].paid, 0);
-  assert.equal(rows[0].shortage, 40_000_000);
+  assert.equal(rows[0].paid, 10_000_000);
+  assert.equal(rows[0].shortage, 30_000_000);
 }
 
 // ————— پیام بله —————

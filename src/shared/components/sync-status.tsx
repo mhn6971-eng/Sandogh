@@ -98,7 +98,7 @@ export function SyncStatusBanner() {
 
 const styles = StyleSheet.create({
   bar: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     paddingHorizontal: Spacing.two,

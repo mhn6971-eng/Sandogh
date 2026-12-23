@@ -7,6 +7,7 @@ import { Pill } from '@/shared/components/ui';
 import { DUE_STATUS_LABELS, type DueStatus } from '@/shared/domain/calc';
 
 const STATUS_TONES: Record<DueStatus, 'success' | 'warning' | 'danger' | 'neutral'> = {
+  none: 'neutral',
   future: 'neutral',
   paid: 'success',
   partial: 'warning',

@@ -10,7 +10,7 @@
  * واقعاً نرسیده باشد؛ تصمیم نهایی با حسابدار است.
  */
 
-import type { AppData, Loan, Payment } from './types';
+import type { AppData, Payment } from './types';
 import { ERA_START, compareYearMonth, dueOfMember, memberActiveInMonth, paidOfMember, pendingOfMember } from './calc';
 import { isoToJalali, type ISODate } from '@/shared/utils/jalali';
 import { formatRial, toFaDigits } from '@/shared/utils/format';
@@ -74,7 +74,6 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
     y: number;
     m: number;
     missing: string[];
-    missingSum: number;
     short: string[];
     shortSum: number;
     pending: string[];
@@ -87,7 +86,7 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
     const k = `${y}-${m}`;
     let b = buckets.get(k);
     if (!b) {
-      b = { y, m, missing: [], missingSum: 0, short: [], shortSum: 0, pending: [], pendingSum: 0, over: [], overSum: 0 };
+      b = { y, m, missing: [], short: [], shortSum: 0, pending: [], pendingSum: 0, over: [], overSum: 0 };
       buckets.set(k, b);
     }
     return b;
@@ -109,7 +108,6 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
       const b = bucketOf(y, m);
       if (isPast && paid === 0 && pending === 0) {
         b.missing.push(who);
-        b.missingSum += due;
       } else if (isPast && paid > 0 && paid < due && pending === 0) {
         b.short.push(who);
         b.shortSum += due - paid;
@@ -135,7 +133,7 @@ export function findMistakes(data: AppData, today: ISODate): MistakeItem[] {
     const isPast = compareYearMonth(b.y, b.m, now.jy, now.jm) < 0;
     const base = { category: 'payment' as const, year: b.y, month: b.m, route: '/payments' as const };
     if (b.missing.length > 0) {
-      add({ ...base, severity: 'error', title: `${toFaDigits(b.missing.length)} واریزی این ماه ثبت نشده`, detail: `مقرر ماه بدون واریز تأییدشده یا در انتظار: ${listNames(b.missing)}.`, amount: b.missingSum }, `missing:${key}`);
+      add({ ...base, severity: 'info', title: `${toFaDigits(b.missing.length)} واریزی این ماه ثبت نشده`, detail: `هنوز ردیفی ثبت نشده (کسری حساب نمی‌شود): ${listNames(b.missing)}.`, amount: null }, `missing:${key}`);
     }
     if (b.short.length > 0) {
       add({ ...base, severity: 'warning', title: `${toFaDigits(b.short.length)} واریزی ناقص`, detail: `کمتر از مقرر: ${listNames(b.short)}. مبلغ، کسری مجموع است.`, amount: b.shortSum }, `short:${key}`);

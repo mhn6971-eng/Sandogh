@@ -50,15 +50,15 @@ check('F3: نرخ هر سهم', azar.ratePerShare, 40_000_000);
 check('D24: جمع سهم‌ها', azar.shareCount, 22);
 check('G3: جمع مقرر = سهم‌ها × نرخ', azar.totalDue, 880_000_000);
 check('E5: واریز ثبت‌شده (جمع)', azar.totalPaid, 840_000_000);
-check('F5: کسری (جمع)', azar.totalShortage, 40_000_000);
+check('F5: کسری (جمع) — ماه بدون ردیف کسری ندارد', azar.totalShortage, 0);
 const n001 = azar.rows.find((r) => r.member.code === 'N001');
 check('ردیف N001 — واریز ثبت‌شده', n001?.paid ?? -1, 40_000_000);
 check('ردیف N001 — کسری', n001?.shortage ?? -1, 0);
 checkStr('ردیف N001 — وضعیت (تکمیل)', n001?.status === 'paid' ? 'تکمیل' : String(n001?.status), 'تکمیل');
 const n008 = azar.rows.find((r) => r.member.code === 'N008');
 check('ردیف N008 — واریز ثبت‌شده', n008?.paid ?? -1, 0);
-check('ردیف N008 — کسری', n008?.shortage ?? -1, 40_000_000);
-checkStr('ردیف N008 — وضعیت (واریز نکرده)', n008?.status === 'awaiting' ? 'واریز نکرده' : String(n008?.status), 'واریز نکرده');
+check('ردیف N008 — کسری', n008?.shortage ?? -1, 0);
+checkStr('ردیف N008 — وضعیت (ثبت نشده)', String(n008?.status), 'none');
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');

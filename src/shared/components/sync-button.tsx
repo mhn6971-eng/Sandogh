@@ -48,7 +48,7 @@ export function SyncButton() {
 
 const styles = StyleSheet.create({
   button: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.one,
     borderWidth: 1,

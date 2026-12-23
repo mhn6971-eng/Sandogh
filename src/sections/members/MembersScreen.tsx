@@ -13,12 +13,11 @@ import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
-import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
-import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
-import { useApp, type MemberInput } from '@/shared/domain/store';
-import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { backupFilename, buildBackupJson, downloadBackup, parseBackup, pickBackupFile } from '@/shared/utils/backup';
+import { reservedMemberCodes } from '@/shared/domain/excel-io';
+import { nextMemberCode, useApp, type MemberInput } from '@/shared/domain/store';
+import { confirmDialog } from '@/shared/utils/dialog';
 import { formatNumber, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -36,8 +35,7 @@ const EMPTY_FORM: MemberInput = {
 };
 
 export default function MembersScreen() {
-  const { data, addMember, updateMember, deleteMember, restoreBackup } = useApp();
-  const { user, logout } = useAuth();
+  const { data, addMember, updateMember, deleteMember } = useApp();
   const theme = useTheme();
   const exportRef = useExportRef();
 
@@ -54,6 +52,8 @@ export default function MembersScreen() {
   const isNarrow = width < 720;
 
   const totalShares = useMemo(() => data.members.reduce((s, m) => s + m.shares, 0), [data.members]);
+
+  const reserved = useMemo(() => reservedMemberCodes(data.members), [data.members]);
 
   const rows = useMemo(() => {
     const q = query.trim();
@@ -92,6 +92,9 @@ export default function MembersScreen() {
       nationalId: m.nationalId,
       joinedAt: m.joinedAt,
       baseUntilAban: m.baseUntilAban,
+      accountNumber: m.accountNumber,
+      cardNumber: m.cardNumber,
+      sheba: m.sheba,
     });
     setSharesText(String(m.shares));
     setBaseText(String(m.baseUntilAban));
@@ -136,6 +139,9 @@ export default function MembersScreen() {
       nationalId,
       joinedAt: form.joinedAt,
       baseUntilAban: base,
+      accountNumber: form.accountNumber?.trim(),
+      cardNumber: form.cardNumber?.trim(),
+      sheba: form.sheba?.trim(),
     };
     if (editingId) {
       updateMember(editingId, input);
@@ -148,19 +154,10 @@ export default function MembersScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <ScreenHeader
-          title={data.settings.fundName}
-          subtitle={`${formatNumber(data.members.length)} عضو · ${formatNumber(totalShares)} سهم${user ? ` · کاربر: ${user.username} (${ROLE_LABELS[user.role]})` : ''}`}
-        >
-          <PdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
-          <SendPdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
+        <ScreenHeader title="اعضا" subtitle={`${formatNumber(data.members.length)} عضو · ${formatNumber(totalShares)} سهم`}>
           <SyncButton />
+          <PdfButton captureRef={exportRef} label="چاپ / PDF" filename="sandogh-members.pdf" />
           <AppButton label={formOpen ? 'بستن فرم' : '＋ عضو جدید'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
-          <AppButton
-            label="خروج"
-            variant="ghost"
-            onPress={() => confirmDialog('خروج از حساب', 'از حساب خود خارج می‌شوید؟', logout, { confirmLabel: 'خروج', destructive: false })}
-          />
         </ScreenHeader>
 
         {/* فرم افزودن/ویرایش */}
@@ -170,7 +167,7 @@ export default function MembersScreen() {
             {/* نام کاربری = کد عضو (N001…) — طبق اکسل، جدا نیست */}
             <View style={styles.detailRow}>
               <ThemedText type="small" themeColor="textSecondary">نام کاربری (= کد عضو)</ThemedText>
-              <ThemedText type="smallBold">{editingId ?? 'خودکار — مثل N019'}</ThemedText>
+              <ThemedText type="smallBold">{editingId ?? `خودکار — ${nextMemberCode(data.members)}`}</ThemedText>
             </View>
             <TextField
               label="نام و نام خانوادگی *"
@@ -214,6 +211,9 @@ export default function MembersScreen() {
               placeholder="اختیاری"
               keyboardType="numeric"
             />
+            <TextField label="شماره حساب" value={form.accountNumber ?? ''} onChangeText={(t) => setForm((f) => ({ ...f, accountNumber: t }))} placeholder="اختیاری — محرمانه" />
+            <TextField label="شماره کارت" value={form.cardNumber ?? ''} onChangeText={(t) => setForm((f) => ({ ...f, cardNumber: t }))} placeholder="اختیاری — محرمانه" keyboardType="numeric" />
+            <TextField label="شماره شبا" value={form.sheba ?? ''} onChangeText={(t) => setForm((f) => ({ ...f, sheba: t }))} placeholder="اختیاری — محرمانه" autoCapitalize="characters" />
             <JalaliDatePicker label="تاریخ عضویت" value={form.joinedAt} onChange={(iso: ISODate | null) => setForm((f) => ({ ...f, joinedAt: iso }))} optional />
             <AmountField
               label="ماندهٔ پایه تا پایان آبان ۱۴۰۵ (ریال)"
@@ -224,7 +224,7 @@ export default function MembersScreen() {
               }}
               keyboardType="numeric"
               placeholder="خالی = پیش‌فرض"
-              hint={`پیش‌فرض: تعداد سهم × ${toFaDigits('915,000,000')} ریال — برای تطبیق با اکسل`}
+              hint={`پیش‌فرض: تعداد سهم × ${formatNumber(data.settings.basePerShareUntilAban1405)} ریال`}
             />
             {formError ? (
               <ThemedText type="small" style={{ color: theme.danger }}>
@@ -236,6 +236,12 @@ export default function MembersScreen() {
               <AppButton label="انصراف" variant="ghost" onPress={() => setFormOpen(false)} style={{ flex: 1 }} />
             </View>
           </Card>
+        ) : null}
+
+        {reserved.length > 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            کدهای رزرو (بدون عضو و بدون سهم): {reserved.join('، ')}
+          </ThemedText>
         ) : null}
 
         {/* جستجو */}
@@ -264,11 +270,11 @@ export default function MembersScreen() {
           </View>
         ) : (
           <Card style={{ padding: 0, overflow: 'hidden' }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={{ minWidth: 860 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+              <View style={{ minWidth: 900, flexGrow: 1 }}>
                 <TableHead
                   cells={['نام کاربری', 'نام و نام خانوادگی', 'نام پدر', 'سهم', 'شماره تماس', 'کد ملی', 'تاریخ عضویت', 'عملیات']}
-                  widths={[1.2, 2, 1.3, 0.6, 1.3, 1.2, 1.2, 1.3]}
+                  widths={[1.2, 2, 1.3, 0.6, 1.3, 1.2, 1.2, 1.8]}
                 />
                 {rows.map((m, i) => (
                   <ZebraRow key={m.id} index={i}>
@@ -296,7 +302,7 @@ export default function MembersScreen() {
                     <View style={{ flex: 1.2 }}>
                       <ThemedText type="small">{m.joinedAt ? formatJalaliShort(m.joinedAt) : '—'}</ThemedText>
                     </View>
-                    <View style={[{ flex: 1.3 }, styles.rowActions]}>
+                    <View style={[{ flex: 1.8 }, styles.rowActions]}>
                       <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(m.id)} style={styles.rowButton} />
                       <AppButton
                         label="حذف"
@@ -318,54 +324,6 @@ export default function MembersScreen() {
             </ScrollView>
           </Card>
         )}
-
-        {/* پشتیبان‌گیری از داده‌ها */}
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>پشتیبان‌گیری از داده‌ها</SectionTitle>
-          <ThemedText type="small" themeColor="textSecondary">
-            داده‌ها روی همین دستگاه ذخیره می‌شوند؛ برای این‌که چیزی از بین نرود، هر چند وقت یک‌بار فایل پشتیبان
-            بگیرید. بازیابی، همهٔ داده‌های فعلی را با محتوای فایل جایگزین می‌کند.
-          </ThemedText>
-          <View style={styles.rowActions}>
-            <AppButton
-              label="⬇ دریافت فایل پشتیبان"
-              variant="secondary"
-              onPress={() => {
-                try {
-                  downloadBackup(buildBackupJson(data), backupFilename());
-                } catch {
-                  alertDialog('خطا', 'دریافت فایل پشتیبان ممکن نشد.');
-                }
-              }}
-            />
-            <AppButton
-              label="⬆ بازیابی از فایل"
-              variant="ghost"
-              onPress={async () => {
-                const text = await pickBackupFile();
-                if (!text) return;
-                const parsed = parseBackup(text);
-                if (!parsed.ok) {
-                  alertDialog('فایل معتبر نیست', parsed.error);
-                  return;
-                }
-                confirmDialog(
-                  'بازیابی از فایل پشتیبان',
-                  'همهٔ داده‌های فعلی با محتوای فایل جایگزین می‌شود. مطمئنید؟',
-                  () => {
-                    const result = restoreBackup(text);
-                    if (result.ok) {
-                      alertDialog('بازیابی انجام شد', 'داده‌ها از فایل پشتیبان جایگزین شدند.');
-                    } else {
-                      alertDialog('بازیابی ناموفق', result.error);
-                    }
-                  },
-                  { confirmLabel: 'بازیابی' },
-                );
-              }}
-            />
-          </View>
-        </Card>
 
         {/* ناحیهٔ خروجی PDF (بیرون از دید) */}
         <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
@@ -489,22 +447,22 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
   },
   header: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     flexWrap: 'wrap',
   },
   formActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
   },
   cardHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
   },
   detailRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: Spacing.two,
@@ -512,14 +470,14 @@ const styles = StyleSheet.create({
   },
   modalContainer: { flex: 1 },
   modalHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     padding: Spacing.three,
   },
   modalContent: { padding: Spacing.three, paddingTop: 0 },
   rowActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.one,
   },
   rowButton: {
@@ -527,7 +485,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
   },
   totalsRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'flex-start',
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,

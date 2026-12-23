@@ -272,14 +272,14 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingBottom: Spacing.six,
   },
-  filterRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   filterChip: {
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.one,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  summaryGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
+  summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   summaryBox: {
     flexGrow: 1,
     flexBasis: '30%',

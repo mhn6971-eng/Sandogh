@@ -137,12 +137,12 @@ export default function ExpensesScreen() {
             <ThemedText type="smallBold"><Money value={total} /></ThemedText>
           </View>
           <View style={styles.infoRow}>
-            <ThemedText type="small" themeColor="textSecondary">ماندهٔ اعلامی حساب</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">موجودی داخل حساب صندوق</ThemedText>
             <ThemedText type="smallBold"><Money value={balance.announcedBalance} /></ThemedText>
           </View>
           <View style={styles.infoRow}>
-            <ThemedText type="small" themeColor="textSecondary">موجودی پس از هزینه‌ها (حساب + اصل طلب − هزینه)</ThemedText>
-            <ThemedText type="smallBold" style={{ color: theme.primary }}><Money value={balance.balancePlusReceivables} /></ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">دارایی محاسباتی (نقد + طلب اقساط)</ThemedText>
+            <ThemedText type="smallBold" style={{ color: theme.primary }}><Money value={balance.grossBalance} /></ThemedText>
           </View>
         </Card>
 
@@ -247,30 +247,30 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
-  header: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
+  header: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
   headerButtons: { flexDirection: 'row', width: '100%', gap: Spacing.two, flexWrap: 'wrap' },
-  infoRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
-  formActions: { flexDirection: 'row-reverse', gap: Spacing.two },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
+  formActions: { flexDirection: 'row', gap: Spacing.two },
   receiptThumb: { width: '100%', height: 160, borderRadius: 10 },
   receiptThumbSmall: { width: 72, height: 72, borderRadius: 8 },
   exportArea: {
     position: 'absolute',
     top: 0,
     left: -10000,
-    width: 900,
+    width: 1120,
     backgroundColor: '#ffffff',
     padding: Spacing.four,
     gap: Spacing.two,
   },
   exportHeadRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: 4,
     borderBottomWidth: 1.5,
     borderBottomColor: '#444',
     paddingBottom: 4,
   },
   exportRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
     borderBottomColor: '#e5e7eb',

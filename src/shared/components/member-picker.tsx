@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     writingDirection: 'rtl',
   },
   row: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     borderWidth: 1,
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two + 2,
   },
   selectedRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
   },

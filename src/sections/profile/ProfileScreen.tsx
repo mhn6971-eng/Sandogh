@@ -128,5 +128,5 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingBottom: Spacing.six,
   },
-  row: { flexDirection: 'row-reverse', gap: Spacing.two },
+  row: { flexDirection: 'row', gap: Spacing.two },
 });

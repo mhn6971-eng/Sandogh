@@ -15,22 +15,30 @@ import {
 } from '@/shared/components/pdf-button';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, Money, TableHead, ZebraRow } from '@/shared/components/ui';
-import { installmentSchedule } from '@/shared/domain/calc';
+import { installmentSchedule, isLoanPlanned, loanInstallment, type InstallmentRow } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import type { Loan } from '@/shared/domain/types';
-import { JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
+import { JALALI_MONTHS, jalaliToISO, todayISO } from '@/shared/utils/jalali';
 import { formatRialOnly, toFaDigits } from '@/shared/utils/format';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const STATUS_LABEL: Record<string, { label: string; tone: 'success' | 'warning' | 'neutral' }> = {
   paid: { label: 'پرداخت‌شده', tone: 'success' },
-  due: { label: 'سررسید رسیده', tone: 'warning' },
+  due: { label: 'سررسید امروز', tone: 'warning' },
   upcoming: { label: 'آینده', tone: 'neutral' },
 };
 
 function dueText(r: { due: { jd: number; jm: number; jy: number } }): string {
   return `${toFaDigits(r.due.jd)} ${JALALI_MONTHS[r.due.jm - 1]} ${toFaDigits(r.due.jy)}`;
+}
+
+function statusText(r: InstallmentRow): string {
+  if (r.previous) return 'قبلی تأییدشده';
+  const overdue = r.status === 'due' && jalaliToISO(r.due) < todayISO();
+  if (r.status !== 'paid' && r.received > 0) return overdue ? 'پرداخت جزئی — معوق' : 'پرداخت جزئی';
+  if (overdue) return 'معوق';
+  return STATUS_LABEL[r.status].label;
 }
 
 export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClose: () => void }) {
@@ -45,16 +53,17 @@ export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClos
         <Card style={styles.sheet}>
           <ThemedText type="subtitle">جدول اقساط — {loan?.id ?? ''}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {loan?.borrowerName ?? ''} · {loan ? `${toFaDigits(loan.installments)} قسط` : ''}
+            {loan?.borrowerName ?? ''} · {loan ? `${toFaDigits(loan.installments)} قسط${isLoanPlanned(loan) ? ' · برنامه‌ریزی‌شده، هنوز پرداخت نشده' : ''}` : ''}
           </ThemedText>
 
           <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: Spacing.one }}>
-            <TableHead cells={['قسط', 'سررسید', 'مبلغ', 'وضعیت']} widths={[1, 2.5, 2.5, 2]} />
+            <TableHead cells={['قسط', 'سررسید', 'مبلغ', 'مانده', 'وضعیت']} widths={[0.8, 2.3, 2.4, 2.4, 2]} />
             {rows.map((r, i) => (
               <ZebraRow key={r.n} index={i}>
-                <ThemedText type="small" style={{ flex: 1 }}>{toFaDigits(r.n)}</ThemedText>
-                <ThemedText type="small" style={{ flex: 2.5 }}>{dueText(r)}</ThemedText>
-                <ThemedText type="small" style={{ flex: 2.5 }}><Money value={r.amount} /></ThemedText>
+                <ThemedText type="small" style={{ flex: 0.8 }}>{toFaDigits(r.n)}</ThemedText>
+                <ThemedText type="small" style={{ flex: 2.3 }}>{dueText(r)}</ThemedText>
+                <ThemedText type="small" style={{ flex: 2.4 }}><Money value={r.amount} /></ThemedText>
+                <ThemedText type="small" style={{ flex: 2.4 }}><Money value={r.remaining} /></ThemedText>
                 <ThemedText
                   type="small"
                   style={{
@@ -67,13 +76,13 @@ export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClos
                           : theme.textSecondary,
                   }}
                 >
-                  {STATUS_LABEL[r.status].label}
+                  {statusText(r)}
                 </ThemedText>
               </ZebraRow>
             ))}
           </ScrollView>
 
-          <View style={{ flexDirection: 'row-reverse', gap: Spacing.two }}>
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
             <PdfButton captureRef={exportRef} filename={`sandogh-loan-schedule-${loan?.id ?? 'loan'}.pdf`} label="📄 خروجی PDF" />
             <SendPdfButton captureRef={exportRef} filename={`sandogh-loan-schedule-${loan?.id ?? 'loan'}.pdf`} />
             <AppButton label="بستن" variant="ghost" onPress={onClose} style={{ flex: 1 }} />
@@ -85,18 +94,17 @@ export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClos
               title={`جدول اقساط ${loan?.id ?? ''}`}
               subtitle={
                 loan
-                  ? `${loan.borrowerName} · ${toFaDigits(loan.installments)} قسط · مبلغ هر قسط ${formatRialOnly(
-                      (loan.principal + loan.profit) / Math.max(1, loan.installments),
-                    )}`
+                  ? `${loan.borrowerName} · ${toFaDigits(loan.installments)} قسط · مبلغ هر قسط ${formatRialOnly(loanInstallment(loan))}`
                   : ''
               }
             />
-            <TableHead cells={['قسط', 'سررسید', 'مبلغ (ریال)', 'وضعیت']} widths={[1, 2.5, 2.5, 2]} />
+            <TableHead cells={['قسط', 'سررسید', 'مبلغ (ریال)', 'مانده (ریال)', 'وضعیت']} widths={[0.8, 2.3, 2.4, 2.4, 2]} />
             {rows.map((r, i) => (
               <ZebraRow key={r.n} index={i}>
-                <ThemedText type="small" style={{ flex: 1 }}>{toFaDigits(r.n)}</ThemedText>
-                <ThemedText type="small" style={{ flex: 2.5 }}>{dueText(r)}</ThemedText>
-                <ThemedText type="small" style={{ flex: 2.5 }}>{formatRialOnly(r.amount)}</ThemedText>
+                <ThemedText type="small" style={{ flex: 0.8 }}>{toFaDigits(r.n)}</ThemedText>
+                <ThemedText type="small" style={{ flex: 2.3 }}>{dueText(r)}</ThemedText>
+                <ThemedText type="small" style={{ flex: 2.4 }}>{formatRialOnly(r.amount)}</ThemedText>
+                <ThemedText type="small" style={{ flex: 2.4 }}>{formatRialOnly(r.remaining)}</ThemedText>
                 <ThemedText
                   type="small"
                   style={{
@@ -109,7 +117,7 @@ export function LoanScheduleModal({ loan, onClose }: { loan: Loan | null; onClos
                           : theme.textSecondary,
                   }}
                 >
-                  {STATUS_LABEL[r.status].label}
+                  {statusText(r)}
                 </ThemedText>
               </ZebraRow>
             ))}
@@ -132,7 +140,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     gap: Spacing.two,
-    maxWidth: 560,
+    maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },

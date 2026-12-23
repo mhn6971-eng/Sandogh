@@ -12,15 +12,15 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, Money, Pill, SectionTitle, TextField } from '@/shared/components/ui';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncBadge } from '@/shared/components/sync-badge';
-import { ERA_START, dueStatusFor, isPaymentLate, paidOfMember, pendingOfMember } from '@/shared/domain/calc';
+import { compareYearMonth, ERA_START, dueStatusFor, hasDepositRecord, isPaymentLate, paidOfMember, pendingOfMember, rateOf } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
 import { isMonthLocked } from '@/shared/domain/lock';
 import { useApp } from '@/shared/domain/store';
-import { PAYMENT_METHODS, isAnnounced, type Member, type PaymentMethod, type PaymentReview } from '@/shared/domain/types';
+import { PAYMENT_METHODS, type Member, type PaymentMethod, type PaymentReview } from '@/shared/domain/types';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { baleConfigured, sendBaleDocument, sendBaleText } from '@/shared/utils/bale';
 import { formatNumber, formatRial, parseAmount, toFaDigits } from '@/shared/utils/format';
-import { JALALI_MONTHS, formatJalaliShort, todayISO, type ISODate } from '@/shared/utils/jalali';
+import { JALALI_MONTHS, formatJalaliShort, isoToJalali, todayISO, type ISODate } from '@/shared/utils/jalali';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -43,8 +43,12 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
   const canEdit = role === 'accountant';
   const canAdd = role === 'accountant' || role === 'member';
 
-  const [year, setYear] = useState<number>(ERA_START.year);
-  const [month, setMonth] = useState<number>(ERA_START.month);
+  const now = isoToJalali(todayISO());
+  const beforeEra = compareYearMonth(now.jy, now.jm, ERA_START.year, ERA_START.month) < 0;
+  const [year, setYear] = useState<number>(beforeEra ? ERA_START.year : now.jy);
+  const [month, setMonth] = useState<number>(beforeEra ? ERA_START.month : now.jm);
+  const [formOpen, setFormOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const monthLocked = isMonthLocked(data.settings.lockedMonths, year, month);
   const [amountText, setAmountText] = useState('');
   const [depositDate, setDepositDate] = useState<ISODate | null>(null);
@@ -53,7 +57,8 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
   const [receiptImage, setReceiptImage] = useState<string | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
-  const [review, setReview] = useState<PaymentReview>('pending');
+  /** ثبتِ خود حسابدار همان تأیید است؛ ثبت عضو منتظر تأیید می‌ماند */
+  const review: PaymentReview = canApprove ? 'confirmed' : 'pending';
   const [errors, setErrors] = useState<{ amount?: string }>({});
 
   // ویرایش واریز ثبت‌شده (مبلغ/تاریخ/پیگیری/توضیحات)
@@ -88,11 +93,9 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
   const payments = [...data.payments]
     .filter((p) => p.memberId === member.id)
     .sort((a, b) => (a.year === b.year ? b.month - a.month : b.year - a.year));
-  const totalConfirmed = payments.filter((p) => p.review === 'confirmed').reduce((s, p) => s + p.amount, 0);
-  const totalPending = payments.filter((p) => p.review === 'pending').reduce((s, p) => s + p.amount, 0);
 
-
-  const monthlyDue = member.shares * data.settings.monthlyRatePerShare;
+  const monthlyRate = rateOf(data.settings, year, month);
+  const monthlyDue = member.shares * monthlyRate;
 
   // وضعیت رنگی ماه انتخاب‌شده در فرم
   const monthStatus = dueStatusFor({
@@ -102,6 +105,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
     year,
     month,
     today: todayISO(),
+    recorded: hasDepositRecord(data.payments, member.id, year, month),
   });
 
   const pickImage = async (apply: (uri: string) => void = setReceiptImage) => {
@@ -131,7 +135,6 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
     setTracking('');
     setReceiptImage(null);
     setNotes('');
-    setReview('pending');
     setErrors({});
   };
 
@@ -228,25 +231,26 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
         : `واریز ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} (${announced ? 'اعلامی' : 'دارای سند'}) ثبت شد و «در حال بررسی» است تا آن را تأیید کنید.`,
     );
     resetForm();
+    setFormOpen(false);
   };
 
   return (
     <View style={{ gap: Spacing.three, paddingTop: Spacing.two }}>
       <View style={styles.dueRow}>
-        <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
+        <View style={{ flex: 1, gap: 2, alignItems: 'flex-start' }}>
           <ThemedText type="small" themeColor="textSecondary">
-            مبلغ مقرر ماهانهٔ این عضو
+            مقرر {JALALI_MONTHS[month - 1]} {toFaDigits(year)}
           </ThemedText>
           <Money value={monthlyDue} style={{ fontWeight: '700' }} />
           <ThemedText type="small" themeColor="textSecondary" style={{ opacity: 0.6 }}>
-            {`${toFaDigits(member.shares)} سهم × ${formatNumber(data.settings.monthlyRatePerShare)} ریال`}
+            {`${toFaDigits(member.shares)} سهم × ${formatNumber(monthlyRate)} ریال`}
           </ThemedText>
         </View>
         <StatusPill status={monthStatus} />
       </View>
 
       {/* قفل ماه — ثبت/ویرایش بسته است */}
-      {canAdd && monthLocked ? (
+      {canAdd && formOpen && monthLocked ? (
         <Card style={{ gap: Spacing.one, borderColor: theme.warning, borderWidth: 1, backgroundColor: theme.warning + '14' }}>
           <SectionTitle>🔒 این ماه قفل است</SectionTitle>
           <ThemedText type="small" themeColor="textSecondary">
@@ -256,17 +260,14 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
       ) : null}
 
       {/* فرم ثبت واریز — حسابدار و خود عضو */}
-      {canAdd && !monthLocked ? (
+      {canAdd && !formOpen ? <AppButton label="＋ ثبت واریز" onPress={() => setFormOpen(true)} /> : null}
+      {canAdd && formOpen && !monthLocked ? (
       <Card style={{ gap: Spacing.three, borderColor: theme.border, borderWidth: 1 }}>
-        <SectionTitle>ثبت واریز جدید</SectionTitle>
-
-        <ThemedText type="smallBold" themeColor="textSecondary">
-          ماه و سال مربوط
-        </ThemedText>
+        <SectionTitle>ثبت واریز</SectionTitle>
         <MonthYearPicker year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
 
         <AmountField
-          label="مبلغ ریالی *"
+          label="مبلغ (ریال)"
           value={amountText}
           onChangeText={(t) => {
             setAmountText(t);
@@ -277,8 +278,25 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
           error={errors.amount ?? null}
         />
 
-        <JalaliDatePicker label="تاریخ واقعی واریز (در صورت داشتن سند)" value={depositDate} onChange={setDepositDate} />
+        <JalaliDatePicker label="تاریخ واریز" value={depositDate} onChange={setDepositDate} />
 
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            عکس فیش (در صورت وجود)
+          </ThemedText>
+          {receiptImage ? (
+            <View style={styles.receiptRow}>
+              <Image source={{ uri: receiptImage }} style={styles.receiptThumb} resizeMode="cover" />
+              <AppButton label="حذف عکس" variant="ghost" onPress={() => setReceiptImage(null)} />
+            </View>
+          ) : (
+            <AppButton label="📎 انتخاب عکس فیش" variant="secondary" onPress={() => void pickImage()} />
+          )}
+        </View>
+
+        <AppButton label={moreOpen ? 'بستن' : 'شمارهٔ پیگیری، روش واریز و توضیحات'} variant="ghost" onPress={() => setMoreOpen((v) => !v)} />
+        {moreOpen ? (
+          <>
         <View style={{ gap: Spacing.one }}>
           <ThemedText type="smallBold" themeColor="textSecondary">
             روش واریز (در صورت داشتن سند)
@@ -308,21 +326,6 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
         </View>
 
         <TextField label="شمارهٔ پیگیری (در صورت داشتن سند)" value={tracking} onChangeText={setTracking} placeholder="اختیاری" />
-
-        <View style={{ gap: Spacing.one }}>
-          <ThemedText type="smallBold" themeColor="textSecondary">
-            عکس فیش (در صورت وجود)
-          </ThemedText>
-          {receiptImage ? (
-            <View style={styles.receiptRow}>
-              <Image source={{ uri: receiptImage }} style={styles.receiptThumb} resizeMode="cover" />
-              <AppButton label="حذف عکس" variant="ghost" onPress={() => setReceiptImage(null)} />
-            </View>
-          ) : (
-            <AppButton label="📎 انتخاب عکس فیش" variant="secondary" onPress={() => void pickImage()} />
-          )}
-        </View>
-
         <TextField
           label="توضیحات (در صورت وجود)"
           value={notes}
@@ -330,77 +333,25 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
           placeholder="توضیحی دربارهٔ این واریز — نزد حسابدار ارسال می‌شود"
           multiline
         />
+          </>
+        ) : null}
 
         <ThemedText type="small" themeColor="textSecondary">
-          برای واریزِ «اعلامی» بدون فیش، فیلدهای سند را خالی بگذارید. پرداخت در چند نوبت در ماه مانعی ندارد — جمع واریزی‌های
-          ماه مبناست.
+          برای هر ماه یک ردیف ثبت می‌شود؛ اگر چند نوبت واریز کرده‌اید، جمع را بنویسید.
         </ThemedText>
-
-        {canEdit ? (
-        <View style={{ gap: Spacing.one }}>
-          <ThemedText type="smallBold" themeColor="textSecondary">
-            وضعیت تأیید
-          </ThemedText>
-          <View style={styles.methodRow}>
-            {(
-              [
-                { key: 'pending', label: 'در حال بررسی' },
-                { key: 'confirmed', label: 'تأییدشده (روی موجودی صندوق)' },
-              ] as { key: PaymentReview; label: string }[]
-            ).map((r) => {
-              const active = review === r.key;
-              return (
-                <Pressable
-                  key={r.key}
-                  accessibilityRole="button"
-                  onPress={() => setReview(r.key)}
-                  style={[
-                    styles.methodPill,
-                    {
-                      backgroundColor: active ? theme.primary : theme.backgroundElement,
-                      borderColor: active ? theme.primary : theme.border,
-                    },
-                  ]}>
-                  <ThemedText type="smallBold" style={{ color: active ? theme.onPrimary : theme.textSecondary }}>
-                    {r.label}
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-        ) : null}
 
         <View style={styles.formActions}>
           <AppButton label="ثبت واریز" onPress={handleSubmit} style={{ flex: 1 }} />
-          <AppButton label="پاک کردن فرم" variant="ghost" onPress={resetForm} style={{ flex: 1 }} />
+          <AppButton label="انصراف" variant="ghost" onPress={() => { resetForm(); setFormOpen(false); }} style={{ flex: 1 }} />
         </View>
       </Card>
       ) : null}
 
       {/* فهرست واریزهای عضو */}
-      <SectionTitle
-        right={
-          <View style={{ flexDirection: 'row-reverse', gap: Spacing.three }}>
-            <View style={{ alignItems: 'flex-end', gap: 1 }}>
-              <ThemedText type="small" themeColor="textSecondary">
-                تأییدشده
-              </ThemedText>
-              <Money value={totalConfirmed} />
-            </View>
-            <View style={{ alignItems: 'flex-end', gap: 1 }}>
-              <ThemedText type="small" themeColor="textSecondary">
-                در انتظار
-              </ThemedText>
-              <Money value={totalPending} />
-            </View>
-          </View>
-        }>
-        واریزهای ثبت‌شده ({formatNumber(payments.length)})
-      </SectionTitle>
+      <SectionTitle>واریزهای ثبت‌شده</SectionTitle>
       {payments.length === 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
-          هنوز واریزی برای این عضو ثبت نشده است.
+          هنوز واریزی ثبت نشده است.
         </ThemedText>
       ) : (
         <View style={{ gap: Spacing.two }}>
@@ -413,14 +364,13 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                   ? { backgroundColor: 'rgba(250, 204, 21, 0.45)', borderWidth: 2, borderColor: '#F59E0B' }
                   : null,
               ]}>
-              <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
+              <View style={{ flex: 1, gap: 2, alignItems: 'flex-start' }}>
                 <View style={styles.rowTop}>
                   <ThemedText type="smallBold">
                     {JALALI_MONTHS[p.month - 1]} {toFaDigits(p.year)}
                   </ThemedText>
                   <Pill label={REVIEW_META[p.review].label} tone={REVIEW_META[p.review].tone} />
                   {p.review === 'pending' ? <SyncBadge syncedAt={p.syncedAt} /> : null}
-                  <Pill label={isAnnounced(p) ? 'اعلامی' : 'دارای سند'} tone={isAnnounced(p) ? 'warning' : 'success'} />
                   {isPaymentLate(p) ? <Pill label="با تأخیر" tone="warning" /> : null}
                 </View>
                 <Money value={p.amount} style={{ color: theme.primary, fontWeight: '700' }} />
@@ -480,6 +430,14 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                       )}
                     </View>
                     <TextField label="توضیحات" value={editNotes} onChangeText={setEditNotes} multiline />
+                    {canApprove && p.review === 'confirmed' ? (
+                      <AppButton
+                        label={p.bankMatched ? '☑ تطبیق‌شده با بانک' : '☐ اعلامی — تطبیق با بانک'}
+                        variant="ghost"
+                        onPress={() => updatePayment(p.id, { bankMatched: !p.bankMatched })}
+                        style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }}
+                      />
+                    ) : null}
                     <View style={styles.reviewActions}>
                       <AppButton label="ذخیرهٔ ویرایش" onPress={handleUpdatePayment} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
                       <AppButton label="انصراف" variant="ghost" onPress={() => setEditId(null)} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.three }} />
@@ -512,7 +470,7 @@ export function MemberPaymentPanel({ member, highlightPaymentId }: { member: Mem
                 ) : null}
               </View>
               {canApprove ? (
-              <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
                 {p.receiptImage ? (
                   <AppButton
                     label="👁 عکس فیش"
@@ -590,7 +548,7 @@ const styles = StyleSheet.create({
   },
   previewImage: { width: '100%', height: 320, borderRadius: 10 },
   methodRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
   },
   methodPill: {
@@ -600,7 +558,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one + 2,
   },
   receiptRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.three,
   },
@@ -615,28 +573,28 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   paymentRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'flex-start',
     gap: Spacing.two,
   },
   rowTop: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
   dueRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
   },
   reviewActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
     marginTop: Spacing.one,
   },
   formActions: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.two,
   },
 });

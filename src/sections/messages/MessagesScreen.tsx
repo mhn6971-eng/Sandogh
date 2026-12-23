@@ -344,7 +344,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.six,
   },
   rowHeader: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.one,
     flexWrap: 'wrap',

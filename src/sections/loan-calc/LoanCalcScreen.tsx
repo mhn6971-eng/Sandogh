@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingBottom: Spacing.six,
   },
-  resultGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
+  resultGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   resultBox: {
     flexGrow: 1,
     flexBasis: '30%',

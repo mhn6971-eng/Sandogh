@@ -48,7 +48,10 @@ const ROLE_NAMES: Record<string, string> = {
 /** نام فارسی تنظیمات و فیلدها برای نمایش «چه چیزی تغییر کرد» */
 const SETTING_LABELS: Record<string, string> = {
   paymentReviewers: 'مسئول بررسی واریزها',
-  announcedAccountBalance: 'مانده در حساب صندوق',
+  announcedAccountBalance: 'ماندهٔ بانک در تاریخ مبنا',
+  bankBaseDate: 'تاریخ مبنای ماندهٔ بانک',
+  bankReconciled: 'تطبیق ماندهٔ بانک با صورت‌حساب',
+  monthlyRateChanges: 'تقویم نرخ ماهانهٔ هر سهم',
   plannedExpenseNextMonth: 'هزینهٔ برنامه‌ای ماه بعد',
   monthlyRatePerShare: 'نرخ ماهانهٔ هر سهم',
   basePerShareUntilAban1405: 'پایهٔ هر سهم تا آبان',
@@ -72,6 +75,12 @@ const SETTING_LABELS: Record<string, string> = {
 
 const FIELD_LABELS: Record<string, string> = {
   amount: 'مبلغ',
+  bankMatched: 'تطبیق با بانک',
+  installmentNo: 'شمارهٔ قسط',
+  disbursement: 'وضعیت پرداخت اصل وام',
+  accountNumber: 'شماره حساب',
+  cardNumber: 'شماره کارت',
+  sheba: 'شماره شبا',
   review: 'وضعیت بررسی',
   reviewedAt: 'تاریخ بررسی',
   depositDate: 'تاریخ واریز',

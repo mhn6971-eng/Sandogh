@@ -35,7 +35,7 @@ const VIEWS: [ViewKey, string][] = [
 function AmountLine({ label, value, danger }: { label: string; value: number; danger?: boolean }) {
   const theme = useTheme();
   return (
-    <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.two }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.two }}>
       <ThemedText type="small" themeColor="textSecondary">
         {label}
       </ThemedText>
@@ -347,12 +347,12 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingBottom: Spacing.six,
   },
-  filterRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   filterChip: {
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.one,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  rowHeader: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
+  rowHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
 });

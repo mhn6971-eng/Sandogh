@@ -2,15 +2,15 @@
  * وضعیت سراسری اپ + عملیات روی داده‌ها؛ هر تغییر روی دستگاه ذخیره می‌شود.
  */
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ISODate } from '@/shared/utils/jalali';
 import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
-import { planSync, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
-import { fundSummaryOf, withReceiptPaidCounts } from '@/shared/domain/calc';
+import { planSync, cloudGetV2, cloudPostV2, mergeServerAdditions, syncedIds } from '@/shared/utils/cloud';
+import { checkInstallmentReceipt, fundSummaryOf, hasDepositRecord, withReceiptPaidCounts, withStoredPaidCounts } from '@/shared/domain/calc';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
 import { hashPassword } from '@/shared/utils/password';
@@ -26,6 +26,9 @@ export interface MemberInput {
   nationalId: string;
   joinedAt: ISODate | null;
   baseUntilAban: number;
+  accountNumber?: string;
+  cardNumber?: string;
+  sheba?: string;
 }
 
 export interface PaymentInput {
@@ -43,6 +46,11 @@ export interface PaymentInput {
   review?: PaymentReview;
 }
 
+/** جابه‌جایی ماندهٔ دستی فقط در روش قدیمی؛ با تاریخ مبنا دست‌نخورده می‌ماند تا وصول دوباره شمرده نشود */
+function shiftManualBalance(settings: AppData['settings'], delta: number): AppData['settings'] {
+  return settings.bankBaseDate ? settings : { ...settings, announcedAccountBalance: settings.announcedAccountBalance + delta };
+}
+
 export type AddPaymentResult = { ok: true } | { ok: false; error: string };
 
 export interface LoanInput {
@@ -58,6 +66,8 @@ export interface LoanInput {
   /** نوع واریز اقساط (چک کاغذی/الکترونیکی/دفترچه) — اختیاری */
   installmentPayType?: LoanInstallmentPayType;
   notes: string;
+  /** وضعیت پرداخت واقعی اصل وام — planned = فقط یادآوری */
+  disbursement?: Loan['disbursement'];
 }
 
 export interface LoanCheckInput {
@@ -82,6 +92,8 @@ export interface ExpenseInput {
 
 export interface InstallmentReceiptInput {
   loanId: string;
+  /** شمارهٔ واقعی قسط */
+  installmentNo: number | null;
   date: ISODate | null;
   amount: number;
   trackingNumber: string | null;
@@ -103,7 +115,7 @@ export interface AppApi {
   /** ویرایش واریز (مبلغ/تاریخ/روش/پیگیری/فیش/توضیحات) — ماه و عضو تغییر نمی‌کنند */
   updatePayment: (
     id: string,
-    patch: Partial<Pick<Payment, 'amount' | 'depositDate' | 'method' | 'trackingNumber' | 'receiptImage' | 'notes'>>,
+    patch: Partial<Pick<Payment, 'amount' | 'depositDate' | 'method' | 'trackingNumber' | 'receiptImage' | 'notes' | 'bankMatched'>>,
   ) => void;
   deletePayment: (id: string) => void;
   /** تغییر وضعیت تأیید واریز توسط حسابدار/مدیر */
@@ -122,7 +134,10 @@ export interface AppApi {
   addLoanCheck: (input: LoanCheckInput) => { ok: true } | { ok: false; error: string };
   deleteLoanCheck: (id: string) => void;
   /** ویرایش ماندهٔ اعلامی حساب‌ها (شیت ۰۵) */
-  setAnnouncedBalance: (amount: number) => void;
+  /** ماندهٔ بانک همراه تاریخ مبنا و وضعیت تطبیق */
+  setAnnouncedBalance: (amount: number, baseDate?: ISODate | null, reconciled?: boolean) => void;
+  /** ثبت دادهٔ درون‌ریزی‌شدهٔ اکسل (بعد از پیش‌نمایش و پشتیبان) */
+  applyImport: (next: AppData) => AddPaymentResult;
   /** ویرایش هزینهٔ برنامه‌ایِ ثبت‌نشده (خانهٔ زرد شیت ۰۵) */
   setPlannedExpense: (amount: number) => void;
   /** ثبت تأییدیهٔ بازبینی ماندهٔ صندوق */
@@ -182,7 +197,7 @@ export interface AppApi {
 
 const AppContext = createContext<AppApi | null>(null);
 
-function nextMemberCode(members: Member[]): string {
+export function nextMemberCode(members: Member[]): string {
   let max = 0;
   for (const m of members) {
     const n = Number(m.code.replace(/\D/g, ''));
@@ -223,6 +238,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /** وقتی داده از سرور آمده، افکت ذخیره نباید dirty کند */
   const applyingRemoteRef = useRef(false);
   const pendingDataRef = useRef<AppData | null>(null);
+  /** تازه‌ترین داده — همگام‌سازی چند ثانیه طول می‌کشد و نباید با نسخهٔ لحظهٔ شروعش کار کند */
+  const dataRef = useRef(data);
+  useLayoutEffect(() => {
+    dataRef.current = data;
+  }, [data]);
   /** ارسال سریع تغییرات به سرور (با تأخیر کوتاه) — هیچ تغییری منتظر چرخهٔ ۵ دقیقه‌ای نمی‌ماند */
   const syncKickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const apiRef = useRef<AppApi | null>(null);
@@ -313,6 +333,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           shares: input.shares,
           phone: input.phone,
           nationalId: input.nationalId,
+          ...(input.accountNumber ? { accountNumber: input.accountNumber } : {}),
+          ...(input.cardNumber ? { cardNumber: input.cardNumber } : {}),
+          ...(input.sheba ? { sheba: input.sheba } : {}),
           joinedAt: input.joinedAt,
           baseUntilAban: input.baseUntilAban,
           status: 'active',
@@ -389,6 +412,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       addPayment: (input) => {
         if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
+        // هر عضو در هر ماه حداکثر یک ردیف (شیت ۰۲) — ردیف برگشت‌خورده جای ردیف تازه را نمی‌گیرد
+        if (hasDepositRecord(data.payments, input.memberId, input.year, input.month)) {
+          return { ok: false, error: 'برای این عضو در این ماه قبلاً یک ردیف واریز ثبت شده است؛ برای تغییر مبلغ، همان ردیف باید ویرایش شود.' };
+        }
         // «یک فیش را دو بار نشمار»: شمارهٔ پیگیری تکراری برای همان عضو و ماه پذیرفته نمی‌شود.
         if (input.trackingNumber) {
           const duplicate = data.payments.some(
@@ -537,30 +564,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       addInstallmentReceipt: (input) => {
         if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
-        if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
-        if (!input.date || !input.trackingNumber) {
-          return { ok: false, error: 'وصول واقعی فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود.' };
-        }
+        const checked = checkInstallmentReceipt(data, input);
+        if (checked.error) return { ok: false, error: checked.error };
         const receipt: InstallmentReceipt = {
           id: `rc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
           ...input,
           trackingNumber: input.trackingNumber || null,
         };
-        // فیش قسط = پول واقعی وارد حساب: موجودی اعلامی بالا می‌رود، و طلب (اقساط باقی‌مانده) خودکار کم می‌شود
+        // با «تاریخ مبنای بانک» ماندهٔ اعلامی ثابت است و وصول از روی تاریخش حساب می‌شود؛ بدون آن (روش قدیمی) مانده دستی بالا می‌رود
         setData((prev) => ({
           ...prev,
           installmentReceipts: [...prev.installmentReceipts, receipt],
-          settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance + receipt.amount },
+          settings: shiftManualBalance(prev.settings, receipt.amount),
         }));
         return { ok: true };
       },
 
       updateInstallmentReceipt: (id, input) => {
         if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
-        if (!input.loanId) return { ok: false, error: 'انتخاب وام لازم است.' };
-        if (!input.date || !input.trackingNumber) {
-          return { ok: false, error: 'وصول واقعی فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود.' };
-        }
+        const checked = checkInstallmentReceipt(data, input, id);
+        if (checked.error) return { ok: false, error: checked.error };
         setData((prev) => {
           const old = prev.installmentReceipts.find((rc) => rc.id === id);
           const delta = old ? input.amount - old.amount : 0;
@@ -569,7 +592,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             installmentReceipts: prev.installmentReceipts.map((rc) =>
               rc.id === id ? { ...rc, ...input, trackingNumber: input.trackingNumber || null } : rc,
             ),
-            settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance + delta },
+            settings: shiftManualBalance(prev.settings, delta),
           };
         });
         return { ok: true };
@@ -582,7 +605,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return {
             ...prev,
             installmentReceipts: prev.installmentReceipts.filter((rc) => rc.id !== id),
-            settings: { ...prev.settings, announcedAccountBalance: prev.settings.announcedAccountBalance - (old?.amount ?? 0) },
+            settings: shiftManualBalance(prev.settings, -(old?.amount ?? 0)),
           };
         });
       },
@@ -604,9 +627,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setData((prev) => ({ ...prev, loanChecks: prev.loanChecks.filter((c) => c.id !== id) }));
       },
 
-      setAnnouncedBalance: (amount) => {
+      applyImport: (next) => {
+        if (blockReadOnly()) return { ok: false, error: READ_ONLY_MESSAGE };
+        const clean = sanitizeAppData(withStoredPaidCounts(next));
+        if (!clean) return { ok: false, error: 'دادهٔ درون‌ریزی معتبر نیست.' };
+        setData(clean);
+        return { ok: true };
+      },
+
+      setAnnouncedBalance: (amount, baseDate, reconciled) => {
         if (blockReadOnly()) return;
-        setData((prev) => ({ ...prev, settings: { ...prev.settings, announcedAccountBalance: amount } }));
+        setData((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            announcedAccountBalance: amount,
+            ...(baseDate !== undefined ? { bankBaseDate: baseDate } : {}),
+            ...(reconciled !== undefined ? { bankReconciled: reconciled } : {}),
+          },
+        }));
       },
 
       setPlannedExpense: (amount) => {
@@ -805,12 +844,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (firstContact) {
             const rawClean = sanitizeAppData(got.snapshot.data);
             if (!rawClean) return 'دادهٔ سرور نامعتبر است؛ چیزی تغییر نکرد.';
-            await saveConflictBackup(data).catch(() => {}); // نسخهٔ محلی همیشه نگه داشته می‌شود
+            await saveConflictBackup(dataRef.current).catch(() => {}); // نسخهٔ محلی همیشه نگه داشته می‌شود
             // رمزهای عوض‌شده در این نشست که هنوز ارسال نشده‌اند، از دریافت اول جان سالم به در نبرند
-            const [firstClean, keptLocalPassword] = preserveEditedPasswords(rawClean, data, localAccountEditsRef.current);
+            const [firstClean, keptLocalPassword] = preserveEditedPasswords(rawClean, dataRef.current, localAccountEditsRef.current);
             applyingRemoteRef.current = true;
             setData(firstClean);
-            cloudMetaRef.current = { ...cloudMetaRef.current, revision: got.snapshot.revision, dirty: keptLocalPassword };
+            cloudMetaRef.current = { ...cloudMetaRef.current, revision: got.snapshot.revision, dirty: keptLocalPassword, seenIds: syncedIds(firstClean) };
             await saveCloudMeta(cloudMetaRef.current);
             return keptLocalPassword
               ? 'اطلاعات از سرور دریافت شد ✓ — رمز جدیدِ این دستگاه به‌زودی ارسال می‌شود.'
@@ -818,7 +857,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
 
           // دادهٔ دست‌نخوردهٔ اولیه = هنوز کاری نشده؛ حتی اگر dirty باشد روی دادهٔ واقعی سرور نمی‌نویسیم
-          const pristine = JSON.stringify(data) === JSON.stringify(seedData());
+          const pristine = JSON.stringify(dataRef.current) === JSON.stringify(seedData());
           const dirty = cloudMetaRef.current.dirty && !pristine;
           const plan = planSync(got.snapshot, cloudMetaRef.current.revision, dirty);
 
@@ -833,7 +872,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             clean.payments = clean.payments.map((pay) => ({ ...pay, syncedAt: pay.syncedAt ?? new Date().toISOString() }));
             applyingRemoteRef.current = true;
             setData(clean);
-            cloudMetaRef.current = { ...cloudMetaRef.current, revision: plan.server.revision, dirty: false };
+            cloudMetaRef.current = { ...cloudMetaRef.current, revision: plan.server.revision, dirty: false, seenIds: syncedIds(clean) };
             await saveCloudMeta(cloudMetaRef.current);
             return 'اطلاعات از سرور دریافت شد ✓';
           }
@@ -850,23 +889,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
               return 'پشتیبانِ نسخهٔ سرور ذخیره نشد — برای اینکه چیزی از دست نرود، بازنویسی انجام نشد. فضای ذخیرهٔ دستگاه را خالی کنید و دوباره «بروزرسانی اطلاعات» را بزنید.';
             }
           }
-          const posted = await transport.post({ ...data, fundSummary: fundSummaryOf(data) }, plan.baseRevision);
+          const isMember = got.snapshot.role === 'member';
+          let sent = dataRef.current;
+          if (plan.action === 'force-push' && !isMember) {
+            const serverDoc = sanitizeAppData(plan.server.data);
+            if (serverDoc) {
+              const seenIds = cloudMetaRef.current.seenIds;
+              sent = mergeServerAdditions(sent, serverDoc, seenIds);
+              if (sent !== dataRef.current) setData((prev) => mergeServerAdditions(prev, serverDoc, seenIds));
+            }
+          }
+          const posted = await transport.post({ ...sent, fundSummary: fundSummaryOf(sent) }, plan.baseRevision);
           if (!posted.ok) {
             return posted.error === 'conflict'
               ? 'برخورد نسخه — چند لحظه بعد دوباره «بروزرسانی اطلاعات» را بزنید.'
               : `ارسال به سرور نشد (${posted.error}).`;
           }
-          cloudMetaRef.current = { ...cloudMetaRef.current, revision: posted.revision, dirty: false };
+          // سرور دادهٔ عضو را با دادهٔ کل صندوق ادغام می‌کند؛ یک نسخه عقب می‌مانیم تا نوبت بعد نتیجهٔ ادغام دریافت شود
+          cloudMetaRef.current = { ...cloudMetaRef.current, revision: isMember ? Math.max(0, posted.revision - 1) : posted.revision, dirty: false, seenIds: syncedIds(sent) };
+          // تغییری که حین ارسال ثبت شده هنوز به سرور نرفته؛ «ارسال‌نشده» می‌ماند تا نوبت بعد
+          const changedMeanwhile = dataRef.current !== sent;
+          if (changedMeanwhile) cloudMetaRef.current = { ...cloudMetaRef.current, dirty: true };
           await saveCloudMeta(cloudMetaRef.current);
           // رمزهای این نشست به سرور رسید — دیگر لازم نیست در دریافت‌های بعدی حفظ شوند
-          localAccountEditsRef.current.clear();
+          if (!changedMeanwhile) localAccountEditsRef.current.clear();
           // همه چیز با موفقیت ارسال شد ← نشان «ارسال‌شده» برای واریزها (بدون کثیف کردن داده)
-          if (data.payments.some((pay) => !pay.syncedAt)) {
-            applyingRemoteRef.current = true;
-            setData({
-              ...data,
-              payments: data.payments.map((pay) => (pay.syncedAt ? pay : { ...pay, syncedAt: new Date().toISOString() })),
-            });
+          const sentPayments = new Set(sent.payments);
+          if (sent.payments.some((pay) => !pay.syncedAt)) {
+            if (dataRef.current === sent) applyingRemoteRef.current = true;
+            setData((prev) => ({
+              ...prev,
+              payments: prev.payments.map((pay) => (pay.syncedAt || !sentPayments.has(pay) ? pay : { ...pay, syncedAt: new Date().toISOString() })),
+            }));
           }
           return plan.action === 'force-push'
             ? 'تغییرات شما ارسال شد ✓ — نسخهٔ قبلی سرور به‌صورت پشتیبان ذخیره شد.'
@@ -875,7 +929,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         // ————— بدون ابر: بازخوانی داده‌های دستگاه (رفتار قبلی) —————
         try {
+          const before = dataRef.current;
+          if (pendingDataRef.current) return 'داده‌ها روی دستگاه ذخیره می‌شود ✓';
           const loaded = await loadData();
+          // تغییری که همین حالا ثبت شده با نسخهٔ ذخیره‌شدهٔ قبلی رونویسی نشود
+          if (dataRef.current !== before || pendingDataRef.current) return 'داده‌ها روی دستگاه ذخیره می‌شود ✓';
           applyingRemoteRef.current = true;
           setData(loaded);
           return 'داده‌های دستگاه بازخوانی شد ✓';

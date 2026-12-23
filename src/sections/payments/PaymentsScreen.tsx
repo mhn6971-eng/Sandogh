@@ -15,16 +15,15 @@ import { isMonthLocked, monthLockKey } from '@/shared/domain/lock';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { confirmDialog } from '@/shared/utils/dialog';
-import { downloadExcel } from '@/shared/utils/excel';
-import { AppButton, Card, EmptyState, Money, Pill, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { AppButton, Card, EmptyState, Money, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
+import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncBadge } from '@/shared/components/sync-badge';
 import { SyncButton } from '@/shared/components/sync-button';
 import { DUE_STATUS_LABELS, ERA_START, monthlyReport } from '@/shared/domain/calc';
 import { useAuth } from '@/shared/domain/auth';
 import { useApp } from '@/shared/domain/store';
-import { PAYMENT_METHODS, isAnnounced } from '@/shared/domain/types';
+import { PAYMENT_METHODS } from '@/shared/domain/types';
 import { formatNumber, formatRial, toFaDigits } from '@/shared/utils/format';
 import { JALALI_MONTHS, formatJalaliShort, isoToJalali, todayISO } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -57,8 +56,8 @@ export default function PaymentsScreen() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   /** واریزی که از هشدار «بررسی» انتخاب شده — کارتش چشمک می‌زند */
   const [highlightPaymentId, setHighlightPaymentId] = useState<string | null>(null);
-  /** فیلتر پیگیری ماه: همه · کسری‌دار · واریز نکرده · معوق · در حال بررسی */
-  const [filter, setFilter] = useState<'all' | 'shortage' | 'awaiting' | 'overdue' | 'review'>('all');
+  /** فیلتر پیگیری ماه */
+  const [filter, setFilter] = useState<'all' | 'shortage' | 'awaiting'>('all');
 
   // از هشدار «واریزی برای بررسی»: باز کردن همان عضو و چشمک زدن همان واریز
   useEffect(() => {
@@ -99,7 +98,7 @@ export default function PaymentsScreen() {
         const row = report.rows.find((r) => r.member.id === m.id);
         if (filter === 'all') return true;
         if (filter === 'shortage') return (row?.shortage ?? 0) > 0;
-        return row?.status === filter;
+        return !!row && row.paid <= 0 && row.pending <= 0;
       });
   }, [data.members, query, filter, report]);
 
@@ -107,7 +106,13 @@ export default function PaymentsScreen() {
     () => [...data.payments].sort((a, b) => (a.year === b.year ? b.month - a.month : b.year - a.year)),
     [data.payments],
   );
+  const expandedMember = data.members.find((m) => m.id === expandedId) ?? null;
+  const pendingMembers = data.payments.flatMap((payment) => {
+    const member = payment.review === 'pending' ? data.members.find((m) => m.id === payment.memberId) : undefined;
+    return member ? [{ payment, member }] : [];
+  });
   const grandConfirmed = allPayments.filter((p) => p.review === 'confirmed').reduce((s, p) => s + p.amount, 0);
+  const grandMatched = allPayments.filter((p) => p.review === 'confirmed' && p.bankMatched).reduce((s, p) => s + p.amount, 0);
   const grandPending = allPayments.filter((p) => p.review === 'pending').reduce((s, p) => s + p.amount, 0);
 
   // عضو: فقط پرداخت‌های خودش (ثبت واریز + فیش و توضیحات + تاریخچه)
@@ -116,12 +121,11 @@ export default function PaymentsScreen() {
     return (
       <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <ScreenHeader title="پرداخت‌های من" subtitle="ثبت واریز، ارسال فیش و توضیحات — تاریخچهٔ واریزهای قبل">
-            <AppButton label="📚 آرشیو رسیدها" variant="secondary" onPress={() => router.push('/receipts-archive')} />
+          <ScreenHeader title="واریزهای من" subtitle="واریز را ثبت کنید؛ بعد از تأیید حسابدار قطعی می‌شود">
             <SyncButton />
-            <AppButton label="🧾 آرشیو فیش‌ها" variant="secondary" onPress={() => router.push('/receipts-archive?kind=deposit')} />
           </ScreenHeader>
           <MemberPaymentPanel member={myMember} />
+          <AppButton label="آرشیو فیش‌ها" variant="ghost" onPress={() => router.push('/receipts-archive')} />
         </ScrollView>
       </SafeAreaView>
     );
@@ -130,47 +134,10 @@ export default function PaymentsScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <ScreenHeader
-          title="واریز ماهانه"
-          subtitle="ثبت واریز + گزارش ماه — روی نام هر عضو بزنید تا پنل واریزش باز شود"
-        >
-          {/* دو خروجی جدا: «گزارش ماه» و «ریز واریزها» — دیگر در یک فایل قاطی نمی‌شوند */}
-          <PdfButton
-            captureRef={exportRef}
-            label="گزارش ماه"
-            filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`}
-          />
-            <SendPdfButton
-              captureRef={exportRef}
-              label="گزارش ماه"
-              filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`}
-            />
-            <PdfButton captureRef={detailRef} label="ریز واریزها" filename="sandogh-payments-detail.pdf" />
-            <SendPdfButton captureRef={detailRef} label="ریز واریزها" filename="sandogh-payments-detail.pdf" />
-            <AppButton
-              label="📊 خروجی اکسل"
-              variant="secondary"
-              onPress={() =>
-                downloadExcel(`sandogh-monthly-${year}-${String(month).padStart(2, '0')}`, [
-                  {
-                    title: `واریز ماهانه — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`,
-                    headers: ['نام', 'نام کاربری', 'سهم', 'مقرر (ریال)', 'واریزی (ریال)', 'در انتظار (ریال)', 'کسری (ریال)', 'وضعیت'],
-                    rows: report.rows.map((r) => [
-                      r.member.fullName,
-                      r.member.username,
-                      String(r.member.shares),
-                      String(r.due),
-                      String(r.paid),
-                      String(r.pending),
-                      String(r.shortage),
-                      DUE_STATUS_LABELS[r.status],
-                    ]),
-                  },
-                ])
-              }
-            />
-          <AppButton label="📚 آرشیو رسیدها" variant="secondary" onPress={() => router.push('/receipts-archive')} />
+        <ScreenHeader title="واریزها">
           <SyncButton />
+          <PdfButton captureRef={exportRef} label="چاپ گزارش ماه" filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
+          <PdfButton captureRef={detailRef} label="چاپ ریز واریزها" filename="sandogh-payments-detail.pdf" />
         </ScreenHeader>
 
         <MonthYearPicker
@@ -182,54 +149,27 @@ export default function PaymentsScreen() {
           }}
         />
 
-        {/* قفل/باز کردن ماه (مدیر/حسابدار) */}
-        <View style={styles.lockRow}>
-          {isMonthLocked(data.settings.lockedMonths, year, month) ? (
-            <AppButton
-              label={`🔓 باز کردن قفل ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-              variant="secondary"
-              onPress={() => {
-                const key = monthLockKey(year, month);
-                confirmDialog('باز کردن قفل ماه', `ثبت و ویرایش واریزهای ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} دوباره باز شود؟`, () => {
-                  updateSettings({ lockedMonths: (data.settings.lockedMonths ?? []).filter((k) => k !== key) });
-                });
-              }}
-            />
-          ) : (
-            <AppButton
-              label={`🔒 قفل ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-              variant="secondary"
-              onPress={() => {
-                const key = monthLockKey(year, month);
-                confirmDialog('قفل ماه', `پس از قفل، ثبت/ویرایش واریز برای ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} بسته می‌شود (تأیید واریزها باز می‌مانَد). قفل شود؟`, () => {
-                  updateSettings({ lockedMonths: [...new Set([...(data.settings.lockedMonths ?? []), key])] });
-                });
-              }}
-            />
-          )}
-          {(data.settings.lockedMonths ?? []).length > 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              ماه‌های قفل: {(data.settings.lockedMonths ?? []).map((k) => toFaDigits(k.replace('-', '/'))).join('، ')}
-            </ThemedText>
-          ) : null}
-        </View>
+        {pendingMembers.length > 0 ? (
+          <Card style={{ gap: Spacing.two, borderWidth: 1, borderColor: theme.warning }}>
+            <SectionTitle>در انتظار تأیید شما</SectionTitle>
+            {pendingMembers.map(({ payment, member }) => (
+              <AppButton
+                key={payment.id}
+                label={`${member.fullName} · ${JALALI_MONTHS[payment.month - 1]} ${toFaDigits(payment.year)} · ${formatRial(payment.amount)}`}
+                variant="secondary"
+                onPress={() => {
+                  setExpandedId(member.id);
+                  setHighlightPaymentId(payment.id);
+                }}
+              />
+            ))}
+          </Card>
+        ) : null}
 
-        {/* خلاصهٔ ماه انتخابی (گزارش ماهانه) */}
-        <Card style={{ gap: Spacing.two }}>
-          <ThemedText type="smallBold">
-            {JALALI_MONTHS[month - 1]} {toFaDigits(year)}
-          </ThemedText>
+        <Card>
           <View style={styles.summaryGrid}>
-            <SummaryBox label="تعداد اعضا / سهم‌ها" value={`${formatNumber(report.memberCount)} / ${formatNumber(report.shareCount)}`} />
-            <SummaryBox label="نرخ ماهانهٔ هر سهم" value=<Money value={report.ratePerShare} /> />
-            <SummaryBox label="جمع مبلغ مقرر" value=<Money value={report.totalDue} /> />
-            <SummaryBox label="واریزی تأییدشده" value=<Money value={report.totalPaid} /> />
-            <SummaryBox
-              label="در انتظار تأیید"
-              value=<Money value={report.totalPending} />
-              tone={report.totalPending > 0 ? theme.warning : undefined}
-            />
-            <SummaryBox label="جمع کسری" value=<Money value={report.totalShortage} /> tone={report.totalShortage > 0 ? theme.danger : undefined} />
+            <SummaryBox label="مقرر ماه" value=<Money value={report.totalDue} /> />
+            <SummaryBox label="واریزی ماه" value=<Money value={report.totalPaid} /> />
           </View>
         </Card>
 
@@ -240,10 +180,8 @@ export default function PaymentsScreen() {
           {(
             [
               ['all', 'همه'],
-              ['shortage', 'کسری‌دار'],
               ['awaiting', 'واریز نکرده'],
-              ['overdue', 'معوق'],
-              ['review', 'در حال بررسی'],
+              ['shortage', 'کسری‌دار'],
             ] as const
           ).map(([key, label]) => (
             <Pressable
@@ -294,75 +232,84 @@ export default function PaymentsScreen() {
                   <View style={{ flex: 1, gap: 4 }}>
                     <ThemedText type="smallBold">{m.fullName}</ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
-                      {m.username} · {formatNumber(m.shares)} سهم
+                      {m.code} · {formatNumber(m.shares)} سهم
                     </ThemedText>
-                    <View style={styles.rowAmounts}>
-                      <View style={styles.miniAmount}>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          واریزی ماه
-                        </ThemedText>
-                        {row ? <Money value={row.paid} /> : <ThemedText type="small">—</ThemedText>}
-                      </View>
-                      <View style={styles.miniAmount}>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          کسری
-                        </ThemedText>
-                        {row ? (
-                          <Money value={row.shortage} style={row.shortage > 0 ? { color: theme.danger } : undefined} />
-                        ) : (
-                          <ThemedText type="small">—</ThemedText>
-                        )}
-                      </View>
-                      <View style={styles.miniAmount}>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          در انتظار
-                        </ThemedText>
-                        {row && row.pending > 0 ? (
-                          <Money value={row.pending} style={{ color: theme.warning }} />
-                        ) : (
-                          <ThemedText type="small">—</ThemedText>
-                        )}
-                      </View>
-                    </View>
+                    {row && row.paid > 0 ? <Money value={row.paid} /> : null}
+                    {row && row.shortage > 0 ? (
+                      <ThemedText type="small" style={{ color: theme.danger }}>
+                        کسری {formatRial(row.shortage)}
+                      </ThemedText>
+                    ) : null}
                   </View>
                   {row ? <StatusPill status={row.status} /> : null}
-                  <Pill label="مشاهده و ثبت" tone="primary" />
                 </Pressable>
               );
             })}
-            {/* پنجرهٔ جداگانهٔ هر عضو — فقط همان شخص + دکمهٔ بستن */}
-            <Modal visible={expandedId !== null} animationType="slide" onRequestClose={() => setExpandedId(null)}>
-              <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
-                <View style={styles.modalHeader}>
-                  <ThemedText type="subtitle">
-                    {members.find((mm) => mm.id === expandedId)?.fullName ?? ''}
-                  </ThemedText>
-                  <AppButton label="✕ بستن" variant="ghost" onPress={() => setExpandedId(null)} />
-                </View>
-                <ScrollView contentContainerStyle={{ padding: Spacing.three, paddingBottom: Spacing.six }}>
-                  {expandedId ? (
-                    <MemberPaymentPanel
-                      member={members.find((mm) => mm.id === expandedId)!}
-                      highlightPaymentId={highlightPaymentId}
-                    />
-                  ) : null}
-                </ScrollView>
-              </SafeAreaView>
-            </Modal>
           </View>
         )}
 
-        <ThemedText type="small" themeColor="textSecondary">
-          جمع تأییدشدهٔ همهٔ ماه‌ها (روی موجودی صندوق): <Money value={grandConfirmed} />
-          {'\n'}در انتظار تأیید: <Money value={grandPending} />
-          {'\n'}{formatNumber(allPayments.length)} رکورد. فقط واریزی‌های «تأییدشده» روی موجودی می‌نشینند.
-        </ThemedText>
+        {/* پنجرهٔ جداگانهٔ هر عضو — فقط همان شخص + دکمهٔ بستن */}
+        <Modal visible={expandedMember !== null} animationType="slide" onRequestClose={() => setExpandedId(null)}>
+          <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+            <View style={styles.modalHeader}>
+              <ThemedText type="subtitle">
+                {expandedMember?.fullName ?? ''}
+              </ThemedText>
+              <AppButton label="✕ بستن" variant="ghost" onPress={() => setExpandedId(null)} />
+            </View>
+            <ScrollView contentContainerStyle={{ padding: Spacing.three, paddingBottom: Spacing.six }}>
+              {expandedMember ? (
+                <MemberPaymentPanel
+                  member={expandedMember}
+                  highlightPaymentId={highlightPaymentId}
+                />
+              ) : null}
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+
+        {/* قفل/باز کردن ماه (مدیر/حسابدار) */}
+        <View style={styles.lockRow}>
+          {isMonthLocked(data.settings.lockedMonths, year, month) ? (
+            <AppButton
+              label={`🔓 باز کردن قفل ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+              variant="secondary"
+              onPress={() => {
+                const key = monthLockKey(year, month);
+                confirmDialog('باز کردن قفل ماه', `ثبت و ویرایش واریزهای ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} دوباره باز شود؟`, () => {
+                  updateSettings({ lockedMonths: (data.settings.lockedMonths ?? []).filter((k) => k !== key) });
+                });
+              }}
+            />
+          ) : (
+            <AppButton
+              label={`🔒 قفل ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+              variant="secondary"
+              onPress={() => {
+                const key = monthLockKey(year, month);
+                confirmDialog('قفل ماه', `پس از قفل، ثبت/ویرایش واریز برای ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} بسته می‌شود (تأیید واریزها باز می‌مانَد). قفل شود؟`, () => {
+                  updateSettings({ lockedMonths: [...new Set([...(data.settings.lockedMonths ?? []), key])] });
+                });
+              }}
+            />
+          )}
+          {(data.settings.lockedMonths ?? []).length > 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              ماه‌های قفل: {(data.settings.lockedMonths ?? []).map((k) => toFaDigits(k.replace('-', '/'))).join('، ')}
+            </ThemedText>
+          ) : null}
+        </View>
 
         {/* ناحیهٔ خروجی PDF (بیرون از دید) — فقط گزارش ماه (ریز واریزها فایل جدا دارد) */}
         <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
           <ExportHeader
             title={`گزارش واریز ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
-            subtitle={`جمع مقرر: ${formatRial(report.totalDue)}\nواریزی تأییدشده: ${formatRial(report.totalPaid)}\nدر انتظار: ${formatRial(report.totalPending)}\nکسری: ${formatRial(report.totalShortage)}`}
+            facts={[
+              { label: 'جمع مقرر', value: report.totalDue },
+              { label: 'واریزی تأییدشده', value: report.totalPaid },
+              { label: 'در انتظار', value: report.totalPending },
+              { label: 'کسری', value: report.totalShortage },
+            ]}
           />
           <TableHead cells={['نام عضو', 'سهم', 'واریزی ماه انتخابی', 'کسری همان ماه', 'وضعیت']} widths={[2.4, 0.7, 2, 1.7, 1.4]} />
           {report.rows.map((r, i) => (
@@ -381,7 +328,7 @@ export default function PaymentsScreen() {
               </View>
               <View style={{ flex: 1.4 }}>
                 <ThemedText type="small">
-                  {r.status === 'paid' ? 'تکمیل' : r.status === 'partial' ? 'ناقص' : r.status === 'review' ? 'در حال بررسی' : r.status === 'overdue' ? 'معوق' : r.status === 'future' ? 'آینده' : 'واریز نکرده'}
+                  {DUE_STATUS_LABELS[r.status]}
                 </ThemedText>
               </View>
             </ZebraRow>
@@ -392,9 +339,9 @@ export default function PaymentsScreen() {
         <View ref={detailRef} style={exportAreaStyle.area} collapsable={false}>
           <ExportHeader
             title="ریز واریزهای ثبت‌شده"
-            subtitle={`همهٔ ماه‌ها · تعداد: ${formatNumber(allPayments.length)} رکورد\nجمع تأییدشده: ${formatRial(grandConfirmed)} · در انتظار: ${formatRial(grandPending)}`}
+            subtitle={`همهٔ ماه‌ها · تعداد: ${formatNumber(allPayments.length)} رکورد\nجمع تأییدشده: ${formatRial(grandConfirmed)} (تطبیق‌شده با بانک: ${formatRial(grandMatched)}) · در انتظار: ${formatRial(grandPending)}`}
           />
-          <TableHead cells={['عضو', 'ماه', 'مبلغ', 'تاریخ واریز', 'روش', 'شماره پیگیری', 'سند', 'تأیید']} widths={[1.8, 1.2, 1.6, 1.3, 0.9, 1.3, 1, 1.1]} />
+          <TableHead cells={['عضو', 'ماه', 'مبلغ', 'تاریخ واریز', 'روش', 'شماره پیگیری', 'بانک', 'تأیید']} widths={[1.8, 1.2, 1.6, 1.3, 0.9, 1.3, 1, 1.1]} />
           {allPayments.map((p, i) => (
             <ZebraRow key={`x${p.id}`} index={i}>
               <View style={{ flex: 1.8 }}>
@@ -418,9 +365,9 @@ export default function PaymentsScreen() {
                 <ThemedText type="small">{p.trackingNumber ?? '—'}</ThemedText>
               </View>
               <View style={{ flex: 1 }}>
-                <ThemedText type="small">{isAnnounced(p) ? 'اعلامی' : 'دارای سند'}</ThemedText>
+                <ThemedText type="small">{p.bankMatched ? 'تطبیق‌شده' : 'اعلامی'}</ThemedText>
               </View>
-              <View style={{ flex: 1.1, flexDirection: 'row-reverse', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <View style={{ flex: 1.1, flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                 <ThemedText type="small">
                   {p.review === 'confirmed' ? 'تأیید شد' : p.review === 'pending' ? 'در حال بررسی' : 'برگشت خورد'}
                 </ThemedText>
@@ -452,8 +399,8 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     paddingBottom: Spacing.six,
   },
-  summaryGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
-  filterRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one },
+  summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   filterChip: {
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.one,
@@ -469,22 +416,22 @@ const styles = StyleSheet.create({
     padding: Spacing.two,
   },
   lockRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
   rowAmounts: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: Spacing.three,
     marginTop: 2,
   },
   miniAmount: {
     gap: 1,
-    alignItems: 'flex-end',
+    alignItems: 'flex-start',
   },
   memberRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     padding: Spacing.three,

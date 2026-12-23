@@ -4,6 +4,7 @@
  * بازیابی: انتخاب فایل پشتیبان → جایگزینی کامل داده‌ها (بعد از اعتبارسنجی).
  */
 
+import { withStoredPaidCounts } from '@/shared/domain/calc';
 import type { AppData } from '@/shared/domain/types';
 import { sanitizeAppData } from '@/shared/domain/storage';
 
@@ -14,7 +15,9 @@ export interface BackupFile {
   data: AppData;
 }
 
-export function buildBackupJson(data: AppData): string {
+export function buildBackupJson(viewData: AppData): string {
+  // دادهٔ خام: شمار اقساطِ به‌روزشده با وصول‌ها در پشتیبان نمی‌رود، وگرنه بعد از بازیابی دوباره شمرده می‌شود
+  const data = withStoredPaidCounts(viewData);
   const file: BackupFile = {
     app: 'sandogh',
     version: 1,

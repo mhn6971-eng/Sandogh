@@ -3,7 +3,7 @@
  * اصل و سود جدا؛ وام = بدهی وام‌گیرنده، نه پول نقد.
  */
 
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -11,16 +11,15 @@ import * as ImagePicker from 'expo-image-picker';
 
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { MemberPicker } from '@/shared/components/member-picker';
-import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { SelectField } from '@/shared/components/select-field';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AmountText, AppButton, Card, EmptyState, Money, pdfHeadMarker, SectionTitle, TextField } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, SendPdfButton, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
+import { overdueLabel, overdueText } from '@/shared/components/overdue-text';
 import { SyncButton } from '@/shared/components/sync-button';
-import { downloadExcel } from '@/shared/utils/excel';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, loanInstallment, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
+import { checkInstallmentReceipt, confirmedPreviousCount, installmentAmount, isLoanPlanned, loanPenalty, loanReport, settlementBreakdown } from '@/shared/domain/calc';
 import { useApp, type LoanInput } from '@/shared/domain/store';
 import { useToday } from '@/shared/utils/clock';
 import { useAuth } from '@/shared/domain/auth';
@@ -28,10 +27,8 @@ import { LOAN_INSTALLMENT_PAY_LABELS, type InstallmentReceipt, type Loan, type L
 import { LoanScheduleModal } from './LoanScheduleModal';
 import { useTheme } from '@/theme/use-theme';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { baleConfigured, baleSendOutcome, sendBaleText, type BaleSendResult } from '@/shared/utils/bale';
-import { buildDailyReportChunks, overdueSendWindow } from '@/shared/domain/daily-report';
 import { formatNumber, formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
-import { formatJalaliShort, JALALI_MONTHS, todayISO, type ISODate } from '@/shared/utils/jalali';
+import { formatJalaliShort, isoToJalali, JALALI_MONTHS, type ISODate } from '@/shared/utils/jalali';
 
 const EMPTY_LOAN: LoanInput = {
   id: '',
@@ -63,7 +60,7 @@ function SummaryBox({ label, value, tone, wide }: { label: string; value: ReactN
 }
 
 export default function LoansScreen() {
-  const { data, updateSettings, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, updateInstallmentReceipt, deleteInstallmentReceipt, addLoanCheck, deleteLoanCheck } = useApp();
+  const { data, addLoan, updateLoan, deleteLoan, closeLoan, addInstallmentReceipt, updateInstallmentReceipt, deleteInstallmentReceipt, deleteLoanCheck } = useApp();
   const { user } = useAuth();
   const role = user?.role ?? 'member';
   /** فقط حسابدار وام ثبت/ویرایش/حذف می‌کند و فیش قسط می‌گذارد */
@@ -71,8 +68,6 @@ export default function LoansScreen() {
   const theme = useTheme();
   const exportRef = useExportRef();
 
-  const [year, setYear] = useState<number>(ERA_START.year);
-  const [month, setMonth] = useState<number>(ERA_START.month);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<LoanInput>(EMPTY_LOAN);
@@ -81,6 +76,8 @@ export default function LoansScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [receiptLoanId, setReceiptLoanId] = useState<string | null>(null);
+  const [receiptName, setReceiptName] = useState<string | null>(null);
+  const [receiptNo, setReceiptNo] = useState('');
   const [receiptDate, setReceiptDate] = useState<ISODate | null>(null);
   const [receiptAmount, setReceiptAmount] = useState('');
   const [receiptTracking, setReceiptTracking] = useState('');
@@ -91,28 +88,26 @@ export default function LoansScreen() {
   const pageScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [editingReceiptId, setEditingReceiptId] = useState<string | null>(null);
-  // ثبت چک اقساط (شماره صیادی / تاریخ / بنام / مبلغ / عکس سند)
-  const [checkOpen, setCheckOpen] = useState(false);
-  const [checkLoanId, setCheckLoanId] = useState<string | null>(null);
-  const [checkSadad, setCheckSadad] = useState('');
-  const [checkDate, setCheckDate] = useState<ISODate | null>(null);
-  const [checkPayee, setCheckPayee] = useState('');
-  const [checkAmount, setCheckAmount] = useState('');
-  const [checkImage, setCheckImage] = useState<string | null>(null);
-  const [checkError, setCheckError] = useState<string | null>(null);
+  /** نمای هر کارت: دکمه‌های کم‌کاربرد فقط با «بیشتر» دیده می‌شوند */
+  const [moreId, setMoreId] = useState<string | null>(null);
+  const [showSettled, setShowSettled] = useState(false);
+  const [showReceipts, setShowReceipts] = useState(false);
 
   const today = useToday();
+  const { jy: year, jm: month } = isoToJalali(today);
   const report = useMemo(() => loanReport(data, year, month, today), [data, year, month, today]);
 
   // جستجو در فهرست وام‌ها (نام، شماره وام، کد عضو) — عضو فقط وام‌های خودش را می‌بیند
   const [loanQuery, setLoanQuery] = useState('');
-  const [scheduleLoanId, setScheduleLoanId] = useState<string | null>(null);
   // لینک «رفتن به حساب مربوطه» از تراکنش صندوق: جدول اقساط همان وام باز می‌شود
   const openParams = useLocalSearchParams<{ loan?: string }>();
-  useEffect(() => {
-    const id = typeof openParams.loan === 'string' ? openParams.loan : '';
-    if (id) setScheduleLoanId(id);
-  }, [openParams.loan]);
+  const linkedLoan = typeof openParams.loan === 'string' && openParams.loan ? openParams.loan : null;
+  const [scheduleLoanId, setScheduleLoanId] = useState<string | null>(linkedLoan);
+  const [seenLink, setSeenLink] = useState(linkedLoan);
+  if (linkedLoan !== seenLink) {
+    setSeenLink(linkedLoan);
+    if (linkedLoan) setScheduleLoanId(linkedLoan);
+  }
   // عضو فقط وام‌ها، چک‌ها و رسیدهای خودش را می‌بیند (با نام کاربری عضو مقایسه می‌شود)
   const myUsername = useMemo(
     () => (role === 'member' ? (data.members.find((m) => m.id === user?.memberId)?.username ?? null) : null),
@@ -135,6 +130,10 @@ export default function LoansScreen() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [report, loanQuery, role, myUsername, data.loans]);
+
+  const settledCount = visibleLoans.filter((r) => r.schedule.remainingTotal <= 0).length;
+  /** پیش‌فرض فقط وام‌های جاری؛ جستجو همه را می‌گردد */
+  const listedLoans = showSettled || loanQuery.trim() ? visibleLoans : visibleLoans.filter((r) => r.schedule.remainingTotal > 0);
 
   /** چک‌های اقساط قابل نمایش — عضو فقط چک‌های وام‌های خودش */
   const visibleChecks = useMemo(() => {
@@ -186,6 +185,10 @@ export default function LoansScreen() {
     [visibleLoans, role],
   );
 
+  /** وام‌های آینده — فقط یادآوری؛ در هیچ جمعی نمی‌آیند */
+  const plannedLoans = report.plannedRows.map((r) => r.loan).filter((l) => ownsLoan(l.id));
+
+  const nameOptions = [...new Set(data.loans.map((l) => l.borrowerName))].sort((a, b) => a.localeCompare(b, 'fa')).map((n) => ({ key: n, label: n }));
   const loanOptions = data.loans.map((l) => ({ key: l.id, label: `${l.id} — ${l.borrowerName}` }));
 
   const openAdd = () => {
@@ -210,7 +213,8 @@ export default function LoansScreen() {
       profit: l.profit,
       installments: l.installments,
       disbursedAt: l.disbursedAt,
-      paidInstallments: l.paidInstallments,
+      paidInstallments: confirmedPreviousCount(l), // شمار دستی، نه شمارِ به‌روزشده با وصول‌ها
+      disbursement: isLoanPlanned(l) ? 'planned' : 'paid',
       installmentPayType: l.installmentPayType,
       notes: l.notes,
     });
@@ -233,13 +237,16 @@ export default function LoansScreen() {
     if (!form.borrowerName.trim()) return setFormError('نام وام‌گیرنده لازم است.');
     if (!principal || principal <= 0) return setFormError('اصل وام را درست وارد کنید.');
     if (!installments || installments <= 0) return setFormError('تعداد اقساط را درست وارد کنید.');
-    if (paid > installments) return setFormError('اقساط پرداخت‌شده نمی‌تواند بیشتر از تعداد اقساط باشد.');
+    if (paid > installments) return setFormError('اقساط قبلی نمی‌تواند بیشتر از تعداد اقساط باشد.');
+    if (!editingId && form.disbursement !== 'planned' && !form.disbursedAt) return setFormError('تاریخ واقعی پرداخت وام لازم است؛ اگر هنوز پرداخت نشده، وضعیت را «برنامه‌ریزی‌شده» بگذارید.');
+    if (!editingId && form.disbursement !== 'planned' && form.disbursedAt && form.disbursedAt > today) return setFormError('تاریخ وام در آینده است؛ وضعیت را «برنامه‌ریزی‌شده» بگذارید.');
     const payload: LoanInput = {
       ...form,
       borrowerName: form.borrowerName.trim(),
       memberUsername: form.borrowerType === 'member' ? form.memberUsername : null,
       principal,
       profit: profit && profit > 0 ? profit : 0,
+      disbursement: form.disbursement ?? 'paid',
       installments,
       paidInstallments: paid,
     };
@@ -264,6 +271,8 @@ export default function LoansScreen() {
     setReceiptOpen(false);
     setEditingReceiptId(null);
     setReceiptLoanId(null);
+    setReceiptName(null);
+    setReceiptNo('');
     setReceiptDate(null);
     setReceiptAmount('');
     setReceiptTracking('');
@@ -291,6 +300,8 @@ export default function LoansScreen() {
   const openReceiptEdit = (rc: InstallmentReceipt) => {
     setEditingReceiptId(rc.id);
     setReceiptLoanId(rc.loanId);
+    setReceiptName(null);
+    setReceiptNo(rc.installmentNo ? String(rc.installmentNo) : '');
     setReceiptDate(rc.date);
     setReceiptAmount(String(rc.amount));
     setReceiptTracking(rc.trackingNumber ?? '');
@@ -300,12 +311,14 @@ export default function LoansScreen() {
     setReceiptOpen(true);
   };
 
-  /** دکمهٔ «پرداخت قسط» داخل هر وام: همان فرم رسید با وام و مبلغ قسط از پیش پر می‌شود */
+  /** دکمهٔ «پرداخت قسط» داخل هر وام: فقط وام از پیش انتخاب می‌شود؛ شمارهٔ قسط، تاریخ و مبلغ واقعی را حسابدار وارد می‌کند */
   const openInstallmentPayment = (loan: Loan) => {
     setEditingReceiptId(null);
     setReceiptLoanId(loan.id);
-    setReceiptDate(todayISO());
-    setReceiptAmount(String(Math.round(loanInstallment(loan))));
+    setReceiptName(null);
+    setReceiptNo('');
+    setReceiptDate(null);
+    setReceiptAmount('');
     setReceiptTracking('');
     setReceiptNotes('');
     setReceiptImage(null);
@@ -313,36 +326,22 @@ export default function LoansScreen() {
     setReceiptOpen(true);
   };
 
-  /** ارسال دستی گزارش «اقساط معوق و واریزها» به کانال بله (همان گزارش ارسال خودکار) */
-  const sendOverdueNow = async () => {
-    const target = { token: data.settings.baleBotToken, channelId: data.settings.baleOverdueChannel ?? '' };
-    if (!baleConfigured(target)) {
-      alertDialog('کانال بله تنظیم نشده', 'توکن ربات و شناسهٔ کانال «اقساط معوق و واریزها» را در تنظیمات (بخش بله) ذخیره کنید.');
-      return;
-    }
-    const today = todayISO();
-    let last: BaleSendResult = { ok: true, confirmed: true } as BaleSendResult;
-    for (const chunk of buildDailyReportChunks(data, today)) {
-      last = await sendBaleText(target, chunk);
-      if (!last.ok && !last.uncertain) break;
-    }
-    // ارسال دستی امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
-    if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: overdueSendWindow(today) });
-    const outcome = baleSendOutcome(last);
-    alertDialog(outcome.title, outcome.message);
-  };
-
   const handleSaveReceipt = () => {
     const amount = parseAmount(normalizeDigits(receiptAmount));
     if (!amount || amount <= 0) return setReceiptError('مبلغ رسید را درست وارد کنید.');
     const input = {
       loanId: receiptLoanId ?? '',
+      installmentNo: parsePositiveInt(normalizeDigits(receiptNo)),
       date: receiptDate,
       amount,
       trackingNumber: receiptTracking.trim() || null,
       notes: receiptNotes.trim(),
       receiptImage,
     };
+    const checked = checkInstallmentReceipt(data, input, editingReceiptId ?? undefined, receiptName);
+    if (checked.error) return setReceiptError(checked.error);
+    setReceiptError(null);
+    const warningText = checked.warnings.length > 0 ? `\n\n⚠ ${checked.warnings.join('\n⚠ ')}` : '';
     const commit = () => {
       const result = editingReceiptId ? updateInstallmentReceipt(editingReceiptId, input) : addInstallmentReceipt(input);
       if (!result.ok) return setReceiptError(result.error);
@@ -351,53 +350,11 @@ export default function LoansScreen() {
     confirmDialog(
       editingReceiptId ? 'ذخیرهٔ ویرایش رسید' : 'ثبت رسید قسط',
       editingReceiptId
-        ? 'تغییرات این رسید ذخیره شود؟'
-        : `این رسید قسط ثبت شود؟ موجودی حساب ${formatRial(amount)} بیشتر و طلب از وام همین مقدار کم می‌شود.`,
+        ? `تغییرات این رسید ذخیره شود؟${warningText}`
+        : `وصول ${formatRial(amount)} برای قسط ${toFaDigits(input.installmentNo ?? 0)} ${input.loanId} ثبت شود؟${warningText}`,
       commit,
       { confirmLabel: 'ذخیره', destructive: false },
     );
-  };
-
-  const pickCheckImage = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, base64: true });
-      if (result.canceled || !result.assets[0]) return;
-      const asset = result.assets[0];
-      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-      if (uri.length > MAX_IMAGE_CHARS) {
-        alertDialog('حجم عکس زیاد است', 'عکس سند چک حجم زیادی دارد؛ لطفاً عکس کوچک‌تری انتخاب کنید.');
-        return;
-      }
-      setCheckImage(uri);
-    } catch {
-      alertDialog('خطا', 'انتخاب عکس ممکن نشد.');
-    }
-  };
-
-  const handleSaveCheck = () => {
-    const amount = parseAmount(normalizeDigits(checkAmount));
-    if (!checkLoanId) return setCheckError('انتخاب وام لازم است.');
-    if (!checkSadad.trim()) return setCheckError('شماره صیادی چک لازم است.');
-    if (!checkPayee.trim()) return setCheckError('بنام چه کسی ثبت شده را وارد کنید.');
-    if (!amount || amount <= 0) return setCheckError('مبلغ چک را درست وارد کنید.');
-    const result = addLoanCheck({
-      loanId: checkLoanId,
-      sadadNumber: checkSadad.trim(),
-      issueDate: checkDate,
-      payee: checkPayee.trim(),
-      amount,
-      image: checkImage,
-      notes: '',
-    });
-    if (!result.ok) return setCheckError(result.error);
-    setCheckOpen(false);
-    setCheckLoanId(null);
-    setCheckSadad('');
-    setCheckDate(null);
-    setCheckPayee('');
-    setCheckAmount('');
-    setCheckImage(null);
-    setCheckError(null);
   };
 
   /** بدنهٔ فرم وام — هم بالای صفحه برای «ثبت جدید»، هم داخل خود کارتِ همان وام برای «ویرایش» */
@@ -472,13 +429,22 @@ export default function LoansScreen() {
         ]}
         onSelect={(key) => setForm({ ...form, installmentPayType: key === 'none' ? undefined : (key as LoanInstallmentPayType) })}
       />
+      <SelectField
+        label="وضعیت پرداخت اصل وام"
+        value={form.disbursement ?? 'paid'}
+        options={[
+          { key: 'paid', label: 'پرداخت شده' },
+          { key: 'planned', label: 'برنامه‌ریزی‌شده (هنوز پرداخت نشده)' },
+        ]}
+        onSelect={(key) => setForm({ ...form, disbursement: key as LoanInput['disbursement'] })}
+      />
       <JalaliDatePicker
-        label="تاریخ واریز وام (شمسی)"
+        label={form.disbursement === 'planned' ? 'تاریخ برنامه‌ریزی‌شده (شمسی)' : 'تاریخ واقعی پرداخت وام (شمسی)'}
         value={form.disbursedAt}
         onChange={(d) => setForm({ ...form, disbursedAt: d })}
       />
       <TextField
-        label="اقساط پرداخت‌شدهٔ اعلامی"
+        label="اقساط قبلی تأییدشده (بدون تاریخ و رسید)"
         value={String(form.paidInstallments)}
         onChangeText={(t) => setForm({ ...form, paidInstallments: parsePositiveInt(normalizeDigits(t)) ?? 0 })}
         keyboardType="number-pad"
@@ -496,21 +462,36 @@ export default function LoansScreen() {
     </>
   );
 
+  const receiptLoan = data.loans.find((l) => l.id === receiptLoanId) ?? null;
+  const receiptNoValue = parsePositiveInt(normalizeDigits(receiptNo));
+
   // فرم رسید: یک‌بار تعریف می‌شود؛ هم بالای صفحه (ثبت جدید) و هم زیر خود رسید (ویرایش) نمایش داده می‌شود
   const receiptFormBody = (
     <>
             <ThemedText type="small" themeColor="textSecondary">
-              فقط با «فیش تاریخ‌دار» (تاریخ + شمارهٔ پیگیری) ثبت می‌شود؛ بدون فیش مبلغی حدس زده نمی‌شود.
+              شمارهٔ قسط، تاریخ و مبلغ واقعی را از روی فیش یا صورت‌حساب وارد کنید. پرداخت جزئی هم ثبت می‌شود.
             </ThemedText>
-            <SelectField label="شماره وام" value={receiptLoanId} options={loanOptions} onSelect={setReceiptLoanId} />
-            <JalaliDatePicker label="تاریخ فیش (شمسی)" value={receiptDate} onChange={setReceiptDate} />
+            <SelectField label="نام وام‌گیرنده (اختیاری، برای کنترل)" value={receiptName} options={nameOptions} onSelect={setReceiptName} />
+            <SelectField label="کد وام" value={receiptLoanId} options={loanOptions} onSelect={setReceiptLoanId} />
+            {receiptName && receiptLoan && receiptLoan.borrowerName !== receiptName ? (
+              <ThemedText type="small" style={{ color: theme.warning }}>
+                ⚠ {receiptLoan.id} به نام «{receiptLoan.borrowerName}» است، نه «{receiptName}».
+              </ThemedText>
+            ) : null}
+            <TextField label="شمارهٔ واقعی قسط" value={receiptNo} onChangeText={setReceiptNo} keyboardType="number-pad" />
+            {receiptLoan && receiptNoValue && receiptNoValue <= receiptLoan.installments ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                مبلغ قراردادی این قسط: {formatRial(installmentAmount(receiptLoan, receiptNoValue))}
+              </ThemedText>
+            ) : null}
+            <JalaliDatePicker label="تاریخ واقعی پرداخت (شمسی)" value={receiptDate} onChange={setReceiptDate} />
             <AmountField
-              label="مبلغ رسید (ریال)"
+              label="مبلغ وصول‌شده (ریال)"
               value={receiptAmount}
               onChangeText={setReceiptAmount}
               keyboardType="number-pad"
             />
-            <TextField label="شمارهٔ پیگیری فیش" value={receiptTracking} onChangeText={setReceiptTracking} />
+            <TextField label="شماره/شناسهٔ رسید (در صورت وجود)" value={receiptTracking} onChangeText={setReceiptTracking} />
             <TextField label="یادداشت" value={receiptNotes} onChangeText={setReceiptNotes} />
             {receiptImage ? (
               <View style={styles.receiptRow}>
@@ -536,65 +517,13 @@ export default function LoansScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView ref={pageScrollRef} contentContainerStyle={styles.content}>
-        <ScreenHeader
-          title="وام‌ها"
-          subtitle="ثبت قرارداد، گزارش اقساط و معوقه"
-        >
+        <ScreenHeader title={role === 'member' ? 'وام و اقساط من' : 'وام‌ها'}>
           <View style={styles.headerButtons}>
             <SyncButton />
-            <AppButton label="🧮 ماشین‌حساب وام" variant="secondary" onPress={() => router.push('/loan-calc')} />
-            {canEdit ? <AppButton label="📣 ارسال اقساط معوق به بله" variant="secondary" onPress={() => void sendOverdueNow()} /> : null}
-            <PdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
-            <SendPdfButton captureRef={exportRef} filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
+            <PdfButton captureRef={exportRef} label="چاپ / PDF" filename={`sandogh-loans-${year}-${String(month).padStart(2, '0')}.pdf`} />
+            {canEdit ? <AppButton label={formOpen ? 'بستن فرم' : '＋ ثبت وام'} onPress={() => (formOpen ? closeForm() : openAdd())} /> : null}
           </View>
-            <AppButton
-              label="📊 خروجی اکسل"
-              variant="secondary"
-              onPress={() =>
-                downloadExcel('sandogh-loans', [
-                  {
-                    title: `گزارش وام‌ها — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`,
-                    headers: ['شماره', 'نام وام‌گیرنده', 'نام کاربری', 'اصل (ریال)', 'سود (ریال)', 'مانده (ریال)', 'معوق (ریال)'],
-                    rows: visibleLoans.map(({ loan, schedule }) => [
-                      loan.id,
-                      loan.borrowerName,
-                      loan.memberUsername ?? '',
-                      String(loan.principal),
-                      String(loan.profit),
-                      String(schedule.remainingTotal),
-                      String(schedule.overdueAmount),
-                    ]),
-                  },
-                  ...(visibleChecks.length > 0
-                    ? [
-                        {
-                          title: 'چک‌های اقساط',
-                          headers: ['شماره وام', 'شماره صیادی', 'تاریخ چک', 'بنام', 'مبلغ (ریال)', 'سند'],
-                          rows: visibleChecks.map((ck) => [
-                            ck.loanId,
-                            ck.sadadNumber,
-                            ck.issueDate ? formatJalaliShort(ck.issueDate) : '',
-                            ck.payee,
-                            String(ck.amount),
-                            ck.image ? 'دارد' : '',
-                          ]),
-                        },
-                      ]
-                    : []),
-                ])
-              }
-            />
-            <AppButton label="🧾 آرشیو فیش اقساط" variant="secondary" onPress={() => router.push('/receipts-archive?kind=installment')} />
-          </ScreenHeader>
-
-        <MonthYearPicker
-          year={year}
-          month={month}
-          onChange={(y, m) => {
-            setYear(y);
-            setMonth(m);
-          }}
-        />
+        </ScreenHeader>
 
         {role === 'member' ? (
           myPenalty > 0 || myOverdue > 0 ? (
@@ -603,33 +532,18 @@ export default function LoansScreen() {
               <ThemedText type="small">
                 {myOverdue > 0 ? `اقساط عقب‌افتاده: ${formatRial(myOverdue)} — لطفاً پرداخت کنید. ` : ''}
                 {myPenalty > 0 ? `جریمهٔ دیرکرد: ${formatRial(myPenalty)}.` : ''}
-                {' '}پرداخت در چند نوبت در ماه مانعی ندارد؛ جمع واریزی‌های ماه مبناست.
+                {' '}پرداخت قسط در چند نوبت مانعی ندارد؛ مانده کم می‌شود.
               </ThemedText>
             </Card>
           ) : null
         ) : (
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>خلاصهٔ ماه {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</SectionTitle>
+        <Card>
           <View style={styles.summaryGrid}>
-            <SummaryBox label="اصل وام‌های پرداختی" value=<Money value={report.principalTotal} /> />
-            <SummaryBox label="جمع قراردادها (اصل + سود)" value=<Money value={report.contractsTotal} /> />
-            <SummaryBox label="مانده تا پایان اقساط" value=<Money value={report.remainingTotal} /> />
-            <SummaryBox label="قسط مقرر این ماه" value=<Money value={report.dueInMonthTotal} /> />
-            <SummaryBox label="معوق تا امروز" value=<Money value={report.overdueTotal} /> tone={theme.danger} />
-            <SummaryBox label="جریمهٔ دیرکرد" value=<Money value={report.penaltyTotal} /> tone={report.penaltyTotal > 0 ? theme.warning : undefined} />
-            <SummaryBox
-              label="وصول با فیش تاریخ‌دار"
-              value={report.collectedThisMonth === null ? 'ثبت نشده' : <Money value={report.collectedThisMonth} />}
-            />
+            <SummaryBox label="ماندهٔ اقساط" value=<Money value={report.remainingTotal} /> />
+            <SummaryBox label="معوق تا امروز" value=<Money value={report.overdueTotal} /> tone={report.overdueTotal > 0 ? theme.danger : undefined} />
           </View>
         </Card>
         )}
-
-        {canEdit ? (
-        <View style={styles.headerButtons}>
-          <AppButton label={formOpen ? 'بستن فرم' : '＋ ثبت وام'} onPress={() => (formOpen ? closeForm() : openAdd())} />
-        </View>
-        ) : null}
 
         {formOpen && !editingId ? (
           <Card style={{ gap: Spacing.two }}>
@@ -638,89 +552,99 @@ export default function LoansScreen() {
           </Card>
         ) : null}
 
+        {plannedLoans.length > 0 ? (
+          <Card style={{ gap: Spacing.two, borderWidth: 1, borderColor: theme.warning }}>
+            <SectionTitle>🗓 وام‌های برنامه‌ریزی‌شده (یادآوری)</SectionTitle>
+            <ThemedText type="small" themeColor="textSecondary">
+              این وام‌ها هنوز پرداخت نشده‌اند و در موجودی، طلب و معوق نمی‌آیند. بعد از پرداخت واقعی، «ویرایش» را بزنید و وضعیت را «پرداخت شده» کنید.
+            </ThemedText>
+            {plannedLoans.map((l) => (
+              <View key={l.id} style={{ gap: Spacing.one }}>
+                <ThemedText type="small">
+                  {l.id} — {l.borrowerName} · {formatRial(l.principal)} · {l.disbursedAt ? formatJalaliShort(l.disbursedAt) : 'بدون تاریخ'}
+                </ThemedText>
+                {formOpen && editingId === l.id ? loanFormBody : canEdit ? <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(l.id)} /> : null}
+              </View>
+            ))}
+          </Card>
+        ) : null}
+
         {data.loans.length === 0 ? (
           <EmptyState title="وامی ثبت نشده" message="با دکمهٔ «＋ ثبت وام» قرارداد جدید ثبت کنید." />
         ) : (
           <View style={{ gap: Spacing.two }}>
-            <TextField label="جستجو" value={loanQuery} onChangeText={setLoanQuery} placeholder="جستجوی نام، شماره وام یا کد عضو…" />
+            {role === 'member' ? null : <TextField label="جستجو" value={loanQuery} onChangeText={setLoanQuery} placeholder="جستجوی نام، شماره وام یا کد عضو…" />}
             {visibleLoans.length === 0 ? (
               <EmptyState title="وامی پیدا نشد" message="عبارت دیگری جستجو کنید." />
             ) : null}
-            {visibleLoans.map(({ loan, schedule, collectedWithReceipt }) => (
+            {settledCount > 0 && !loanQuery.trim() ? (
+              <AppButton label={showSettled ? 'فقط وام‌های جاری' : `نمایش ${toFaDigits(settledCount)} وام تسویه‌شده`} variant="ghost" onPress={() => setShowSettled((v) => !v)} />
+            ) : null}
+            {listedLoans.map(({ loan, schedule }) => (
               <Card key={loan.id} style={{ gap: Spacing.one }}>
                 <View style={styles.loanHeader}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <ThemedText type="smallBold">
-                      {loan.id} — {loan.borrowerName}
-                      {loan.borrowerType === 'member' && loan.memberUsername ? ` (${loan.memberUsername})` : ''}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {loan.borrowerType === 'member' ? `عضو ${data.members.find((m) => m.username === loan.memberUsername)?.fullName ?? ''} — ${loan.memberUsername ?? ''}` : 'خارج از اعضا'} ·{' '}
-                      {loan.disbursedAt ? formatJalaliShort(loan.disbursedAt) : 'تاریخ ندارد'}
-                      {loan.installmentPayType ? ` · ${LOAN_INSTALLMENT_PAY_LABELS[loan.installmentPayType]}` : ''}
-                    </ThemedText>
+                  <ThemedText type="smallBold" style={{ flex: 1 }}>
+                    {loan.id}{role === 'member' ? '' : ` — ${loan.borrowerName}`}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {schedule.remainingTotal > 0 ? `${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)} قسط` : 'تسویه‌شده'}
+                  </ThemedText>
+                </View>
+                {schedule.remainingTotal > 0 ? (
+                  <View style={styles.summaryGrid}>
+                    <SummaryBox label="مانده" value=<Money value={schedule.remainingTotal} /> />
+                    <SummaryBox label="هر قسط" value=<Money value={schedule.installment} /> />
                   </View>
-                  <View style={styles.rowActions}>
-                    <AppButton label="جدول اقساط" variant="ghost" onPress={() => setScheduleLoanId(loan.id)} style={styles.rowButton} />
+                ) : null}
+                <View style={styles.rowActions}>
+                  {canEdit && schedule.remainingTotal > 0 ? <AppButton label="پرداخت قسط" onPress={() => openInstallmentPayment(loan)} style={styles.rowButton} /> : null}
+                  <AppButton label="جدول اقساط" variant="secondary" onPress={() => setScheduleLoanId(loan.id)} style={styles.rowButton} />
+                  <AppButton label={moreId === loan.id ? 'بستن' : 'بیشتر'} variant="ghost" onPress={() => setMoreId((v) => (v === loan.id ? null : loan.id))} style={styles.rowButton} />
+                </View>
+                {moreId === loan.id ? (
+                  <View style={{ gap: Spacing.one }}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      اصل {formatRial(loan.principal)} · سود {formatRial(loan.profit)} · تاریخ {loan.disbursedAt ? formatJalaliShort(loan.disbursedAt) : 'ندارد'}
+                      {loan.installmentPayType ? ` · ${LOAN_INSTALLMENT_PAY_LABELS[loan.installmentPayType]}` : ''}
+                      {loan.notes ? ` · ${loan.notes}` : ''}
+                    </ThemedText>
                     {canEdit ? (
-                      <>
-                        <AppButton label="＋ پرداخت قسط" variant="secondary" onPress={() => openInstallmentPayment(loan)} style={styles.rowButton} />
+                      <View style={styles.rowActions}>
                         <AppButton label="ویرایش" variant="secondary" onPress={() => openEdit(loan.id)} style={styles.rowButton} />
-                        <AppButton
-                          label="تسویه و بایگانی"
-                          variant="secondary"
-                          onPress={() => {
-                            const sb = settlementBreakdown(loan);
-                            confirmDialog(
-                              'تسویه و بایگانی',
-                              `${loan.id} — مبلغ تسویه (قاعده: سود فقط تا امروز):\nاصل باقی‌مانده: ${formatRial(sb.unpaidPrincipal)}\nسود ماه‌های آینده بخشیده می‌شود: ${formatRial(sb.remainingProfit)}\nجمع قابل دریافت: ${formatRial(sb.total)}\n\nپس از دریافت مبلغ، «تسویه شد» را بزنید تا به «سابقهٔ وام‌ها» منتقل شود.`,
-                              () => closeLoan(loan.id, 'settled'),
-                              { confirmLabel: 'تسویه شد' },
-                            );
-                          }}
-                          style={styles.rowButton}
-                        />
-                        <AppButton
-                          label="حذف کامل"
-                          variant="danger"
-                          onPress={() =>
-                            confirmDialog('حذف کامل وام', `${loan.id} (${loan.borrowerName}) برای همیشه حذف شود؟ رسیدهای آن هم حذف می‌شوند — فقط برای ثبت اشتباهی.`, () => deleteLoan(loan.id), {
-                              confirmLabel: 'حذف',
-                              destructive: true,
-                            })
-                          }
-                          style={styles.rowButton}
-                        />
-                      </>
+                    <AppButton
+                      label="تسویه و بایگانی"
+                      variant="secondary"
+                      onPress={() => {
+                        const sb = settlementBreakdown(loan);
+                        confirmDialog(
+                          'تسویه و بایگانی',
+                          `${loan.id} — مبلغ تسویه (قاعده: سود فقط تا امروز):\nاصل باقی‌مانده: ${formatRial(sb.unpaidPrincipal)}\nسود ماه‌های آینده بخشیده می‌شود: ${formatRial(sb.remainingProfit)}\nجمع قابل دریافت: ${formatRial(sb.total)}\n\nپس از دریافت مبلغ، «تسویه شد» را بزنید تا به «سابقهٔ وام‌ها» منتقل شود.`,
+                          () => closeLoan(loan.id, 'settled'),
+                          { confirmLabel: 'تسویه شد' },
+                        );
+                      }}
+                      style={styles.rowButton}
+                    />
+                    <AppButton
+                      label="حذف کامل"
+                      variant="danger"
+                      onPress={() =>
+                        confirmDialog('حذف کامل وام', `${loan.id} (${loan.borrowerName}) برای همیشه حذف شود؟ رسیدهای آن هم حذف می‌شوند — فقط برای ثبت اشتباهی.`, () => deleteLoan(loan.id), {
+                          confirmLabel: 'حذف',
+                          destructive: true,
+                        })
+                      }
+                      style={styles.rowButton}
+                    />
+                      </View>
                     ) : null}
                   </View>
-                </View>
-                <View style={styles.summaryGrid}>
-                  <SummaryBox
-                    label="اصل / سود"
-                    wide
-                    value={
-                      <View style={{ gap: 2, alignItems: 'flex-end' }}>
-                        <ThemedText type="smallBold">
-                          {'اصل: '}
-                          <Money value={loan.principal} />
-                        </ThemedText>
-                        <ThemedText type="smallBold">
-                          {'سود: '}
-                          <Money value={loan.profit} />
-                        </ThemedText>
-                      </View>
-                    }
-                  />
-                  <SummaryBox label="اقساط (پرداخت‌شده/کل)" value={`${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)}`} />
-                  <SummaryBox label="مبلغ قسط" value=<Money value={schedule.installment} /> />
-                  <SummaryBox label="ماندهٔ کل" value=<Money value={schedule.remainingTotal} /> />
-                  <SummaryBox label="معوق" value=<Money value={schedule.overdueAmount} /> tone={schedule.overdueAmount > 0 ? theme.danger : undefined} />
-                  <SummaryBox
-                    label="وصول فیش‌دار ماه"
-                    value={collectedWithReceipt === null ? 'ثبت نشده' : <Money value={collectedWithReceipt} />}
-                  />
-                </View>
+                ) : null}
+                {schedule.overdueRows.map((o) => (
+                  <ThemedText key={o.n} type="small" style={{ color: theme.danger }}>
+                    {overdueText(loan.id, o)}
+                  </ThemedText>
+                ))}
                 {formOpen && editingId === loan.id ? (
                   <View style={[styles.inlineEditPanel, { borderTopColor: theme.border }]}>
                     <SectionTitle>{`ویرایش «${loan.id}» — ${loan.borrowerName}`}</SectionTitle>
@@ -739,8 +663,11 @@ export default function LoansScreen() {
         )}
 
         {visibleReceipts.length > 0 ? (
+          <AppButton label={showReceipts ? 'بستن رسیدها' : `رسیدهای ثبت‌شده (${toFaDigits(visibleReceipts.length)})`} variant="secondary" onPress={() => setShowReceipts((v) => !v)} />
+        ) : null}
+        {showReceipts && visibleReceipts.length > 0 ? (
           <Card style={{ gap: Spacing.two }}>
-            <SectionTitle>رسیدهای قسط ثبت‌شده</SectionTitle>
+            <SectionTitle>رسیدهای قسط</SectionTitle>
             {[...visibleReceipts]
               .sort((a, b) => a.loanId.localeCompare(b.loanId) || (b.date ?? '').localeCompare(a.date ?? ''))
               .map((rc, i) => {
@@ -758,7 +685,7 @@ export default function LoansScreen() {
                     ) : (
                       <>
                     <ThemedText type="smallBold">
-                      {rc.loanId} · {loan?.borrowerName ?? '؟'}
+                      {rc.loanId} · {rc.installmentNo ? `قسط ${toFaDigits(rc.installmentNo)}` : 'شمارهٔ قسط ثبت نشده'} · {loan?.borrowerName ?? '؟'}
                     </ThemedText>
                     <ThemedText type="small">
                       <Money value={rc.amount} /> · {rc.date ? formatJalaliShort(rc.date) : '—'}
@@ -826,6 +753,8 @@ export default function LoansScreen() {
               })}
           </Card>
         ) : null}
+
+        <AppButton label="ماشین‌حساب وام" variant="ghost" onPress={() => router.push('/loan-calc')} />
 
         {/* ناحیهٔ خروجی PDF — جدول مرتب برای چاپ A4 */}
         <View ref={exportRef} style={styles.exportArea} collapsable={false}>
@@ -895,6 +824,20 @@ export default function LoansScreen() {
               </View>
             );
           })()}
+          {visibleLoans.some(({ schedule }) => schedule.overdueRows.length > 0) ? (
+            <View style={{ gap: 6, marginTop: 12 }}>
+              <ThemedText type="smallBold">ریز اقساط معوق</ThemedText>
+              <SummaryTable
+                headers={['قسط', 'مانده']}
+                rows={[
+                  ...visibleLoans.flatMap(({ loan, schedule }) =>
+                    schedule.overdueRows.map((o) => ({ label: `${loan.borrowerName} — ${overdueLabel(loan.id, o)}`, value: <Money value={o.remaining} /> })),
+                  ),
+                  { label: 'جمع معوق', value: <Money value={visibleLoans.reduce((sum, x) => sum + x.schedule.overdueAmount, 0)} />, strong: true },
+                ]}
+              />
+            </View>
+          ) : null}
           {visibleChecks.length > 0 ? (
             <>
               <ThemedText type="smallBold" style={{ marginTop: 12 }}>
@@ -995,24 +938,25 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
-  header: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
+  header: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
   headerButtons: { flexDirection: 'row', width: '100%', gap: Spacing.two, flexWrap: 'wrap' },
-  summaryGrid: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.two },
+  summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   summaryBox: {
     flexGrow: 1,
     flexBasis: '30%',
+    minWidth: 146,
     gap: 2,
     backgroundColor: 'rgba(127,127,127,0.06)',
     borderRadius: 10,
     padding: Spacing.two,
   },
-  loanHeader: { flexDirection: 'row-reverse', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
+  loanHeader: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: Spacing.two },
   rowActions: { width: '100%', flexDirection: 'row', gap: Spacing.one, flexWrap: 'wrap' },
   rowButton: { paddingHorizontal: Spacing.two },
-  receiptRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: Spacing.two },
+  receiptRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   receiptItem: { gap: 2, paddingVertical: Spacing.two, borderTopWidth: 1 },
   receiptThumb: { width: 64, height: 64, borderRadius: 8 },
-  receiptActions: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: Spacing.one, marginTop: Spacing.one },
+  receiptActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, marginTop: Spacing.one },
   previewImage: { width: '100%', height: 480, borderRadius: 8 },
   checkThumb: { width: 56, height: 56, borderRadius: 8, resizeMode: 'cover' },
   checkImagePreview: { width: '100%', height: 200, borderRadius: 8, resizeMode: 'contain' },
@@ -1028,20 +972,20 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     left: -10000,
-    width: 900,
+    width: 1120,
     backgroundColor: '#ffffff',
     padding: Spacing.four,
     gap: Spacing.two,
   },
   exportHeadRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: 4,
     borderBottomWidth: 1.5,
     borderBottomColor: '#444',
     paddingBottom: 4,
   },
   exportTotalRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     gap: 4,
     borderTopWidth: 1.5,
     borderTopColor: '#444',
@@ -1049,7 +993,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   exportRow: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
     borderBottomColor: '#e5e7eb',
