@@ -334,6 +334,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
         value: num(fs.value, 0),
         // سود محاسباتی می‌تواند منفی باشد؛ نبودن آن = خلاصهٔ قدیمی (عضو «در انتظار بروزرسانی» می‌بیند)
         ...(typeof fs.surplus === 'number' && Number.isFinite(fs.surplus) ? { surplus: fs.surplus } : {}),
+        ...(typeof fs.contractualProfit === 'number' && Number.isFinite(fs.contractualProfit) ? { contractualProfit: fs.contractualProfit } : {}),
         asOf: str(fs.asOf),
       }
     : null;
@@ -444,6 +445,8 @@ export interface CloudMeta {
   dirty: boolean;
   /** نام کاربری که این داده‌ها برای او روی دستگاه همگام شده‌اند (جلوگیری از دیدن داده‌ی کاربر دیگر) */
   owner?: string;
+  /** شناسهٔ واریزها، درخواست‌ها و پیام‌هایی که در آخرین همگام‌سازی روی سرور بودند */
+  seenIds?: string[];
 }
 
 export async function loadCloudMeta(): Promise<CloudMeta> {
@@ -456,6 +459,7 @@ export async function loadCloudMeta(): Promise<CloudMeta> {
       dirty: parsed.dirty !== false,
       // بدون این، با هر بار باز شدن برنامه دادهٔ همین کاربر «ناشناس» حساب و پاک می‌شد
       ...(typeof parsed.owner === 'string' && parsed.owner ? { owner: parsed.owner } : {}),
+      ...(Array.isArray(parsed.seenIds) ? { seenIds: parsed.seenIds.map(String) } : {}),
     };
   } catch {
     return { revision: 0, dirty: true };

@@ -72,7 +72,7 @@ export function planSlices(
 }
 
 /** عرض ناحیهٔ خروجی (exportAreaStyle) — عکس‌برداری و اندازه‌گیری باید همین عرض را داشته باشند */
-export const CAPTURE_WIDTH_PX_EXPORT = 900;
+export const CAPTURE_WIDTH_PX_EXPORT = 1120;
 
 /**
  * سرستونی که باید بالای صفحهٔ شروع‌شده از offset تکرار شود؛ اگر همان بالای صفحه جدول تازه‌ای

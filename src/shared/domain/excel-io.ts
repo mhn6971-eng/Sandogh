@@ -1,11 +1,12 @@
 /**
  * درون‌ریزی و خروجی فایل اکسل ۱۱ شیتی صندوق (خالص — قابل آزمون).
  * درون‌ریزی دو مرحله دارد: خواندن + فهرست اختلاف‌ها، و بعد ساخت دادهٔ تازه فقط از بخش‌های تأییدشده.
- * هیچ رکوردی حذف نمی‌شود، خانهٔ خالی اکسل چیزی را پاک نمی‌کند و تاریخ یا رسید ساخته نمی‌شود.
+ * پیش‌فرض هیچ رکوردی حذف نمی‌شود (جز با انتخاب صریح «دقیقاً مثل اکسل»)، خانهٔ خالی اکسل چیزی را پاک نمی‌کند و تاریخ یا رسید ساخته نمی‌شود.
  */
 
 import {
   confirmedPreviousCount,
+  contractualProfitOf,
   fundPosition,
   installmentStates,
   isLoanPlanned,
@@ -47,7 +48,7 @@ export interface ImportIssue {
 
 export interface ImportDiff {
   section: ImportSection;
-  kind: 'add' | 'change' | 'same' | 'app-only';
+  kind: 'add' | 'change' | 'same' | 'app-only' | 'remove';
   title: string;
   details: string[];
 }
@@ -66,6 +67,8 @@ interface DraftDeposit extends Pick<Payment, 'year' | 'month' | 'amount' | 'depo
 type DraftLoan = Pick<Loan, 'id' | 'borrowerName' | 'borrowerType' | 'principal' | 'profit' | 'installments' | 'disbursedAt' | 'paidInstallments' | 'notes'> & {
   memberCode: string | null;
   closedAt: ISODate | null;
+  /** فقط در فایلِ خروجیِ خود برنامه؛ در اکسل صندوق هر وام ثبت‌شده، پرداخت‌شده است */
+  planned: boolean;
   source: SourceRef;
 };
 type DraftReceipt = Pick<InstallmentReceipt, 'loanId' | 'date' | 'amount' | 'trackingNumber' | 'notes'> & { installmentNo: number; source: SourceRef };
@@ -81,7 +84,18 @@ export interface FundDraft {
   bank: { amount: number; date: ISODate } | null;
   firstRate: number | null;
   rateChanges: MonthlyRateChange[];
+  /** شیت‌هایی که سالم خوانده شدند */
+  sheets: string[];
+  /** عددهای نهایی شیت ۰۹ خود اکسل (B5، F7، F5، B9) — فقط برای مقایسه با نتیجهٔ برنامه */
+  totals: FundTotals | null;
   issues: ImportIssue[];
+}
+
+export interface FundTotals {
+  cash: number;
+  receivables: number;
+  assets: number;
+  profitPerShare: number;
 }
 
 const text = (v: XlsxValue | undefined): string => (v === null || v === undefined ? '' : String(v).trim());
@@ -96,7 +110,7 @@ const shortDate = (iso: ISODate | null): string => {
 /** خواندن شیت‌های ورودی (۰۱، ۰۲، ۰۴، ۰۵، ۰۸، ۰۹، ۱۰)؛ شیت‌های گزارشی محاسبه‌ای‌اند و خوانده نمی‌شوند */
 export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
   const issues: ImportIssue[] = [];
-  const draft: FundDraft = { members: [], reservedCodes: [], deposits: [], loans: [], receipts: [], expenses: [], bank: null, firstRate: null, rateChanges: [], issues };
+  const draft: FundDraft = { members: [], reservedCodes: [], deposits: [], loans: [], receipts: [], expenses: [], bank: null, firstRate: null, rateChanges: [], sheets: [], totals: null, issues };
 
   const open = (prefix: string, headerCell: string, headerWord: string) => {
     const sheet = sheets.find((s) => s.name.trim().startsWith(`${prefix}-`));
@@ -108,6 +122,7 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
       issues.push({ level: 'error', where: `${sheet.name} · ${headerCell}`, text: `ساختار شیت با قالب صندوق فرق دارد (انتظار: «${headerWord}»)؛ این شیت خوانده نشد.` });
       return null;
     }
+    draft.sheets.push(prefix);
     return sheet;
   };
   for (const s of sheets) {
@@ -256,6 +271,7 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
       disbursedAt,
       paidInstallments,
       notes: row.str('M'),
+      planned: fold(row.str('L')).startsWith('برنامه'),
       closedAt,
       source: row.source,
     };
@@ -310,6 +326,8 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
     const date = row.date('E', 'تاریخ ماندهٔ بانک');
     if (row.ok() && date) draft.bank = { amount, date };
     else if (row.ok()) row.fail('E', 'تاریخ ماندهٔ بانک خالی است.');
+    const [cash, receivables, assets, profitPerShare] = ['B5', 'F7', 'F5', 'B9'].map((c) => Number(text(s9.cells.get(c)) || NaN));
+    if ([cash, receivables, assets, profitPerShare].every(Number.isFinite)) draft.totals = { cash, receivables, assets, profitPerShare: Math.round(profitPerShare) };
   }
 
   // ۱۰ — تقویم نرخ
@@ -336,11 +354,15 @@ export interface ImportPlan {
   next: AppData;
 }
 
-/** مقایسهٔ فایل با دادهٔ فعلی. today فقط برای تشخیص وام آینده است. */
-export function planImport(current: AppData, draft: FundDraft, today: ISODate, enabled: ReadonlySet<ImportSection>): ImportPlan {
+/**
+ * مقایسهٔ فایل با دادهٔ فعلی. exact = اکسل مرجع است: واریزِ تأییدشده، وصول و هزینه‌ای که در اکسل نیست از برنامه برداشته می‌شود
+ * (اعضا، وام‌ها و واریزهای «در انتظار تأیید» هرگز حذف نمی‌شوند).
+ */
+export function planImport(current: AppData, draft: FundDraft, today: ISODate, enabled: ReadonlySet<ImportSection>, exact = false): ImportPlan {
   const diffs: ImportDiff[] = [];
   const issues = [...draft.issues];
   const on = (s: ImportSection) => enabled.has(s);
+  const fate = exact ? 'در اکسل نیست؛ از برنامه حذف می‌شود.' : 'در اکسل نیست؛ در برنامه می‌ماند.';
   const settings = { ...current.settings };
 
   // اعضا
@@ -410,12 +432,16 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
     }
     const olds = current.payments.filter((p) => p.memberId === member.id && p.year === d.year && p.month === d.month && p.review !== 'rejected');
     olds.forEach((p) => matchedPayments.add(p.id));
-    if (olds.length > 1) {
+    if (olds.length > 1 && !exact) {
       const sum = olds.reduce((s, p) => s + p.amount, 0);
       issues.push({ level: 'warning', where: title, text: `در برنامه ${olds.length} ردیف با جمع ${money(sum)} هست و در اکسل یک ردیف ${money(d.amount)}؛ دست نخورد و باید دستی بررسی شود.` });
       continue;
     }
     const old = olds[0];
+    if (olds.length > 1 && on('deposits')) {
+      const extra = new Set(olds.slice(1).map((p) => p.id));
+      payments = payments.filter((p) => !extra.has(p.id));
+    }
     if (!old) {
       diffs.push({ section: 'deposits', kind: 'add', title, details: [money(d.amount), `تاریخ: ${shortDate(d.depositDate)}`] });
       if (on('deposits')) {
@@ -440,15 +466,22 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
     const details: string[] = [];
     if (old.amount !== d.amount) details.push(`مبلغ: ${money(old.amount)} ← ${money(d.amount)}`);
     if (d.depositDate && old.depositDate !== d.depositDate) details.push(`تاریخ: ${shortDate(old.depositDate)} ← ${shortDate(d.depositDate)}`);
-    if (old.review === 'pending') issues.push({ level: 'warning', where: title, text: 'در برنامه هنوز «در حال بررسی» است؛ وضعیت تأیید آن عوض نمی‌شود.' });
+    if (olds.length > 1) details.push(`${olds.length} ردیف برنامه یکی می‌شود`);
+    if (old.review === 'pending') details.push('وضعیت: در انتظار تأیید ← تأییدشده (در اکسل ثبت شده)');
     diffs.push({ section: 'deposits', kind: details.length ? 'change' : 'same', title, details });
     if (on('deposits') && details.length) {
-      payments = payments.map((p) => (p.id === old.id ? { ...p, amount: d.amount, depositDate: d.depositDate ?? p.depositDate, source: d.source } : p));
+      payments = payments.map((p) => (p.id === old.id ? { ...p, amount: d.amount, depositDate: d.depositDate ?? p.depositDate, ...(p.review === 'confirmed' ? {} : { review: 'confirmed' as const, reviewedAt: today }), source: d.source } : p));
     }
   }
   for (const p of current.payments) {
     if (draft.deposits.length === 0 || matchedPayments.has(p.id) || p.review === 'rejected') continue;
-    diffs.push({ section: 'deposits', kind: 'app-only', title: `${p.memberId} · ${JALALI_MONTHS[p.month - 1]} ${p.year}`, details: [`${money(p.amount)} — در اکسل نیست؛ در برنامه می‌ماند.`] });
+    const title = `${p.memberId} · ${JALALI_MONTHS[p.month - 1]} ${p.year}`;
+    if (p.review === 'pending') {
+      diffs.push({ section: 'deposits', kind: 'app-only', title, details: [`${money(p.amount)} — در انتظار تأیید شماست؛ دست نمی‌خورد.`] });
+      continue;
+    }
+    diffs.push({ section: 'deposits', kind: exact ? 'remove' : 'app-only', title, details: [`${money(p.amount)} — ${fate}`] });
+    if (exact && on('deposits')) payments = payments.filter((x) => x.id !== p.id);
   }
 
   // وام‌ها — شمار اقساط قبلی با مقدار دستی ذخیره‌شده مقایسه می‌شود، نه شمار به‌روزشده با وصول‌ها
@@ -456,13 +489,13 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
   for (const d of draft.loans) {
     const old = loans.find((l) => l.id === d.id);
     const title = `${d.id} — ${d.borrowerName}`;
-    const { memberCode, closedAt, ...fields } = d;
+    const { memberCode, closedAt, planned, ...fields } = d;
     const memberUsername = memberCode ? (idByCode.get(memberCode)?.username ?? memberCode) : null;
     const future = !!d.disbursedAt && d.disbursedAt > today;
-    if (future && old?.disbursement !== 'paid') issues.push({ level: 'warning', where: d.id, text: `تاریخ این وام (${shortDate(d.disbursedAt)}) هنوز نرسیده؛ «برنامه‌ریزی‌شده» ثبت می‌شود و از نقد و طلب بیرون می‌ماند.` });
+    if (future && !planned) issues.push({ level: 'warning', where: d.id, text: `تاریخ این وام (${shortDate(d.disbursedAt)}) هنوز نرسیده؛ مثل خود اکسل، پرداخت‌شده حساب می‌شود و اصل آن از نقد کم است.` });
     if (!old) {
       diffs.push({ section: 'loans', kind: 'add', title, details: [`اصل ${money(d.principal)}`, `سود ${money(d.profit)}`, `${d.installments} قسط، ${d.paidInstallments} قسط قبلی`, shortDate(d.disbursedAt)] });
-      if (on('loans')) loans.push({ ...fields, memberUsername, ...(closedAt ? { closedAt } : {}), disbursement: future ? 'planned' : 'paid' });
+      if (on('loans')) loans.push({ ...fields, memberUsername, ...(closedAt ? { closedAt } : {}), disbursement: planned ? 'planned' : 'paid' });
       continue;
     }
     const details: string[] = [];
@@ -477,6 +510,7 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
     if (d.disbursedAt) cmp('تاریخ', shortDate(old.disbursedAt), shortDate(d.disbursedAt));
     cmp('عضو', old.memberUsername, memberUsername);
     if (closedAt) cmp('تاریخ تسویه', shortDate(old.closedAt ?? null), shortDate(closedAt));
+    if (isLoanPlanned(old) !== planned) cmp('وضعیت', isLoanPlanned(old) ? 'برنامه‌ریزی‌شده' : 'پرداخت‌شده', planned ? 'برنامه‌ریزی‌شده' : 'پرداخت‌شده');
     diffs.push({ section: 'loans', kind: details.length ? 'change' : 'same', title, details });
     if (on('loans') && details.length) {
       loans = loans.map((l) =>
@@ -488,7 +522,7 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
               notes: d.notes || l.notes,
               memberUsername,
               ...(closedAt ? { closedAt } : {}),
-              ...(future && l.disbursement !== 'paid' ? { disbursement: 'planned' as const } : {}),
+              disbursement: planned ? ('planned' as const) : ('paid' as const),
             }
           : l,
       );
@@ -520,7 +554,8 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
   }
   for (const r of current.installmentReceipts) {
     if (draft.receipts.length === 0 || matchedReceipts.has(r.id)) continue;
-    diffs.push({ section: 'receipts', kind: 'app-only', title: `${r.loanId}${r.installmentNo ? ` · قسط ${r.installmentNo}` : ''}`, details: [`${money(r.amount)} · ${shortDate(r.date)} — در اکسل نیست؛ در برنامه می‌ماند و طلب را کم می‌کند.`] });
+    diffs.push({ section: 'receipts', kind: exact ? 'remove' : 'app-only', title: `${r.loanId}${r.installmentNo ? ` · قسط ${r.installmentNo}` : ''}`, details: [`${money(r.amount)} · ${shortDate(r.date)} — ${exact ? fate : 'در اکسل نیست؛ در برنامه می‌ماند و طلب را کم می‌کند.'}`] });
+    if (exact && on('receipts')) receipts = receipts.filter((x) => x.id !== r.id);
   }
   // تغییر یک بخش بدون دیگری قسط‌ها را دوباره یا کم می‌شمارد
   if (on('loans') !== on('receipts') && diffs.some((d) => (d.section === 'loans' || d.section === 'receipts') && (d.kind === 'add' || d.kind === 'change'))) {
@@ -528,13 +563,19 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
   }
 
   // هزینه‌ها
-  const expenses = [...current.expenses];
+  let expenses = [...current.expenses];
   const matchedExpenses = new Set<string>();
   for (const d of draft.expenses) {
     const old = current.expenses.find((e) => !matchedExpenses.has(e.id) && e.amount === d.amount && e.date === d.date && fold(e.title) === fold(d.title));
     if (old) matchedExpenses.add(old.id);
     diffs.push({ section: 'expenses', kind: old ? 'same' : 'add', title: d.title, details: old ? [] : [money(d.amount), `تاریخ: ${shortDate(d.date)}`] });
     if (!old && on('expenses')) expenses.push({ id: `xl-exp-${d.source.row}-${d.amount}`, ...d, category: '', trackingNumber: null, receiptImage: null });
+  }
+  // شیت ۰۸ هنوز خالی هم باشد، فهرست هزینه‌های برنامه نشان داده می‌شود (خالی بودن شیت یعنی هزینه‌ای ثبت نشده)
+  for (const e of current.expenses) {
+    if (matchedExpenses.has(e.id) || !draft.sheets.includes('08')) continue;
+    diffs.push({ section: 'expenses', kind: exact ? 'remove' : 'app-only', title: e.title, details: [`${money(e.amount)} · ${shortDate(e.date)} — ${fate}`] });
+    if (exact && on('expenses')) expenses = expenses.filter((x) => x.id !== e.id);
   }
 
   // بانک و نرخ
@@ -691,11 +732,11 @@ export function buildFundWorkbook(source: AppData, today: ISODate): XlsxOutSheet
     headerRows: [3],
     rows: [
       title('پروندهٔ اعضا'),
-      ['سود عضو = سود محاسباتی هر سهم × تعداد سهم؛ سود نقدیِ قابل برداشت نیست.'],
-      ['کد عضو', 'نام عضو', 'تعداد سهم', 'کل واریزی‌های ثبت‌شدهٔ عضو، بدون محدودیت تاریخ', 'سود محاسباتی تعلق‌گرفته به عضو بر اساس تعداد سهم', 'جمع واریزی‌ها و سود عضو', 'ماندهٔ بدهی وام‌ها', 'معوق'],
+      ['سهم سود عضو = کل سود قراردادی وام‌ها × سهم عضو ÷ کل سهم‌ها؛ سود نقدیِ قابل برداشت نیست.'],
+      ['کد عضو', 'نام عضو', 'تعداد سهم', 'کل واریزی‌های ثبت‌شدهٔ عضو، بدون محدودیت تاریخ', 'سهم سود قراردادی', 'ارزش سهم (واریزی + سود)', 'ماندهٔ بدهی وام‌ها', 'معوق'],
       ...members.map((m): XlsxValue[] => {
         const total = memberTotalDeposits(data, m);
-        const profit = profitOfShares(pos.surplus, pos.totalShares, m.shares);
+        const profit = profitOfShares(contractualProfitOf(data), pos.totalShares, m.shares);
         const mine = report.rows.filter((r) => r.loan.memberUsername === m.username);
         return [m.code, m.fullName, m.shares, total, profit, total + profit, mine.reduce((s, r) => s + r.schedule.remainingTotal, 0), mine.reduce((s, r) => s + r.schedule.overdueAmount, 0)];
       }),

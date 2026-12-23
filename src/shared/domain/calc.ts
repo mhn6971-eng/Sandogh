@@ -566,15 +566,11 @@ export function withStoredPaidCounts(data: AppData): AppData {
 }
 
 /**
- * از این تاریخ (۲ دی ۱۴۰۵) به بعد، وامِ بدون وضعیتِ پرداختِ صریح «برنامه‌ریزی‌شده» است تا حسابدار پرداختش را تأیید کند؛
- * رسیدنِ تاریخ برنامه‌ریزی‌شده به‌تنهایی اثبات پرداخت نیست. وام‌های قدیمی‌تر پرداخت‌شده‌اند.
+ * وامِ برنامه‌ریزی‌شده (یادآوری) — نه پول از حساب خارج شده، نه طلبی ایجاد شده.
+ * فقط وقتی حسابدار صریحاً «برنامه‌ریزی‌شده» گذاشته باشد؛ مثل اکسل، هر وام دیگری پرداخت‌شده حساب می‌شود (حتی با تاریخ آینده).
  */
-const DISBURSEMENT_RULE_SINCE: ISODate = '2026-12-23';
-
-/** وامِ برنامه‌ریزی‌شده (یادآوری) — نه پول از حساب خارج شده، نه طلبی ایجاد شده */
 export function isLoanPlanned(loan: Loan): boolean {
-  if (loan.disbursement) return loan.disbursement === 'planned';
-  return !!loan.disbursedAt && loan.disbursedAt > DISBURSEMENT_RULE_SINCE;
+  return loan.disbursement === 'planned';
 }
 
 /**
@@ -1181,7 +1177,8 @@ export interface FundPosition {
 export function fundPosition(data: AppData, today: ISODate = todayISO()): FundPosition {
   const { settings } = data;
   const base = settings.bankBaseDate ?? null;
-  const inRange = (d: ISODate | null) => !!base && !!d && d > base && d <= today;
+  // مثل خانه‌های L5 تا L8 شیت ۰۹: فقط «بعد از تاریخ مبنا»؛ سقف تاریخ ندارد
+  const inRange = (d: ISODate | null) => !!base && !!d && d > base;
   const skipped = { deposits: 0, receipts: 0, expenses: 0 };
   let depositsAfterBase = 0;
   let installmentsAfterBase = 0;
@@ -1253,6 +1250,11 @@ export function perSharePosition(data: AppData, year: number, month: number, tod
   return { totalShares: p.totalShares, activeMembers: p.activeMembers, surplus: p.surplus, contrib, netProfit: p.profitPerShare, value: contrib + p.profitPerShare };
 }
 
+/** کل سود قراردادی همهٔ وام‌های پرداخت‌شده (خانهٔ D7 شیت ۰۹) */
+export function contractualProfitOf(data: AppData): number {
+  return data.loans.reduce((s, l) => (isLoanPlanned(l) ? s : s + l.profit), 0);
+}
+
 /** خلاصهٔ کل صندوق برای اعضا (بدون نام یا جزئیات هیچ عضوی) */
 export function fundSummaryOf(data: AppData, today: ISODate = todayISO()): FundSummary {
   const p = fundPosition(data, today);
@@ -1261,6 +1263,7 @@ export function fundSummaryOf(data: AppData, today: ISODate = todayISO()): FundS
     activeMembers: p.activeMembers,
     value: p.totalShares > 0 ? Math.round(p.assets / p.totalShares) : 0,
     surplus: p.surplus,
+    contractualProfit: contractualProfitOf(data),
     asOf: today,
   };
 }

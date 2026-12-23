@@ -8,34 +8,29 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { useAuth } from '@/shared/domain/auth';
-import { isPaymentReviewer } from '@/shared/domain/reviewers';
+import { unreadMessageCount } from '@/shared/domain/unread';
 import { useApp } from '@/shared/domain/store';
 import { toFaDigits } from '@/shared/utils/format';
 import { Radius, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { UserRole } from '@/shared/domain/types';
 
-/** همهٔ گزینه‌ها در نوار پایین — اسکرول چپ‌و‌راست — هر نقش فقط گزینه‌های خودش را می‌بیند */
-const TAB_ORDER: { name: string; label: string; icon: string; badge?: boolean; roles: UserRole[] }[] = [
-  // پرکاربردها جلو؛ «پیام‌ها» بعد از «پروفایل»، «اساسنامه» بلافاصله بعد از «پیام‌ها» (بعد از آن «اعضا» فقط برای مدیر/حسابدار)، «تنظیمات» قبلِ پروفایل
-  { name: 'payments', label: 'واریز ماهانه', icon: '💰', roles: ['accountant', 'manager', 'member'] },
-  { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['accountant', 'manager', 'member'] },
-  { name: 'member-report', label: 'گزارش عضو', icon: '📋', roles: ['accountant', 'manager', 'member'] },
-  { name: 'notifications', label: 'اعلان‌ها', icon: '🔔', badge: true, roles: ['accountant', 'manager', 'member'] },
-  { name: 'loan-breakdown', label: 'تفکیک وام', icon: '📊', roles: ['accountant', 'manager'] },
-  { name: 'payment-breakdown', label: 'تفکیک واریز', icon: '💳', roles: ['accountant', 'manager'] },
-  { name: 'expenses', label: 'هزینه‌ها', icon: '🧾', roles: ['accountant', 'manager'] },
+/**
+ * منوی پایین — فقط کارهای هرروزه؛ بقیهٔ صفحه‌ها از «تنظیمات» باز می‌شوند.
+ * badge: pending = واریزهای منتظر تأیید · messages = پیام‌های خوانده‌نشده
+ */
+const TAB_ORDER: { name: string; label: string; icon: string; badge?: 'pending' | 'messages'; roles: UserRole[] }[] = [
+  { name: 'payments', label: 'واریزها', icon: '💰', badge: 'pending', roles: ['accountant', 'manager'] },
+  { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['accountant', 'manager'] },
+  { name: 'member-report', label: 'گزارش عضو', icon: '📋', roles: ['accountant', 'manager'] },
   { name: 'balance', label: 'موجودی', icon: '📈', roles: ['accountant', 'manager'] },
-  { name: 'fund-activity', label: 'تراکنش صندوق', icon: '🧾', roles: ['accountant'] },
-  { name: 'cash', label: 'پول ماه', icon: '💵', roles: ['accountant', 'manager'] },
-  { name: 'loan-requests', label: 'درخواست وام', icon: '📝', roles: ['accountant', 'manager', 'member'] },
-  { name: 'settings', label: 'تنظیمات', icon: '⚙️', roles: ['accountant', 'manager', 'member'] },
-  // «پروفایل» = یکی مانده به آخر، درست کنار «پیام‌ها» (درخواست صاحب صندوق)
-  { name: 'profile', label: 'پروفایل', icon: '👤', roles: ['accountant', 'manager', 'member'] },
-  { name: 'messages', label: 'پیام‌ها', icon: '✉️', badge: true, roles: ['accountant', 'manager', 'member'] },
-  // «اساسنامه» بلافاصله بعد از «پیام‌ها» — فقط برای اعضا (حسابدار از «تنظیمات» ویرایش می‌کند؛ مدیر اساسنامه نمی‌بیند)
-  { name: 'statute', label: 'اساسنامه', icon: '📜', roles: ['member'] },
-  { name: 'home', label: 'اعضا', icon: '👥', roles: ['accountant', 'manager'] },
+  { name: 'settings', label: 'تنظیمات', icon: '⚙️', badge: 'messages', roles: ['accountant', 'manager'] },
+  // عضو: فقط حساب خودش
+  { name: 'member-report', label: 'حساب من', icon: '📋', roles: ['member'] },
+  { name: 'payments', label: 'واریزها', icon: '💰', roles: ['member'] },
+  { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['member'] },
+  { name: 'loan-requests', label: 'درخواست', icon: '📝', roles: ['member'] },
+  { name: 'settings', label: 'تنظیمات', icon: '⚙️', badge: 'messages', roles: ['member'] },
 ];
 
 export function AppTabBar({ state, insets }: BottomTabBarProps) {
@@ -44,17 +39,10 @@ export function AppTabBar({ state, insets }: BottomTabBarProps) {
   const { user } = useAuth();
   const focusedKey = state.routes[state.index]?.key;
   const role = user?.role ?? 'member';
-  // نشان «پیام جدید»: پیام‌های خوانده‌نشدهٔ کاربر + فیش‌های جدید (حسابدار)
-  const unreadMessages = data.messages.filter((m) => {
-    const relevant =
-      role === 'member'
-        ? m.to === 'member' && (m.toMemberId === null || m.toMemberId === user?.memberId)
-        : m.to === (role === 'manager' ? 'manager' : 'accountant');
-    return relevant && !m.readBy.includes('*') && !m.readBy.includes(user?.username ?? '');
-  }).length;
-  // فیش‌های در انتظار بررسی فقط به «مسئول بررسی» مربوط است — نشان اعضا با دیدن پیام‌ها پاک می‌شود
-  const receiptAlerts = isPaymentReviewer(user?.username ?? '', data) ? data.notifications.filter((n) => !n.read).length : 0;
-  const unread = receiptAlerts + unreadMessages;
+  const badges = {
+    pending: data.payments.filter((p) => p.review === 'pending').length,
+    messages: unreadMessageCount(data, user),
+  };
 
   return (
     <View
@@ -74,6 +62,7 @@ export function AppTabBar({ state, insets }: BottomTabBarProps) {
           const route = state.routes.find((r) => r.name === tab.name);
           if (!route) return null;
           const focused = route.key === focusedKey;
+          const unread = tab.badge ? badges[tab.badge] : 0;
 
           return (
             <Pressable
@@ -95,7 +84,7 @@ export function AppTabBar({ state, insets }: BottomTabBarProps) {
               }}>
               <View style={styles.iconWrap}>
                 <ThemedText style={{ fontSize: 18, textAlign: 'center' }}>{tab.icon}</ThemedText>
-                {tab.badge && unread > 0 ? (
+                {unread > 0 ? (
                   <View style={styles.badge}>
                     <ThemedText style={styles.badgeText}>{unread > 9 ? '۹+' : toFaDigits(unread)}</ThemedText>
                   </View>
@@ -123,15 +112,17 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
   },
   scrollContent: {
+    flexGrow: 1,
     flexDirection: 'row',
     gap: Spacing.one,
   },
   item: {
-    minWidth: 84,
+    flexGrow: 1,
+    minWidth: 60,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.two,
+    paddingHorizontal: Spacing.one,
     borderRadius: Radius.three,
     gap: 2,
   },

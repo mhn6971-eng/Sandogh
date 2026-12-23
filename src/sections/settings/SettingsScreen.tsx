@@ -1,16 +1,12 @@
 /**
- * «تنظیمات» — فقط برای حسابدار (نقش «مدیر»).
- * ۱) موجودی صندوق (مهم) · ۲) مقادیر مالی قابل ویرایش · ۳) مدیریت اعضا (افزودن/ویرایش/حذف/اتمام عضویت و تسویه)
- * ۴) مدیریت وام‌ها (چک و ویرایش مبلغ‌ها، درصد سود، اقساط) · ۵) بله (ارسال خروجی‌ها)
+ * «تنظیمات» — حسابدار: فایل اکسل بالای صفحه، بقیه در بخش‌های بسته. عضو و مدیر: پیوندهای شخصی.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
-import { BankBalanceForm } from '@/shared/components/bank-balance-form';
-import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { SelectField } from '@/shared/components/select-field';
@@ -23,16 +19,16 @@ import { LocalBackupCard } from '@/sections/settings/LocalBackupCard';
 import { RateCalendarCard } from '@/sections/settings/RateCalendarCard';
 import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
+import { unreadMessageCount } from '@/shared/domain/unread';
 import { resolveReviewTargets } from '@/shared/domain/reviewers';
-import { confirmedPreviousCount, fundLoanRemainingCount, fundLoanRemainingTotal, fundPosition, isLoanPlanned, memberSettlement } from '@/shared/domain/calc';
+import { fundLoanRemainingCount, fundLoanRemainingTotal, memberSettlement } from '@/shared/domain/calc';
 import { SETTINGS } from '@/shared/domain/seed';
 import { useApp } from '@/shared/domain/store';
-import type { Loan, Member } from '@/shared/domain/types';
-import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
+import type { Member } from '@/shared/domain/types';
+import { backupFilename, buildBackupJson, downloadBackup, parseBackup, pickBackupFile } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
 import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
 import { buildDailyReportChunks, overdueSendWindow } from '@/shared/domain/daily-report';
-import { useToday } from '@/shared/utils/clock';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -48,97 +44,95 @@ export default function SettingsScreen() {
   // فرم‌ها مقدار آغازین را از داده می‌گیرند؛ پیش از بارگذاری ساخته نشوند (وگرنه «۰» نشان می‌دهند و ممکن است ذخیره شود)
   if (!hydrated) return null;
 
-  // نسخهٔ عضو/مدیر: تنظیمات شخصی — راهنما، بروزرسانی و خروج از حساب
-  if (user?.role !== 'accountant') {
-    return (
-      <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ScreenHeader title="تنظیمات" subtitle="تنظیمات شخصی شما">
-            <AppButton label="راهنمای برنامه" variant="secondary" onPress={() => showOnboarding()} />
-            <AppButton
-              label="خروج از حساب"
-              variant="ghost"
-              onPress={() =>
-                confirmDialog('خروج', 'از حساب خود خارج می‌شوید؟', () => {
-                  logout();
-                  router.replace('/');
-                })
-              }
-            />
-          </ScreenHeader>
-
-          <UpdateCard />
-          <TextSizeCard />
-
-          <Card style={{ gap: Spacing.one }}>
-            <SectionTitle>درباره</SectionTitle>
-            <ThemedText type="small" style={{ color: theme.primary }}>
-              حسابِ این دستگاه: {user?.username} ({ROLE_LABELS[user?.role ?? 'member']}) — اعلان‌ها فقط برای همین حساب نمایش
-              داده می‌شود؛ با «خروج از حساب» و ورود نفر بعدی، اعلان‌های او جدا می‌شود.
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              صندوق قرض‌الحسنه شب‌زنده‌داران — نسخهٔ عضو. سوابق واریز و وام خود را در برگه‌های «واریز ماهانه»، «وام‌ها» و
-              «گزارش عضو» ببینید. مدیریت مالی صندوق فقط در نسخهٔ حسابدار است.
-            </ThemedText>
-          </Card>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
+  const staff = user?.role !== 'member';
+  const accountant = user?.role === 'accountant';
+  const unread = unreadMessageCount(data, user);
+  const askLogout = () =>
+    confirmDialog('خروج', 'از حساب خود خارج می‌شوید؟', () => {
+      logout();
+      router.replace('/');
+    });
 
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHeader title="تنظیمات" subtitle="موجودی، مقادیر مالی، اعضا، وام‌ها و بله">
-          <AppButton label="📜 اساسنامه" variant="secondary" onPress={() => router.push('/statute')} />
-          <AppButton label="🕘 تاریخچه تغییرات" variant="secondary" onPress={() => router.push('/history')} />
-          <AppButton label="راهنمای برنامه" variant="secondary" onPress={() => showOnboarding()} />
-          <AppButton
-            label="خروج از حساب"
-            variant="ghost"
-            onPress={() =>
-              confirmDialog('خروج', 'از حساب خود خارج می‌شوید؟', () => {
-                logout();
-                router.replace('/');
-              })
-            }
-          />
+        <ScreenHeader title="تنظیمات" subtitle={`${user?.username ?? ''} — ${ROLE_LABELS[user?.role ?? 'member']}`}>
           <SyncButton />
+          <AppButton label="خروج" variant="ghost" onPress={askLogout} />
         </ScreenHeader>
 
-        {/* key: با بارگذاری، همگام‌سازی یا درون‌ریزی، فرم مقدار تازه را بگیرد و مقدار قدیمی روی آن ذخیره نشود */}
-        <BalanceCard key={`b|${s.announcedAccountBalance}|${s.bankBaseDate ?? ''}|${s.bankReconciled === true}`} />
-        <RateCalendarCard />
-        <ExcelImportCard />
-        <FinancialValuesCard
-          key={`f|${s.monthlyRatePerShare}|${s.basePerShareUntilAban1405}|${s.totalContractualProfit}|${s.plannedExpenseNextMonth}|${s.defaultLoanProfitRate}|${s.defaultLoanProfitRateOther}|${s.profitMonths}|${s.latePenaltyRialPerMonth}`}
-        />
-        <FundLoanCard />
-        <MembersManager />
-        <ReviewersCard />
-        <LoansManager />
-        <BaleCard />
-        <BackupCard />
-        {user?.role === 'accountant' ? <LocalBackupCard /> : null}
-        <CloudCard />
-        <DriveBackupCard />
-        <UpdateCard />
-        <TextSizeCard />
+        {accountant ? <ExcelImportCard /> : null}
 
         <Card style={{ gap: Spacing.one }}>
-          <SectionTitle>درباره</SectionTitle>
-          <ThemedText type="small" style={{ color: theme.primary }}>
-            حسابِ این دستگاه: {user?.username} ({ROLE_LABELS[user?.role ?? 'accountant']}) — اعلان‌ها فقط برای همین حساب نمایش
-            داده می‌شود؛ با «خروج از حساب» و ورود نفر بعدی، اعلان‌های او جدا می‌شود.
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            صندوق قرض‌الحسنه شب‌زنده‌داران — نسخهٔ حسابدار. داده‌ها روی همین دستگاه ذخیره می‌شوند؛ از صفحهٔ «اعضا» فایل
-            پشتیبان بگیرید.
-          </ThemedText>
+          {staff ? <LinkRow label="اعضا" to="/home" /> : null}
+          {staff ? <LinkRow label="هزینه‌ها" to="/expenses" /> : null}
+          <LinkRow label={`${staff ? 'پیام‌های اعضا' : 'پیام‌ها'}${unread > 0 ? ` (${toFaDigits(unread)} خوانده‌نشده)` : ''}`} to="/messages" />
+          {staff ? <LinkRow label="درخواست‌های وام" to="/loan-requests" /> : null}
+          <LinkRow label="اعلان‌ها" to="/notifications" />
+          <LinkRow label="پروفایل و تغییر رمز" to="/profile" />
+          {user?.role !== 'manager' ? <LinkRow label="اساسنامه" to="/statute" /> : null}
+          {accountant ? <LinkRow label="تاریخچهٔ تغییرات" to="/history" /> : null}
+          <LinkRow label="راهنمای برنامه" onPress={showOnboarding} />
         </Card>
+
+        {accountant ? (
+          <Fold title="پشتیبان و بازیابی">
+            <BackupCard />
+            <LocalBackupCard />
+          </Fold>
+        ) : null}
+
+        {staff ? (
+          <Fold title="گزارش‌های دیگر">
+            <Card style={{ gap: Spacing.one }}>
+              {accountant ? <LinkRow label="گردش صندوق" to="/fund-activity" /> : null}
+              <LinkRow label="تراکنش‌های صندوق" to="/fund-transactions" />
+              <LinkRow label="پول این ماه" to="/cash" />
+              <LinkRow label="تفکیک وام‌ها" to="/loan-breakdown" />
+              <LinkRow label="تفکیک واریزها" to="/payment-breakdown" />
+              {accountant ? <LinkRow label="بررسی اشتباه‌ها" to="/mistakes" /> : null}
+            </Card>
+          </Fold>
+        ) : null}
+
+        {accountant ? (
+          <Fold title="تنظیمات پیشرفته">
+            <RateCalendarCard />
+            {/* key: با بارگذاری، همگام‌سازی یا درون‌ریزی، فرم مقدار تازه را بگیرد و مقدار قدیمی روی آن ذخیره نشود */}
+            <FinancialValuesCard
+              key={`f|${s.monthlyRatePerShare}|${s.basePerShareUntilAban1405}|${s.totalContractualProfit}|${s.plannedExpenseNextMonth}|${s.defaultLoanProfitRate}|${s.defaultLoanProfitRateOther}|${s.profitMonths}|${s.latePenaltyRialPerMonth}`}
+            />
+            <FundLoanCard />
+            <MembersManager />
+            <ReviewersCard />
+            <BaleCard />
+            <CloudCard />
+            <DriveBackupCard />
+          </Fold>
+        ) : null}
+
+        <Fold title="نمایش و بروزرسانی">
+          <TextSizeCard />
+          <UpdateCard />
+        </Fold>
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/** بخش جمع‌شونده — تا باز نشود، ساخته نمی‌شود */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <AppButton label={`${open ? '▾' : '◂'} ${title}`} variant="secondary" onPress={() => setOpen((v) => !v)} />
+      {open ? children : null}
+    </>
+  );
+}
+
+function LinkRow({ label, to, onPress }: { label: string; to?: string; onPress?: () => void }) {
+  return <AppButton label={label} variant="ghost" onPress={onPress ?? (() => router.push(to as never))} />;
 }
 
 /* ------------------------------------------ اندازهٔ متن (چشم‌های ضعیف) */
@@ -344,27 +338,6 @@ function DriveBackupCard() {
           onPress={() => updateSettings({ autoDriveBackup: !data.settings.autoDriveBackup })}
         />
       </View>
-    </Card>
-  );
-}
-
-/* --------------------------------------------------- ۱) موجودی صندوق */
-
-function BalanceCard() {
-  const { data } = useApp();
-  const today = useToday();
-  const position = fundPosition(data, today);
-
-  return (
-    <Card style={{ gap: Spacing.two, borderWidth: 2, borderColor: '#0F766E33' }}>
-      <SectionTitle>💰 موجودی صندوق (مهم)</SectionTitle>
-      <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-        موجودی داخل حساب، امروز
-      </ThemedText>
-      <ThemedText type="title" style={{ textAlign: 'center' }}>
-        <Money value={position.cash} />
-      </ThemedText>
-      <BankBalanceForm />
     </Card>
   );
 }
@@ -789,214 +762,25 @@ function MembersManager() {
   );
 }
 
-/* --------------------------------------------------- ۴) مدیریت وام‌ها */
-
-function LoansManager() {
-  const { data, addLoan, updateLoan, deleteLoan } = useApp();
-  const theme = useTheme();
-
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [loanId, setLoanId] = useState('');
-  const [borrowerName, setBorrowerName] = useState('');
-  const [memberKey, setMemberKey] = useState<string | null>(null);
-  const [principalText, setPrincipalText] = useState('');
-  const [profitText, setProfitText] = useState('');
-  const [pctText, setPctText] = useState(String(data.settings.defaultLoanProfitRate));
-  const [installmentsText, setInstallmentsText] = useState('10');
-  const [paidText, setPaidText] = useState('0');
-  const [planned, setPlanned] = useState(false);
-  const [disbursedAt, setDisbursedAt] = useState<string | null>(null);
-  const [notes, setNotes] = useState('');
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const memberOptions = [
-    { key: '', label: 'غیرعضو (خارج از اعضا)' },
-    ...[...data.members]
-      .sort((a, b) => a.code.localeCompare(b.code))
-      .map((m) => ({ key: m.username, label: `${m.fullName} (${m.code})` })),
-  ];
-
-  const openAdd = () => {
-    setEditingId(null);
-    setLoanId('');
-    setBorrowerName('');
-    setMemberKey(null);
-    setPrincipalText('');
-    setProfitText('');
-    setPctText(String(data.settings.defaultLoanProfitRate));
-    setInstallmentsText('10');
-    setPaidText('0');
-    setPlanned(false);
-    setDisbursedAt(null);
-    setNotes('');
-    setFormError(null);
-    setFormOpen(true);
-  };
-
-  const openEdit = (l: Loan) => {
-    setEditingId(l.id);
-    setLoanId(l.id);
-    setBorrowerName(l.borrowerName);
-    setMemberKey(l.memberUsername);
-    setPrincipalText(String(l.principal));
-    setProfitText(String(l.profit));
-    setPctText(l.principal > 0 ? String(Math.round((l.profit / l.principal) * 1000) / 10) : '0');
-    setInstallmentsText(String(l.installments));
-    setPaidText(String(confirmedPreviousCount(l))); // شمار دستی، نه شمارِ به‌روزشده با وصول‌ها
-    setPlanned(isLoanPlanned(l));
-    setDisbursedAt(l.disbursedAt);
-    setNotes(l.notes);
-    setFormError(null);
-    setFormOpen(true);
-  };
-
-  const applyPercent = () => {
-    const principal = parseAmount(principalText);
-    const pct = parseAmount(pctText);
-    if (principal === null || pct === null) {
-      setFormError('ابتدا اصل وام و درصد را درست وارد کنید.');
-      return;
-    }
-    setProfitText(String(Math.round((principal * pct) / 100)));
-    setFormError(null);
-  };
-
-  const handleSave = () => {
-    const principal = parseAmount(normalizeDigits(principalText));
-    const profit = parseAmount(normalizeDigits(profitText));
-    const installments = parsePositiveInt(normalizeDigits(installmentsText));
-    const paid = parsePositiveInt(normalizeDigits(paidText)) ?? 0;
-    if (!editingId && !loanId.trim()) return setFormError('شماره وام لازم است.');
-    if (!borrowerName.trim()) return setFormError('نام وام‌گیرنده لازم است.');
-    if (principal === null || principal <= 0) return setFormError('اصل وام را درست وارد کنید.');
-    if (profit === null || profit < 0) return setFormError('سود قرارداد را درست وارد کنید.');
-    if (!installments || installments <= 0) return setFormError('تعداد اقساط را درست وارد کنید.');
-    if (paid > installments) return setFormError('اقساط قبلی نمی‌تواند بیشتر از تعداد اقساط باشد.');
-    if (!planned && disbursedAt && disbursedAt > todayISO()) return setFormError('تاریخ وام در آینده است؛ وضعیت را «برنامه‌ریزی‌شده» بگذارید.');
-
-    const payload = {
-      id: loanId.trim(),
-      borrowerName: borrowerName.trim(),
-      memberUsername: memberKey || null,
-      borrowerType: (memberKey ? 'member' : 'other') as Loan['borrowerType'],
-      principal,
-      profit,
-      installments,
-      disbursedAt,
-      paidInstallments: paid,
-      disbursement: (planned ? 'planned' : 'paid') as Loan['disbursement'],
-      notes: notes.trim(),
-    };
-    if (editingId) {
-      updateLoan(editingId, payload);
-    } else {
-      const result = addLoan(payload);
-      if (!result.ok) {
-        setFormError(result.error);
-        return;
-      }
-    }
-    setFormOpen(false);
-  };
-
-  return (
-    <Card style={{ gap: Spacing.two }}>
-      <SectionTitle
-        right={<AppButton label="＋ وام جدید" variant="secondary" onPress={openAdd} style={{ paddingVertical: Spacing.one, paddingHorizontal: Spacing.two }} />}>
-        🏦 مدیریت وام‌ها
-      </SectionTitle>
-      <ThemedText type="small" themeColor="textSecondary">
-        مبلغ‌ها، درصد سود و اقساط هر وام را چک و ویرایش کنید. «اقساط پرداخت‌شده» طبق شمار اعلامی است.
-      </ThemedText>
-
-      {formOpen ? (
-        <View style={{ gap: Spacing.two, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: Spacing.two }}>
-          <ThemedText type="smallBold">{editingId ? `ویرایش ${editingId}` : 'وام جدید'}</ThemedText>
-          <TextField label="شماره وام *" value={loanId} onChangeText={setLoanId} placeholder="مثلاً وام-19" />
-          <TextField label="نام وام‌گیرنده *" value={borrowerName} onChangeText={setBorrowerName} />
-          <SelectField label="وام‌گیرنده عضو صندوق است؟" value={memberKey ?? ''} options={memberOptions} onSelect={(k) => setMemberKey(k || null)} />
-          <AmountField label="اصل وام (ریال) *" value={principalText} onChangeText={setPrincipalText} keyboardType="numeric" />
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <AmountField label="سود قرارداد (ریال) *" value={profitText} onChangeText={setProfitText} keyboardType="numeric" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <AmountField unit="percent" label="درصد سود" value={pctText} onChangeText={setPctText} keyboardType="numeric" />
-            </View>
-          </View>
-          <AppButton label="٪ محاسبهٔ سود از درصد" variant="ghost" onPress={applyPercent} />
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <TextField label="تعداد اقساط *" value={installmentsText} onChangeText={setInstallmentsText} keyboardType="numeric" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <TextField label="اقساط قبلی تأییدشده" value={paidText} onChangeText={setPaidText} keyboardType="numeric" />
-            </View>
-          </View>
-          <AppButton
-            label={planned ? '🗓 برنامه‌ریزی‌شده (هنوز پرداخت نشده)' : '☑ اصل وام پرداخت شده'}
-            variant="ghost"
-            onPress={() => setPlanned((v) => !v)}
-          />
-          <JalaliDatePicker label={planned ? 'تاریخ برنامه‌ریزی‌شده' : 'تاریخ واقعی پرداخت وام'} value={disbursedAt} onChange={setDisbursedAt} />
-          <TextField label="توضیحات" value={notes} onChangeText={setNotes} multiline />
-          {formError ? (
-            <ThemedText type="small" style={{ color: theme.danger }}>
-              {formError}
-            </ThemedText>
-          ) : null}
-          <View style={styles.row}>
-            <AppButton label="ذخیره" variant="primary" onPress={handleSave} style={{ flex: 1 }} />
-            <AppButton label="انصراف" variant="ghost" onPress={() => setFormOpen(false)} style={{ flex: 1 }} />
-          </View>
-        </View>
-      ) : null}
-
-      {data.loans.length === 0 ? (
-        <EmptyState title="وامی نیست" message="با دکمهٔ «＋ وام جدید» اضافه کنید." />
-      ) : (
-        [...data.loans]
-          .sort((a, b) => a.id.localeCompare(b.id))
-          .map((l) => (
-            <View key={l.id} style={[styles.manageRow, { borderColor: theme.border }]}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <ThemedText type="smallBold">
-                  {l.id} — {l.borrowerName}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  اصل <Money value={l.principal} />{'\n'}سود <Money value={l.profit} /> (
-                  {l.principal > 0 ? toFaDigits(Math.round((l.profit / l.principal) * 1000) / 10) : '۰'}٪) ·{' '}
-                  {formatNumberFa(l.paidInstallments)}/{formatNumberFa(l.installments)} قسط
-                </ThemedText>
-              </View>
-              <View style={styles.actionsCol}>
-                <AppButton label="ویرایش" variant="ghost" onPress={() => openEdit(l)} style={styles.smallBtn} />
-                <AppButton
-                  label="✕ حذف"
-                  variant="ghost"
-                  onPress={() =>
-                    confirmDialog('حذف وام', `${l.id} (${l.borrowerName}) حذف شود؟ رسیدهای آن هم حذف می‌شوند.`, () => deleteLoan(l.id), {
-                      confirmLabel: 'حذف',
-                      destructive: true,
-                    })
-                  }
-                  style={styles.smallBtn}
-                />
-              </View>
-            </View>
-          ))
-      )}
-    </Card>
-  );
-}
-
-/* --------------------------------------------------- ۵) بله */
-
 /* ------------------------------------------ بک‌آپ (نسخهٔ پشتیبان) */
 
 function BackupCard() {
-  const { data } = useApp();
+  const { data, restoreBackup } = useApp();
+  const restoreFromFile = async () => {
+    const text = await pickBackupFile();
+    if (!text) return;
+    const parsed = parseBackup(text);
+    if (!parsed.ok) return alertDialog('فایل معتبر نیست', parsed.error);
+    confirmDialog(
+      'بازیابی از فایل پشتیبان',
+      'همهٔ داده‌های فعلی با محتوای فایل جایگزین می‌شود. مطمئنید؟',
+      () => {
+        const result = restoreBackup(text);
+        alertDialog(result.ok ? 'بازیابی انجام شد' : 'بازیابی ناموفق', result.ok ? 'داده‌ها از فایل پشتیبان جایگزین شدند.' : result.error);
+      },
+      { confirmLabel: 'بازیابی' },
+    );
+  };
   const [busy, setBusy] = useState(false);
   const target = { token: data.settings.baleBotToken, channelId: data.settings.baleBackupChannel ?? '' };
   const configured = baleConfigured(target);
@@ -1045,6 +829,7 @@ function BackupCard() {
           style={{ flex: 1 }}
         />
       </View>
+      <AppButton label="⬆ بازیابی از فایل" variant="ghost" onPress={() => void restoreFromFile()} />
     </Card>
   );
 }

@@ -13,13 +13,11 @@ import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton, Card, EmptyState, Pill, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
 import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
-import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
-import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { reservedMemberCodes } from '@/shared/domain/excel-io';
 import { nextMemberCode, useApp, type MemberInput } from '@/shared/domain/store';
-import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { backupFilename, buildBackupJson, downloadBackup, parseBackup, pickBackupFile } from '@/shared/utils/backup';
+import { confirmDialog } from '@/shared/utils/dialog';
 import { formatNumber, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, type ISODate } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
@@ -37,8 +35,7 @@ const EMPTY_FORM: MemberInput = {
 };
 
 export default function MembersScreen() {
-  const { data, addMember, updateMember, deleteMember, restoreBackup } = useApp();
-  const { user, logout } = useAuth();
+  const { data, addMember, updateMember, deleteMember } = useApp();
   const theme = useTheme();
   const exportRef = useExportRef();
 
@@ -157,19 +154,10 @@ export default function MembersScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <ScreenHeader
-          title={data.settings.fundName}
-          subtitle={`${formatNumber(data.members.length)} عضو · ${formatNumber(totalShares)} سهم${user ? ` · کاربر: ${user.username} (${ROLE_LABELS[user.role]})` : ''}`}
-        >
-          <PdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
-          <SendPdfButton captureRef={exportRef} filename="sandogh-members.pdf" />
+        <ScreenHeader title="اعضا" subtitle={`${formatNumber(data.members.length)} عضو · ${formatNumber(totalShares)} سهم`}>
           <SyncButton />
+          <PdfButton captureRef={exportRef} label="چاپ / PDF" filename="sandogh-members.pdf" />
           <AppButton label={formOpen ? 'بستن فرم' : '＋ عضو جدید'} onPress={() => (formOpen ? setFormOpen(false) : openAdd())} />
-          <AppButton
-            label="خروج"
-            variant="ghost"
-            onPress={() => confirmDialog('خروج از حساب', 'از حساب خود خارج می‌شوید؟', logout, { confirmLabel: 'خروج', destructive: false })}
-          />
         </ScreenHeader>
 
         {/* فرم افزودن/ویرایش */}
@@ -336,54 +324,6 @@ export default function MembersScreen() {
             </ScrollView>
           </Card>
         )}
-
-        {/* پشتیبان‌گیری از داده‌ها */}
-        <Card style={{ gap: Spacing.two }}>
-          <SectionTitle>پشتیبان‌گیری از داده‌ها</SectionTitle>
-          <ThemedText type="small" themeColor="textSecondary">
-            داده‌ها روی همین دستگاه ذخیره می‌شوند؛ برای این‌که چیزی از بین نرود، هر چند وقت یک‌بار فایل پشتیبان
-            بگیرید. بازیابی، همهٔ داده‌های فعلی را با محتوای فایل جایگزین می‌کند.
-          </ThemedText>
-          <View style={styles.rowActions}>
-            <AppButton
-              label="⬇ دریافت فایل پشتیبان"
-              variant="secondary"
-              onPress={() => {
-                try {
-                  downloadBackup(buildBackupJson(data), backupFilename());
-                } catch {
-                  alertDialog('خطا', 'دریافت فایل پشتیبان ممکن نشد.');
-                }
-              }}
-            />
-            <AppButton
-              label="⬆ بازیابی از فایل"
-              variant="ghost"
-              onPress={async () => {
-                const text = await pickBackupFile();
-                if (!text) return;
-                const parsed = parseBackup(text);
-                if (!parsed.ok) {
-                  alertDialog('فایل معتبر نیست', parsed.error);
-                  return;
-                }
-                confirmDialog(
-                  'بازیابی از فایل پشتیبان',
-                  'همهٔ داده‌های فعلی با محتوای فایل جایگزین می‌شود. مطمئنید؟',
-                  () => {
-                    const result = restoreBackup(text);
-                    if (result.ok) {
-                      alertDialog('بازیابی انجام شد', 'داده‌ها از فایل پشتیبان جایگزین شدند.');
-                    } else {
-                      alertDialog('بازیابی ناموفق', result.error);
-                    }
-                  },
-                  { confirmLabel: 'بازیابی' },
-                );
-              }}
-            />
-          </View>
-        </Card>
 
         {/* ناحیهٔ خروجی PDF (بیرون از دید) */}
         <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>

@@ -376,6 +376,8 @@ export interface FundSummary {
   value: number;
   /** (دارایی صندوق − کل واریزی واقعی اعضا) — سود محاسباتی هر سهم = این ÷ totalShares. نبودن = خلاصهٔ قدیمی */
   surplus?: number;
+  /** کل سود قراردادی وام‌ها — سهم هر عضو در پرونده‌اش = این × سهم عضو ÷ totalShares (شیت ۰۷) */
+  contractualProfit?: number;
   asOf: string;
 }
 

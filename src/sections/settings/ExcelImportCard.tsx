@@ -8,20 +8,20 @@ import { Platform, View } from 'react-native';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, SectionTitle } from '@/shared/components/ui';
-import { withReceiptPaidCounts } from '@/shared/domain/calc';
+import { fundPosition, withReceiptPaidCounts } from '@/shared/domain/calc';
 import { buildFundWorkbook, IMPORT_SECTION_LABELS, parseFundWorkbook, planImport, type FundDraft, type ImportSection } from '@/shared/domain/excel-io';
 import { useApp } from '@/shared/domain/store';
 import { backupFilename, buildBackupJson, downloadBackup } from '@/shared/utils/backup';
 import { useToday } from '@/shared/utils/clock';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { toFaDigits } from '@/shared/utils/format';
+import { formatRial, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort } from '@/shared/utils/jalali';
 import { readXlsx, writeXlsx } from '@/shared/utils/xlsx';
 import { Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const SECTIONS = Object.keys(IMPORT_SECTION_LABELS) as ImportSection[];
-const KIND_LABELS = { add: '＋ تازه', change: '✎ تغییر', 'app-only': 'فقط در برنامه' } as const;
+const KIND_LABELS = { add: '＋ تازه', change: '✎ تغییر', 'app-only': 'فقط در برنامه', remove: '✕ حذف' } as const;
 const MAX_FILE_BYTES = 20_000_000;
 
 export function ExcelImportCard() {
@@ -31,7 +31,21 @@ export function ExcelImportCard() {
   const [draft, setDraft] = useState<FundDraft | null>(null);
   const [fileName, setFileName] = useState('');
   const [enabled, setEnabled] = useState<ReadonlySet<ImportSection>>(new Set(SECTIONS));
-  const plan = useMemo(() => (draft ? planImport(data, draft, today, enabled) : null), [data, draft, today, enabled]);
+  const [exact, setExact] = useState(false);
+  const plan = useMemo(() => (draft ? planImport(data, draft, today, enabled, exact) : null), [data, draft, today, enabled, exact]);
+  // نتیجهٔ برنامه بعد از ثبت، کنار عددهای شیت ۰۹ خود اکسل
+  const checks = useMemo(() => {
+    if (!plan || !draft?.totals) return [];
+    const p = fundPosition(plan.next, today);
+    const t = draft.totals;
+    return [
+      { label: 'موجودی داخل حساب', app: p.cash, excel: t.cash },
+      { label: 'طلب اقساط', app: p.receivables, excel: t.receivables },
+      { label: 'موجودی کل صندوق', app: p.assets, excel: t.assets },
+      { label: 'سود محاسباتی هر سهم', app: p.profitPerShare, excel: t.profitPerShare },
+    ].map((c) => ({ ...c, same: Math.abs(c.app - c.excel) <= 1 }));
+  }, [plan, draft, today]);
+  const matches = checks.every((c) => c.same);
 
   if (Platform.OS !== 'web') return null;
 
@@ -46,6 +60,7 @@ export function ExcelImportCard() {
       try {
         const parsed = parseFundWorkbook(readXlsx(new Uint8Array(await file.arrayBuffer())));
         setEnabled(new Set(SECTIONS));
+        setExact(false);
         setFileName(file.name);
         setDraft(parsed);
       } catch {
@@ -67,13 +82,15 @@ export function ExcelImportCard() {
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
-  const pending = plan ? plan.diffs.filter((d) => enabled.has(d.section) && (d.kind === 'add' || d.kind === 'change')).length : 0;
+  const pending = plan ? plan.diffs.filter((d) => enabled.has(d.section) && d.kind !== 'same' && d.kind !== 'app-only').length : 0;
+  const removals = plan ? plan.diffs.filter((d) => enabled.has(d.section) && d.kind === 'remove').length : 0;
+  const extras = plan ? plan.diffs.filter((d) => (d.section === 'deposits' || d.section === 'receipts' || d.section === 'expenses') && (d.kind === 'app-only' || d.kind === 'remove')).length : 0;
 
   const apply = () => {
     if (!plan || pending === 0) return;
     confirmDialog(
       'اعمال درون‌ریزی',
-      `${toFaDigits(pending)} مورد تازه یا تغییرکرده ثبت شود؟ اول یک فایل پشتیبان دانلود می‌شود. بعد از ثبت، تغییرها در همگام‌سازی به سرور هم می‌روند.`,
+      `${toFaDigits(pending)} مورد ثبت شود؟${removals > 0 ? ` ${toFaDigits(removals)} ردیف که در اکسل نیست از برنامه حذف می‌شود.` : ''} اول یک فایل پشتیبان دانلود می‌شود. بعد از ثبت، تغییرها در همگام‌سازی به سرور هم می‌روند.`,
       () => {
         try {
           downloadBackup(buildBackupJson(data), backupFilename());
@@ -86,7 +103,7 @@ export function ExcelImportCard() {
         setDraft(null);
         alertDialog('درون‌ریزی انجام شد ✓', 'فایل پشتیبانِ قبل از تغییر هم دانلود شد؛ آن را نگه دارید.');
       },
-      { confirmLabel: 'پشتیبان و ثبت', destructive: false },
+      { confirmLabel: 'پشتیبان و ثبت', destructive: removals > 0 },
     );
   };
 
@@ -94,10 +111,10 @@ export function ExcelImportCard() {
     <Card style={{ gap: Spacing.two }}>
       <SectionTitle>📗 فایل اکسل صندوق (۱۱ شیت)</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
-        فایل فقط در همین دستگاه خوانده می‌شود. اول فهرست اختلاف‌ها را می‌بینید؛ هیچ ردیفی حذف نمی‌شود و بدون تأیید شما چیزی عوض نمی‌شود.
+        اکسل مرجع اصلی است. فایل را انتخاب کنید، اختلاف‌ها را ببینید و تأیید کنید.
       </ThemedText>
-      <AppButton label="📂 انتخاب فایل و دیدن اختلاف‌ها" onPress={pick} />
-      <AppButton label="⬇ خروجی اکسل (شامل اطلاعات شخصی اعضا)" variant="secondary" onPress={exportFile} />
+      <AppButton label="📂 وارد کردن اکسل" onPress={pick} />
+      <AppButton label="⬇ خروجی اکسل" variant="secondary" onPress={exportFile} />
 
       {plan ? (
         <View style={{ gap: Spacing.two }}>
@@ -135,6 +152,21 @@ export function ExcelImportCard() {
               </View>
             );
           })}
+          {extras > 0 ? (
+            <AppButton label={`${exact ? '☑' : '☐'} دقیقاً مثل اکسل — ردیف‌هایی که در اکسل نیست حذف شود`} variant={exact ? 'secondary' : 'ghost'} onPress={() => setExact((v) => !v)} />
+          ) : null}
+          {checks.length > 0 ? (
+            <Card style={{ gap: Spacing.one }}>
+              <ThemedText type="smallBold" style={{ color: matches ? theme.success : theme.warning }}>
+                {matches ? '✓ بعد از ثبت، عددهای برنامه با اکسل یکی است' : '⚠ بعد از ثبت، بعضی عددها با اکسل فرق دارد'}
+              </ThemedText>
+              {checks.map((c) => (
+                <ThemedText key={c.label} type="small" themeColor="textSecondary">
+                  {c.label}: {formatRial(c.app)}{c.same ? ' ✓' : ` — اکسل: ${formatRial(c.excel)}`}
+                </ThemedText>
+              ))}
+            </Card>
+          ) : null}
           <ThemedText type="small" themeColor="textSecondary">
             در «تغییر»، مقدار اول مقدار فعلی برنامه و مقدار بعد از ← مقدار اکسل است.
           </ThemedText>

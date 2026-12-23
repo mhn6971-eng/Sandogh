@@ -16,8 +16,8 @@ export function mergeForStaff(server: Doc, client: Doc): Doc {
 }
 
 /**
- * Member: may only change their own member-record profile fields, add new payments
- * and new messages they sent. Everything else is kept exactly as on the server.
+ * Member: may only change their own member-record profile fields, add new payments,
+ * new loan requests, and new messages they sent. Everything else is kept exactly as on the server.
  */
 export function mergeForMember(server: Doc, client: Doc, memberCode: string): Doc | null {
   const code = memberCode.toUpperCase();
@@ -53,5 +53,13 @@ export function mergeForMember(server: Doc, client: Doc, memberCode: string): Do
   );
   const messages = [...serverMessages, ...newOwnMessages];
 
-  return { ...server, members, payments, messages };
+  // Loan requests: a member may only add their own, always waiting for a decision.
+  const serverRequests = arr(server.loanRequests);
+  const serverRequestIds = new Set(serverRequests.map((r) => r.id));
+  const newOwnRequests = arr(client.loanRequests)
+    .filter((r) => r.memberId === me.id && !serverRequestIds.has(r.id))
+    .map((r) => ({ ...r, status: 'pending', reason: null }));
+  const loanRequests = [...newOwnRequests, ...serverRequests];
+
+  return { ...server, members, payments, messages, loanRequests };
 }

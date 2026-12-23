@@ -9,7 +9,7 @@ import { todayISO } from '@/shared/utils/jalali';
 
 import { seedData } from './seed';
 import { loadData, saveData, loadCloudMeta, saveCloudMeta, saveConflictBackup, sanitizeAppData, type CloudMeta } from './storage';
-import { planSync, cloudGetV2, cloudPostV2 } from '@/shared/utils/cloud';
+import { planSync, cloudGetV2, cloudPostV2, mergeServerAdditions, syncedIds } from '@/shared/utils/cloud';
 import { checkInstallmentReceipt, fundSummaryOf, hasDepositRecord, withReceiptPaidCounts, withStoredPaidCounts } from '@/shared/domain/calc';
 import { preserveEditedPasswords } from '@/shared/domain/sync-accounts';
 import { parseBackup } from '@/shared/utils/backup';
@@ -849,7 +849,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const [firstClean, keptLocalPassword] = preserveEditedPasswords(rawClean, dataRef.current, localAccountEditsRef.current);
             applyingRemoteRef.current = true;
             setData(firstClean);
-            cloudMetaRef.current = { ...cloudMetaRef.current, revision: got.snapshot.revision, dirty: keptLocalPassword };
+            cloudMetaRef.current = { ...cloudMetaRef.current, revision: got.snapshot.revision, dirty: keptLocalPassword, seenIds: syncedIds(firstClean) };
             await saveCloudMeta(cloudMetaRef.current);
             return keptLocalPassword
               ? 'اطلاعات از سرور دریافت شد ✓ — رمز جدیدِ این دستگاه به‌زودی ارسال می‌شود.'
@@ -872,7 +872,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             clean.payments = clean.payments.map((pay) => ({ ...pay, syncedAt: pay.syncedAt ?? new Date().toISOString() }));
             applyingRemoteRef.current = true;
             setData(clean);
-            cloudMetaRef.current = { ...cloudMetaRef.current, revision: plan.server.revision, dirty: false };
+            cloudMetaRef.current = { ...cloudMetaRef.current, revision: plan.server.revision, dirty: false, seenIds: syncedIds(clean) };
             await saveCloudMeta(cloudMetaRef.current);
             return 'اطلاعات از سرور دریافت شد ✓';
           }
@@ -889,14 +889,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
               return 'پشتیبانِ نسخهٔ سرور ذخیره نشد — برای اینکه چیزی از دست نرود، بازنویسی انجام نشد. فضای ذخیرهٔ دستگاه را خالی کنید و دوباره «بروزرسانی اطلاعات» را بزنید.';
             }
           }
-          const sent = dataRef.current;
+          const isMember = got.snapshot.role === 'member';
+          let sent = dataRef.current;
+          if (plan.action === 'force-push' && !isMember) {
+            const serverDoc = sanitizeAppData(plan.server.data);
+            if (serverDoc) {
+              const seenIds = cloudMetaRef.current.seenIds;
+              sent = mergeServerAdditions(sent, serverDoc, seenIds);
+              if (sent !== dataRef.current) setData((prev) => mergeServerAdditions(prev, serverDoc, seenIds));
+            }
+          }
           const posted = await transport.post({ ...sent, fundSummary: fundSummaryOf(sent) }, plan.baseRevision);
           if (!posted.ok) {
             return posted.error === 'conflict'
               ? 'برخورد نسخه — چند لحظه بعد دوباره «بروزرسانی اطلاعات» را بزنید.'
               : `ارسال به سرور نشد (${posted.error}).`;
           }
-          cloudMetaRef.current = { ...cloudMetaRef.current, revision: posted.revision, dirty: false };
+          // سرور دادهٔ عضو را با دادهٔ کل صندوق ادغام می‌کند؛ یک نسخه عقب می‌مانیم تا نوبت بعد نتیجهٔ ادغام دریافت شود
+          cloudMetaRef.current = { ...cloudMetaRef.current, revision: isMember ? Math.max(0, posted.revision - 1) : posted.revision, dirty: false, seenIds: syncedIds(sent) };
           // تغییری که حین ارسال ثبت شده هنوز به سرور نرفته؛ «ارسال‌نشده» می‌ماند تا نوبت بعد
           const changedMeanwhile = dataRef.current !== sent;
           if (changedMeanwhile) cloudMetaRef.current = { ...cloudMetaRef.current, dirty: true };

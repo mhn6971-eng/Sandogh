@@ -81,3 +81,20 @@ test('merge.ts and index.ts keep identical rule code', () => {
   const body = pick(m).replace(/export /g, '');
   assert.ok(i.includes(body.trim()), 'index.ts must contain the same merge code as merge.ts');
 });
+
+test('member can only add their own loan request, always pending', () => {
+  const s = { ...server(), loanRequests: [{ id: 'r1', memberId: 'm1', status: 'rejected', reason: 'x' }] };
+  const client = {
+    ...s,
+    loanRequests: [
+      { id: 'r1', memberId: 'm1', status: 'approved', reason: null },
+      { id: 'r2', memberId: 'm1', status: 'approved', reason: null },
+      { id: 'r3', memberId: 'm2', status: 'pending', reason: null },
+    ],
+  };
+  const out = mergeForMember(s, client, 'N001')!;
+  assert.deepEqual(
+    out.loanRequests.map((r: any) => [r.id, r.status]),
+    [['r2', 'pending'], ['r1', 'rejected']],
+  );
+});

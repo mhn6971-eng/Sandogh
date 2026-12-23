@@ -15,21 +15,19 @@ import { MonthYearPicker } from '@/shared/components/month-year-picker';
 import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AmountText, AppButton, Card, EmptyState, Money, SectionTitle, TableHead, ZebraRow } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, SendPdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SummaryTable, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { useToday } from '@/shared/utils/clock';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { ERA_START, perSharePosition, perSharePositionFromSummary, installmentStates, isLoanPlanned, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberTotalDeposits, profitOfShares, DUE_STATUS_LABELS, type MemberMonthRow } from '@/shared/domain/calc';
+import { contractualProfitOf, ERA_START, perSharePosition, perSharePositionFromSummary, isLoanPlanned, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberTotalDeposits, profitOfShares, type MemberMonthRow } from '@/shared/domain/calc';
 import { overdueLabel, overdueText } from '@/shared/components/overdue-text';
 import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/domain/ledger';
-import { downloadExcel } from '@/shared/utils/excel';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { formatNumber, formatRial, formatRialOnly, toFaDigits } from '@/shared/utils/format';
-import { alertDialog } from '@/shared/utils/dialog';
-import { formatJalaliShort, isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
+import { formatRialOnly, toFaDigits } from '@/shared/utils/format';
+import { isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
   return (
@@ -94,11 +92,10 @@ function RowsTable({ rows }: { rows: MemberMonthRow[] }) {
 export default function MemberReportScreen() {
   const { data } = useApp();
   const { user } = useAuth();
+  const isMember = user?.role === 'member';
   const theme = useTheme();
   const exportRef = useExportRef();
   const closureRef = useExportRef();
-  const slipRef = useExportRef();
-  const [slipOpen, setSlipOpen] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [year, setYear] = useState<number>(() => isoToJalali(todayISO()).jy);
@@ -122,9 +119,6 @@ export default function MemberReportScreen() {
         : perSharePosition(data, year, month),
     [data, year, month, user?.role],
   );
-  // خلاصهٔ صندوق هنوز از حسابدار نرسیده: ارزش و سود نمایش داده نمی‌شود (نه صفر)
-  const memberWaiting = user?.role === 'member' && data.fundSummary?.surplus === undefined;
-  const shareMoney = (v: number, strong = false) => (memberWaiting ? WAITING : moneyBoth(v, strong));
   // برای عددهای بلند: خط اول تومان با کلمات (خوانا)، خط دوم ریال
   // ترتیب مثل بقیهٔ برنامه: اول ریال (درشت)، زیرش تومان
   // همان قالب Money بقیهٔ برنامه (ریال درشت + تومان ریز و کم‌رنگ) — یکسان با کارت «هر سهم» صفحهٔ موجودی
@@ -133,13 +127,25 @@ export default function MemberReportScreen() {
   );
   /** سه کارت پروندهٔ عضو — واریزی واقعی، سود به نسبت سهم، و جمع آن دو */
   const totalDeposits = report ? memberTotalDeposits(data, report.member) : 0;
-  const memberProfit = memberWaiting || !report ? null : profitOfShares(perShare.surplus, perShare.totalShares, report.member.shares);
+  // شیت ۰۷: کل سود قراردادی وام‌ها × سهم عضو ÷ کل سهم‌ها. عضو، کل سود را از خلاصهٔ صندوق می‌گیرد (فقط وام‌های خودش را دارد)
+  const contractualProfit = user?.role === 'member' ? data.fundSummary?.contractualProfit : contractualProfitOf(data);
+  const memberProfit = contractualProfit === undefined || !report ? null : profitOfShares(contractualProfit, perShare.totalShares, report.member.shares);
   const memberTotal = memberProfit === null ? null : totalDeposits + memberProfit;
   const fileCards: { label: string; value: number | null; strong?: boolean }[] = [
-    { label: 'کل واریزی‌های ثبت‌شدهٔ عضو، بدون محدودیت تاریخ', value: totalDeposits },
-    { label: 'سود محاسباتی تعلق‌گرفته به عضو بر اساس تعداد سهم', value: memberProfit },
-    { label: 'جمع واریزی‌ها و سود عضو', value: memberTotal, strong: true },
+    { label: 'جمع واریزی عضو', value: totalDeposits },
+    { label: 'سهم سود قراردادی', value: memberProfit },
+    { label: 'ارزش سهم (واریزی + سود)', value: memberTotal, strong: true },
   ];
+  // همهٔ وام‌های عضو؛ «باز» یعنی هنوز بدهی دارد
+  const loanRows = report
+    ? memberLoanHistory(data, report.member.username).map((loan) => {
+        const schedule = loanSchedule(loan, year, month, today);
+        const active = (loan.status ?? 'active') === 'active';
+        const planned = isLoanPlanned(loan);
+        return { loan, schedule, open: active && !planned && schedule.remainingTotal > 0, state: planned ? 'برنامه‌ریزی‌شده' : loan.status === 'cancelled' ? 'فسخ‌شده' : 'تسویه‌شده' };
+      })
+    : [];
+  const loanTotals = loanRows.filter((r) => r.open).reduce((sum, r) => ({ debt: sum.debt + r.schedule.remainingTotal, overdue: sum.overdue + r.schedule.overdueAmount }), { debt: 0, overdue: 0 });
   const ledger: LedgerReport | null = useMemo(
     () => (report ? memberLedger(data, report.member, today) : null),
     [data, report, today],
@@ -151,7 +157,6 @@ export default function MemberReportScreen() {
   const [txMonth, setTxMonth] = useState<number>(() => ledgerGroups[ledgerGroups.length - 1]?.month ?? ERA_START.month);
   const [txOnlyMonth, setTxOnlyMonth] = useState<boolean>(false);
   const shownLedgerGroups = txOnlyMonth ? ledgerGroups.filter((g) => g.year === txYear && g.month === txMonth) : ledgerGroups;
-  const shownLedgerRows = shownLedgerGroups.flatMap((g) => g.rows);
 
   /** جریمهٔ دیرکرد اقساط این عضو — اطلاع به عضو */
   const memberPenalty = useMemo(() => {
@@ -165,285 +170,74 @@ export default function MemberReportScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHeader
-          title="گزارش هر عضو"
-          subtitle="واریزی‌ها، کسری‌ها و سود محاسباتی (جدا از هم)"
-        >
+        <ScreenHeader title={isMember ? 'حساب من' : 'گزارش عضو'} subtitle={report ? `${report.member.fullName} · ${toFaDigits(report.member.shares)} سهم · کد ${report.member.code}` : 'یک عضو را انتخاب کنید'}>
           <View style={styles.headerButtons}>
             <SyncButton />
-            <PdfButton
-              captureRef={exportRef}
-              label="PDF گزارش عضو"
-              filename={`sandogh-member-${selectedId ?? 'none'}.pdf`}
-              guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.\n\nاول از فهرست پایین، روی اسم عضو بزنید؛ بعد دوباره PDF بگیرید.'}
-            />
-            <SendPdfButton
-              captureRef={exportRef}
-              filename={`sandogh-member-${selectedId ?? 'none'}.pdf`}
-              guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.\n\nاول از فهرست پایین، روی اسم عضو بزنید؛ بعد دوباره PDF بگیرید.'}
-            />
-            <PdfButton
-              captureRef={closureRef}
-              label="📄 صورت‌حساب پایان عضویت"
-              filename={`sandogh-settlement-${selectedId ?? 'none'}.pdf`}
-              guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.\n\nاول از فهرست پایین، روی اسم عضو بزنید؛ بعد دوباره PDF بگیرید.'}
-            />
-            <AppButton label="🧾 کارنامهٔ ماهانه" variant="ghost" onPress={() => setSlipOpen(true)} />
+            {report ? <PdfButton captureRef={exportRef} label="چاپ / PDF" filename={`sandogh-member-${selectedId}.pdf`} /> : null}
           </View>
         </ScreenHeader>
 
-        {!report ? (
-          <ThemedText type="smallBold" themeColor="warning">
-            ☝ برای دیدن گزارش و گرفتن PDF، اول از فهرست پایین، روی اسم عضو بزنید.
-          </ThemedText>
-        ) : null}
-        <Modal visible={slipOpen} animationType="slide" onRequestClose={() => setSlipOpen(false)}>
-          <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: Spacing.two,
-                padding: Spacing.three,
-                backgroundColor: theme.backgroundElement,
-                borderBottomWidth: 1,
-                borderBottomColor: theme.border,
-              }}
-            >
-              <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
-                🧾 {report ? `${report.member.fullName} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}` : 'کارنامهٔ ماهانه'}
-              </ThemedText>
-              <AppButton label="بستن ✕" variant="secondary" onPress={() => setSlipOpen(false)} />
-            </View>
-            <ScrollView contentContainerStyle={{ padding: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.six }}>
-              {report ? (
-                <View style={{ gap: Spacing.two, backgroundColor: theme.backgroundElement, borderRadius: 12, padding: Spacing.three }}>
-                  <SectionTitle>🧾 کارنامهٔ ماهانه — {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</SectionTitle>
-                  <ThemedText type="smallBold">
-                    {report.member.fullName} — کد عضو: {report.member.code} · {toFaDigits(report.member.shares)} سهم
-                  </ThemedText>
-                  <InfoRow label="مبلغ مقرر این ماه" value=<Money value={report.selectedDue} /> />
-                  <InfoRow label="واریزی تأییدشدهٔ این ماه" value=<Money value={report.selectedPaid} /> />
-                  <InfoRow label="در انتظار تأیید" value=<Money value={report.selectedPending} /> tone={theme.warning} />
-                  <InfoRow label="کسری ماهِ سررسیدشده" value=<Money value={report.selectedShortage} /> tone={theme.danger} />
-                  <View style={{ alignItems: 'flex-start' }}>
-                    <StatusPill status={report.selectedStatus} />
-                  </View>
-                  {fileCards.map((c) => (
-                    <InfoRow key={c.label} label={c.label} value={c.value === null ? WAITING : moneyBoth(c.value)} strong={c.strong} />
-                  ))}
-                  <ThemedText type="small" themeColor="textSecondary">
-                    تاریخ صدور: {formatJalaliShort(todayISO())} · صندوق قرض‌الحسنه شب‌زنده‌داران
-                  </ThemedText>
-                </View>
-              ) : (
-                <ThemedText type="smallBold" themeColor="warning">
-                  ☝ اول از فهرست پایین، روی اسم عضو بزنید.
-                </ThemedText>
-              )}
-              <View style={{ flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two, width: '100%', flexWrap: 'wrap' }}>
-                <AppButton
-                  label="📋 کپی متن کارنامه"
-                  onPress={() => {
-                    if (!report) return;
-                    const text =
-                      `کارنامهٔ ${report.member.fullName} — ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}\n` +
-                      `مقرر ماه: ${formatRial(report.selectedDue)}\n` +
-                      `واریزی تأییدشده: ${formatRial(report.selectedPaid)}\n` +
-                      `وضعیت: ${DUE_STATUS_LABELS[report.selectedStatus]}\n` +
-                      fileCards.map((c) => `${c.label}: ${c.value === null ? WAITING : formatRial(c.value)}`).join('\n');
-                    void navigator.clipboard?.writeText(text);
-                    alertDialog('کپی شد ✓', 'متن کارنامه کپی شد؛ می‌توانید در پیام‌رسان بفرستید.');
-                  }}
-                />
-                <PdfButton
-                  captureRef={slipRef}
-                  label="🖨 چاپ / PDF"
-                  filename={`sandogh-slip-${selectedId ?? 'none'}.pdf`}
-                  guardMessage={report ? undefined : 'هنوز عضوی انتخاب نشده است.'}
-                />
-                <AppButton label="بستن" variant="secondary" onPress={() => setSlipOpen(false)} />
-              </View>
-            </ScrollView>
-          </SafeAreaView>
-        </Modal>
-
-        <MonthYearPicker
-          year={year}
-          month={month}
-          onChange={(y, m) => {
-            setYear(y);
-            setMonth(m);
-          }}
-        />
-        {user?.role === 'member' ? null : <MemberPicker members={data.members} selectedId={memberId} onSelect={setMemberId} />}
-
-        {report ? (
-          <Card style={{ gap: Spacing.one }}>
-            <ThemedText type="smallBold">
-              نام: {report.member.fullName} — نام کاربری: {report.member.username}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {toFaDigits(report.member.shares)} سهم · کد عضو: {report.member.code}
-            </ThemedText>
-          </Card>
-        ) : null}
+        {isMember ? null : <MemberPicker members={data.members} selectedId={memberId} onSelect={setMemberId} />}
 
         {!report ? (
           <EmptyState title="عضوی انتخاب نشده" message="یک عضو را انتخاب کنید تا گزارش دقیق او نمایش داده شود." />
         ) : (
           <View style={{ gap: Spacing.three }}>
-            {fileCards.map((c) => (
-              <Card key={c.label} style={{ gap: Spacing.one }}>
-                <ThemedText type="smallBold" themeColor="textSecondary">{c.label}</ThemedText>
-                {c.value === null ? <ThemedText type="smallBold">{WAITING}</ThemedText> : moneyBoth(c.value, c.strong)}
-              </Card>
-            ))}
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>👤 هر سهم تا {JALALI_MONTHS[month - 1]} {toFaDigits(year)}</SectionTitle>
-              <InfoRow label="تعداد سهم فعال صندوق" value={`${toFaDigits(perShare.totalShares)} سهم (${toFaDigits(perShare.activeMembers)} عضو)`} />
-              <InfoRow label="مقرر تجمعی هر سهم" value={moneyBoth(perShare.contrib)} />
-              <InfoRow label="سود محاسباتی هر سهم" value={shareMoney(perShare.netProfit)} />
-              <ThemedText type="small" themeColor="textSecondary">
-                سود محاسباتی = (نقد + طلب اقساط − کل واریزی اعضا) ÷ سهم‌ها. بخش زیادی از آن هنوز وصول نشده و نقدِ قابل برداشت نیست.
-              </ThemedText>
+              {fileCards.map((c) => (
+                <InfoRow key={c.label} label={c.label} value={c.value === null ? WAITING : moneyBoth(c.value)} strong={c.strong} tone={c.strong ? theme.primary : undefined} />
+              ))}
+              <InfoRow label="ماندهٔ بدهی وام‌ها" value=<Money value={loanTotals.debt} /> />
+              {loanTotals.overdue > 0 ? <InfoRow label="معوق تا امروز" value=<Money value={loanTotals.overdue} /> tone={theme.danger} /> : null}
+              {memberPenalty > 0 ? <InfoRow label="جریمهٔ دیرکرد" value=<Money value={memberPenalty} /> tone={theme.warning} /> : null}
             </Card>
 
             <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>📖 تراکنش‌ها و وضعیت عضو</SectionTitle>
-              {ledger ? (
-                <>
-                  <InfoRow label="واریزهای در انتظار بررسی" value=<Money value={ledger.totals.pending} /> tone={theme.warning} />
-                  <InfoRow label="جمع کسری ماه‌ها" value=<Money value={ledger.totals.shortages} /> tone={theme.danger} />
-                  <View style={{ flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' }}>
-                    <AppButton label="📖 مشاهدهٔ همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
-                    <AppButton
-                      label="📊 خروجی اکسل"
-                      variant="ghost"
-                      onPress={() =>
-                        downloadExcel(`sandogh-ledger-${ledger.member.username}`, [
-                          {
-                            title: `تاریخچهٔ تراکنش‌ها — ${ledger.member.fullName}`,
-                            headers: ['تاریخ', 'شرح', 'مبلغ (ریال)', 'اثر در مانده', 'مانده (ریال)', 'وضعیت'],
-                            rows: shownLedgerRows.map((r) => [
-                              r.dateLabel,
-                              r.label,
-                              String(r.amount),
-                              String(r.balanceDelta),
-                              String(r.balanceAfter),
-                              r.status,
-                            ]),
-                          },
-                        ])
-                      }
-                    />
-                  </View>
-                </>
-              ) : null}
-            </Card>
-
-            <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>خلاصهٔ ماه انتخابی</SectionTitle>
-              <InfoRow label="مبلغ مقرر ماه" value=<Money value={report.selectedDue} /> />
-              <InfoRow label="واریزی تأییدشدهٔ ماه" value=<Money value={report.selectedPaid} /> />
-              <InfoRow label="در انتظار تأیید (همان ماه)" value=<Money value={report.selectedPending} /> tone={theme.warning} />
-              <InfoRow label="کسری ماهِ سررسیدشده" value=<Money value={report.selectedShortage} /> tone={theme.danger} />
-              <View style={{ marginTop: Spacing.one, alignItems: 'flex-start' }}>
+              <SectionTitle>
+                واریز {JALALI_MONTHS[month - 1]} {toFaDigits(year)}
+              </SectionTitle>
+              <InfoRow label="مقرر" value=<Money value={report.selectedDue} /> />
+              <InfoRow label="واریزشده" value=<Money value={report.selectedPaid} /> />
+              {report.selectedPending > 0 ? <InfoRow label="در انتظار تأیید" value=<Money value={report.selectedPending} /> tone={theme.warning} /> : null}
+              <View style={{ alignItems: 'flex-start' }}>
                 <StatusPill status={report.selectedStatus} />
               </View>
+              <MonthYearPicker
+                year={year}
+                month={month}
+                onChange={(y, m) => {
+                  setYear(y);
+                  setMonth(m);
+                }}
+              />
             </Card>
 
-            {memberPenalty > 0 ? (
-              <Card style={{ gap: Spacing.one, borderWidth: 2, borderColor: theme.warning }}>
-                <SectionTitle>⚠ جریمهٔ دیرکرد اقساط</SectionTitle>
-                <ThemedText type="small">
-                  به‌دلیل تأخیر در پرداخت اقساط، جریمهٔ دیرکرد <Money value={memberPenalty} /> محاسبه شده است. برای جلوگیری از افزایش
-                  جریمه، اقساط معوق را پرداخت کنید.
-                </ThemedText>
+            {loanRows.length > 0 ? (
+              <Card style={{ gap: Spacing.two }}>
+                <SectionTitle>وام‌ها</SectionTitle>
+                {loanRows.map(({ loan, schedule, open, state }) => (
+                  <View key={loan.id} style={{ gap: 2 }}>
+                    <InfoRow label={`${loan.id} — ${toFaDigits(loan.paidInstallments)} از ${toFaDigits(loan.installments)} قسط`} value={open ? <Money value={schedule.remainingTotal} /> : state} strong />
+                    {open ? <InfoRow label="هر قسط" value=<Money value={Math.round(loanInstallment(loan))} /> /> : null}
+                    {open
+                      ? schedule.overdueRows.map((o) => (
+                          <ThemedText key={o.n} type="small" style={{ color: theme.danger }}>
+                            {overdueText(loan.id, o)}
+                          </ThemedText>
+                        ))
+                      : null}
+                  </View>
+                ))}
               </Card>
             ) : null}
 
-            {/* پنجرهٔ واحد وام‌ها — فعال + تسویه‌شده/فسخ‌شده با جزئیات کامل (دستور: یکجا، نه چند بار) */}
-            <Card style={{ gap: Spacing.two }}>
-              <SectionTitle>وام‌های دریافتی (بدهی به صندوق)</SectionTitle>
-              {(() => {
-                const loans = memberLoanHistory(data, report.member.username);
-                if (loans.length === 0) {
-                  return (
-                    <ThemedText type="small" themeColor="textSecondary">
-                      وامی ثبت نشده است.
-                    </ThemedText>
-                  );
-                }
-                let overdueTotal = 0;
-                const rows = loans.map((l) => {
-                  const s = loanSchedule(l, year, month, today);
-                  const active = (l.status ?? 'active') === 'active';
-                  // پرداختی = جمع واقعی قسط‌های قبلی و وصول‌ها (پرداخت جزئی هم حساب می‌شود)
-                  const paidAmount = installmentStates(l, data.installmentReceipts).reduce((sum, st) => sum + st.amount - st.remaining, 0);
-                  if (active) overdueTotal += s.overdueAmount;
-                  return { l, s, active, paidAmount };
-                });
-                const widths = [1.1, 1.5, 1.2, 1.3, 1, 1.5, 1.2, 1.2];
-                const cell = (w: number, text: string, color?: string, bold = false) => (
-                  <View style={{ flex: w }}>
-                    <ThemedText type={bold ? 'smallBold' : 'small'} style={color ? { color } : undefined}>
-                      {text}
-                    </ThemedText>
-                  </View>
-                );
-                return (
-                  <>
-                    <ScrollView horizontal showsHorizontalScrollIndicator>
-                      <View style={{ minWidth: 900 }}>
-                        <TableHead
-                          cells={['وام', 'اصل + سود (ریال)', 'مبلغ قسط (ریال)', 'پرداخت‌شده (ریال)', 'اقساط', 'بدهی مانده (ریال)', 'معوق (ریال)', 'وضعیت']}
-                          widths={widths}
-                        />
-                        {rows.map(({ l, s, active, paidAmount }, i) => {
-                          const statusLabel = isLoanPlanned(l) ? 'برنامه‌ریزی‌شده' : active && s.remainingTotal <= 0 ? 'تسویه‌شده' : active ? 'فعال' : l.status === 'settled' ? 'تسویه‌شده' : 'فسخ‌شده';
-                          const statusColor = active ? theme.primary : l.status === 'settled' ? theme.success : theme.danger;
-                          return (
-                            <ZebraRow key={l.id} index={i}>
-                              {cell(widths[0], l.id, undefined, true)}
-                              {cell(widths[1], `${formatNumber(l.principal)} + ${formatNumber(l.profit)}`)}
-                              {cell(widths[2], formatNumber(Math.round(loanInstallment(l))))}
-                              {cell(widths[3], formatNumber(paidAmount))}
-                              {cell(widths[4], `${toFaDigits(l.paidInstallments)} از ${toFaDigits(l.installments)}`)}
-                              {cell(
-                                widths[5],
-                                formatNumber(active ? s.remainingTotal : 0),
-                                active && s.remainingTotal > 0 ? theme.danger : theme.success,
-                                active,
-                              )}
-                              {cell(widths[6], formatNumber(active ? s.overdueAmount : 0), active && s.overdueAmount > 0 ? theme.danger : undefined)}
-                              {cell(widths[7], statusLabel, statusColor, true)}
-                            </ZebraRow>
-                          );
-                        })}
-                      </View>
-                    </ScrollView>
-                    {overdueTotal > 0 ? (
-                      <InfoRow label="معوق تا امروز" value=<Money value={overdueTotal} /> tone={theme.danger} />
-                    ) : null}
-                    {rows.flatMap(({ l, s, active }) =>
-                      active
-                        ? s.overdueRows.map((o) => (
-                            <ThemedText key={`${l.id}-${o.n}`} type="small" style={{ color: theme.danger }}>
-                              {overdueText(l.id, o)}
-                            </ThemedText>
-                          ))
-                        : [],
-                    )}
-                    <ThemedText type="small" themeColor="textSecondary">
-                      وام‌های تسویه‌شده/فسخ‌شده حذف نمی‌شوند و برای همیشه در سابقه می‌مانند.
-                    </ThemedText>
-                  </>
-                );
-              })()}
-            </Card>
-
-            <AppButton label="📄 ریز واریزهای ماهانه (صفحهٔ جدا)" onPress={() => setRowsOpen(true)} />
+            <View style={{ flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' }}>
+              <AppButton label="ریز واریزها" variant="secondary" onPress={() => setRowsOpen(true)} />
+              <AppButton label="همهٔ تراکنش‌ها" variant="secondary" onPress={() => setLedgerOpen(true)} />
+              {user?.role === 'accountant' ? (
+                <PdfButton captureRef={closureRef} label="صورت‌حساب پایان عضویت" filename={`sandogh-settlement-${selectedId}.pdf`} />
+              ) : null}
+            </View>
           </View>
         )}
 
@@ -458,8 +252,8 @@ export default function MemberReportScreen() {
               <SummaryTable
                 rows={[
                   ...fileCards.map((c) => ({ label: c.label, value: c.value === null ? WAITING : moneyBoth(c.value), strong: c.strong })),
-                  { label: 'مقرر تجمعی هر سهم', value: moneyBoth(perShare.contrib) },
-                  { label: 'سود محاسباتی هر سهم', value: shareMoney(perShare.netProfit) },
+                  { label: 'ماندهٔ بدهی وام‌ها', value: moneyBoth(loanTotals.debt) },
+                  { label: 'معوق تا امروز', value: moneyBoth(loanTotals.overdue) },
                 ]}
               />
               <SectionTitle>ریز واریزهای ماهانه</SectionTitle>
@@ -498,30 +292,6 @@ export default function MemberReportScreen() {
           ) : null}
         </View>
 
-        {/* ناحیهٔ خروجی «کارنامهٔ ماهانه» — بیرون از صفحه (الگوی ثابت خروجی‌ها؛ عکس از داخل مودال سفید می‌شد) */}
-        <View ref={slipRef} style={styles.exportArea} collapsable={false}>
-          <ExportHeader
-            title={`کارنامهٔ ماهانه — ${report?.member.fullName ?? ''}`}
-            subtitle={`ماه ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)} · کد عضو: ${report?.member.code ?? ''} · ${toFaDigits(report?.member.shares ?? 0)} سهم`}
-          />
-          {report ? (
-            <View style={{ gap: Spacing.two, marginTop: Spacing.three }}>
-              <SummaryTable
-                rows={[
-                  { label: 'مبلغ مقرر این ماه', value: <Money value={report.selectedDue} /> },
-                  { label: 'واریزی تأییدشدهٔ این ماه', value: <Money value={report.selectedPaid} /> },
-                  { label: 'در انتظار تأیید', value: <Money value={report.selectedPending} /> },
-                  { label: 'کسری ماهِ سررسیدشده', value: <Money value={report.selectedShortage} /> },
-                  { label: 'وضعیت', value: DUE_STATUS_LABELS[report.selectedStatus] },
-                  ...fileCards.map((c) => ({ label: c.label, value: c.value === null ? WAITING : moneyBoth(c.value), strong: c.strong })),
-                ]}
-              />
-              <ThemedText type="small" themeColor="textSecondary">
-                صندوق قرض‌الحسنه شب‌زنده‌داران
-              </ThemedText>
-            </View>
-          ) : null}
-        </View>
 
         {/* ناحیهٔ خروجی «صورت‌حساب پایان عضویت» — تسویهٔ عضو با صندوق */}
         <View ref={closureRef} style={styles.exportArea} collapsable={false}>

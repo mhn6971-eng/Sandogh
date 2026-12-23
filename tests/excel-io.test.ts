@@ -54,7 +54,7 @@ const fund = (): AppData => {
     loans: [
       loan('وام-01', { borrowerName: 'عضو N001', memberUsername: 'N001', borrowerType: 'member' }),
       loan('وام-02', { paidInstallments: 0, disbursedAt: iso(1405, 8, 30) }),
-      loan('وام-03', { paidInstallments: 0, disbursedAt: iso(1405, 10, 5) }),
+      loan('وام-03', { paidInstallments: 0, disbursedAt: iso(1405, 10, 5), disbursement: 'planned' }),
     ],
     installmentReceipts: [receipt('وام-01', 2, 50 * M, iso(1405, 9, 20))],
     expenses: [],
@@ -73,7 +73,7 @@ test('نقد، طلب، دارایی و سود: گردش تا تاریخ مبن�
   assert.equal(perSharePosition(fund(), 1405, 10, TODAY).netProfit, profitOfShares(pos.surplus, 3, 1));
 });
 
-test('هزینه و وام پرداخت‌شدهٔ بعد از تاریخ مبنا یک بار کم می‌شوند؛ رسیدن تاریخ وام به‌تنهایی پرداخت نیست', () => {
+test('هزینه و وام پرداخت‌شدهٔ بعد از تاریخ مبنا یک بار کم می‌شوند؛ وام «برنامه‌ریزی‌شده» پرداخت نیست', () => {
   const d = fund();
   d.expenses = [{ id: 'e1', title: 'هزینه', amount: 10 * M, category: '', date: iso(1405, 9, 26), trackingNumber: null, receiptImage: null, notes: '' }];
   assert.equal(fundPosition(d, TODAY).cash, 530 * M);
@@ -184,4 +184,28 @@ test('درون‌ریزی: ردیف خراب با نشانی دقیق رد می�
   const broken = parseFundWorkbook(readXlsx(writeXlsx([{ name: 'شیت دیگر', rows: [['x']] }], '')));
   assert.equal(broken.issues.filter((i) => i.level === 'error').length, 7);
   assert.throws(() => readXlsx(new Uint8Array([1, 2, 3])));
+});
+
+test('مثل اکسل: وامی که در فایل ثبت شده حتی با تاریخ آینده پرداخت‌شده است و در نقد و طلب می‌آید', () => {
+  const d = fund();
+  d.loans = d.loans.map((l) => (l.id === 'وام-03' ? { ...l, disbursement: undefined } : l));
+  const pos = fundPosition(d, TODAY);
+  assert.equal(pos.cash, 540 * M - 1000 * M);
+  assert.equal(pos.receivables, 9 * 120 * M - 50 * M + 2 * 1200 * M);
+});
+
+test('«دقیقاً مثل اکسل»: موردی که در فایل نیست حذف می‌شود و واریز در انتظار اعضا می‌ماند', () => {
+  const file = fund();
+  const app = fund();
+  app.installmentReceipts = [...app.installmentReceipts, receipt('وام-01', 3, 20 * M, iso(1405, 10, 1), 'OLD')];
+  app.expenses = [{ id: 'e1', title: 'هزینه', amount: 10 * M, category: '', date: iso(1405, 9, 26), trackingNumber: null, receiptImage: null, notes: '' }];
+  app.payments = [...app.payments, { ...deposit('N001', 10, 80 * M, null), review: 'pending' }];
+  const draft = roundTrip(file);
+  const keep = planImport(app, draft, TODAY, ALL).next;
+  assert.equal(keep.installmentReceipts.length, 2, 'بدون این گزینه چیزی حذف نمی‌شود');
+  const next = planImport(app, draft, TODAY, ALL, true).next;
+  assert.equal(next.installmentReceipts.length, 1);
+  assert.equal(next.expenses.length, 0);
+  assert.equal(next.payments.filter((p) => p.review === 'pending').length, 1);
+  assert.deepEqual(fundPosition(next, TODAY), fundPosition(file, TODAY));
 });
