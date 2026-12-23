@@ -22,6 +22,7 @@ import type { UserRole } from '@/shared/domain/types';
 const TAB_ORDER: { name: string; label: string; icon: string; badge?: 'pending' | 'messages'; roles: UserRole[] }[] = [
   { name: 'payments', label: 'واریزها', icon: '💰', badge: 'pending', roles: ['accountant', 'manager'] },
   { name: 'loans', label: 'وام‌ها', icon: '🏦', roles: ['accountant', 'manager'] },
+  { name: 'fund-transactions', label: 'تراکنش‌ها', icon: '🔁', roles: ['accountant', 'manager'] },
   { name: 'member-report', label: 'گزارش عضو', icon: '📋', roles: ['accountant', 'manager'] },
   { name: 'balance', label: 'موجودی', icon: '📈', roles: ['accountant', 'manager'] },
   { name: 'settings', label: 'تنظیمات', icon: '⚙️', badge: 'messages', roles: ['accountant', 'manager'] },
@@ -92,7 +93,8 @@ export function AppTabBar({ state, insets }: BottomTabBarProps) {
               </View>
               <ThemedText
                 type="smallBold"
-                style={{ color: focused ? theme.primary : theme.textSecondary, textAlign: 'center' }}>
+                numberOfLines={1}
+                style={{ fontSize: 12, color: focused ? theme.primary : theme.textSecondary, textAlign: 'center' }}>
                 {tab.label}
               </ThemedText>
             </Pressable>
@@ -108,21 +110,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    gap: Spacing.one,
+    paddingHorizontal: 2,
   },
   scrollContent: {
     flexGrow: 1,
     flexDirection: 'row',
-    gap: Spacing.one,
   },
   item: {
     flexGrow: 1,
-    minWidth: 60,
+    minWidth: 50,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.one,
+    paddingHorizontal: 2,
     borderRadius: Radius.three,
     gap: 2,
   },

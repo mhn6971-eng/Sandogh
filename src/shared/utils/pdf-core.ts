@@ -31,6 +31,7 @@ export function planSlices(
   headers: { top: number; bottom: number }[] = [],
 ): { offset: number; height: number }[] {
   const MIN_SLICE = 120;
+  const MAX_OVERRUN = 8;
   const WINDOW = pageContentPx * 0.25;
   const gaps = [...new Set(cutPoints.map((c) => Math.round(c)).filter((c) => c > 0 && c < totalHeight))].sort((a, b) => a - b);
   const slices: { offset: number; height: number }[] = [];
@@ -42,27 +43,24 @@ export function planSlices(
     const strip = headerForPage(headers, pos);
     const stripH = strip ? strip.bottom - strip.top : 0;
     const usable = Math.max(pageContentPx * 0.5, pageContentPx - stripH);
-    let ideal = Math.min(pos + usable, totalHeight);
-    // انتهای خیلی کوتاه را به همان صفحه می‌چسبانیم (صفحهٔ ۴ پیکسلی نسازیم) —
-    // اما وقتی هدر تکراری دارد، فقط اگر کل مانده در ظرفیتِ بدونِ هدر جا می‌شود ادغام کن
-    if (totalHeight - ideal > 0 && totalHeight - ideal < MIN_SLICE && (stripH === 0 || totalHeight - pos <= usable)) {
-      ideal = totalHeight;
+    // باقی‌مانده جا می‌شود (با چشم‌پوشی چند پیکسلی که در حاشیهٔ پایین می‌ماند)؛ بیشتر از آن از کاغذ بیرون می‌زد
+    if (totalHeight - pos <= usable + MAX_OVERRUN) {
+      slices.push({ offset: pos, height: totalHeight - pos });
+      break;
     }
+    const ideal = pos + usable;
 
     // نزدیک‌ترین شکاف امن به انتهای صفحه؛ اگر شکافی در پنجره نبود، برش روی خودِ ایده‌آل
     let cut = ideal;
     let bestDist = WINDOW + 1;
     for (const g of gaps) {
       if (g <= pos + MIN_SLICE) continue;
-      if (g > pos + usable) continue;
-      const d = Math.abs(g - ideal);
+      if (g > ideal) continue;
+      const d = ideal - g;
       if (d <= WINDOW && d < bestDist) {
         bestDist = d;
         cut = g;
       }
-    }
-    if (totalHeight - cut > 0 && totalHeight - cut < MIN_SLICE && (stripH === 0 || totalHeight - pos <= usable)) {
-      cut = totalHeight;
     }
 
     slices.push({ offset: pos, height: cut - pos });

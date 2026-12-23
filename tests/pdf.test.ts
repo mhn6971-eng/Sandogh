@@ -76,6 +76,9 @@ console.log('تشخیص عکس سفید و سیاه‌وسفیدسازی: ✓');
 
 {
   const two = [{ top: 100, bottom: 140 }, { top: 640, bottom: 680 }];
+  const rows = Array.from({ length: 20 }, (_, i) => (i + 1) * 40);
+  const over = planSlices(800, 738, rows);
+  check('ردیف آخر از کاغذ بیرون نمی‌زند و به صفحهٔ بعد می‌رود', over.length === 2 && over.every((s) => s.height <= 746) && over[0].height === 720);
   check('سرستون جدول ادامه‌دار تکرار می‌شود', headerForPage(two, 400)?.top === 100);
   check('شروع جدول تازه: سرستون جدول قبلی تکرار نمی‌شود', headerForPage(two, 610) === null);
 }

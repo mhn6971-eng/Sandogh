@@ -7,6 +7,7 @@ import {
   installmentStates,
   isLoanPlanned,
   loanReport,
+  overdueList,
   memberTotalDeposits,
   perSharePosition,
   profitOfShares,
@@ -208,4 +209,27 @@ test('«دقیقاً مثل اکسل»: موردی که در فایل نیست �
   assert.equal(next.expenses.length, 0);
   assert.equal(next.payments.filter((p) => p.review === 'pending').length, 1);
   assert.deepEqual(fundPosition(next, TODAY), fundPosition(file, TODAY));
+});
+
+test('معوق‌ها: فهرست جدا با قدیمی‌ترین سررسید در اول؛ جمعش با گزارش وام و شیت ۱۲ یکی است', () => {
+  const report = loanReport(withReceiptPaidCounts(fund()), 1405, 10, TODAY);
+  const rows = overdueList(report, TODAY);
+  assert.deepEqual(rows.map((r) => [r.loan.id, r.installment.n, r.installment.remaining]), [
+    ['وام-01', 2, 70 * M],
+    ['وام-02', 1, 120 * M],
+  ]);
+  assert.ok(rows[0].daysLate >= rows[1].daysLate && rows[1].daysLate > 0);
+  assert.equal(rows.reduce((s, r) => s + r.installment.remaining, 0), report.overdueTotal);
+
+  const sheets = buildFundWorkbook(fund(), TODAY);
+  assert.equal(sheets.length, 12);
+  const sheet = sheets[11];
+  assert.equal(sheet.name, '12-معوق‌ها');
+  assert.equal(sheet.rows[1][5], report.overdueTotal);
+  assert.deepEqual(sheet.rows.slice(4).map((r) => [r[2], r[3], r[8]]), rows.map((r) => [r.loan.id, r.installment.n, r.installment.remaining]));
+
+  // شیت اضافه، ورود دوبارهٔ فایل را عوض نمی‌کند
+  const withSheet = parseFundWorkbook(readXlsx(writeXlsx(sheets, '')));
+  const without = parseFundWorkbook(readXlsx(writeXlsx(sheets.slice(0, 11), '')));
+  assert.deepEqual(withSheet, without);
 });

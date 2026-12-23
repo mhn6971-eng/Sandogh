@@ -16,7 +16,7 @@ import { ScreenHeader } from '@/shared/components/screen-header';
 import { ThemedText } from '@/shared/components/themed-text';
 import { confirmDialog } from '@/shared/utils/dialog';
 import { AppButton, Card, EmptyState, Money, SectionTitle, TableHead, TextField, ZebraRow } from '@/shared/components/ui';
-import { ExportHeader, PdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
+import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { StatusPill } from '@/shared/components/status-pill';
 import { SyncBadge } from '@/shared/components/sync-badge';
 import { SyncButton } from '@/shared/components/sync-button';
@@ -137,7 +137,11 @@ export default function PaymentsScreen() {
         <ScreenHeader title="واریزها">
           <SyncButton />
           <PdfButton captureRef={exportRef} label="چاپ گزارش ماه" filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`} />
-          <PdfButton captureRef={detailRef} label="چاپ ریز واریزها" filename="sandogh-payments-detail.pdf" />
+          <SendPdfButton
+            captureRef={exportRef}
+            filename={`sandogh-monthly-${year}-${String(month).padStart(2, '0')}.pdf`}
+            caption={`صندوق شب‌زنده‌داران — واریزهای ${JALALI_MONTHS[month - 1]} ${toFaDigits(year)}`}
+          />
         </ScreenHeader>
 
         <MonthYearPicker
@@ -267,6 +271,11 @@ export default function PaymentsScreen() {
             </ScrollView>
           </SafeAreaView>
         </Modal>
+
+        <View style={styles.lockRow}>
+          <PdfButton captureRef={detailRef} label="چاپ ریز واریزها" filename="sandogh-payments-detail.pdf" />
+          <SendPdfButton captureRef={detailRef} label="ارسال ریز واریزها" filename="sandogh-payments-detail.pdf" caption="صندوق شب‌زنده‌داران — ریز واریزها" />
+        </View>
 
         {/* قفل/باز کردن ماه (مدیر/حسابدار) */}
         <View style={styles.lockRow}>

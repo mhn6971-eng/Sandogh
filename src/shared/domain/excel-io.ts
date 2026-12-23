@@ -12,6 +12,7 @@ import {
   isLoanPlanned,
   loanInstallment,
   loanReport,
+  overdueList,
   memberTotalDeposits,
   profitOfShares,
   rateOf,
@@ -614,7 +615,7 @@ export function reservedMemberCodes(members: Member[]): string[] {
   return Array.from({ length: RESERVED_UNTIL }, (_, i) => `N${String(i + 1).padStart(3, '0')}`).filter((c) => !used.has(c));
 }
 
-/** خروجی با نام و جای ستون‌های همان ۱۱ شیت؛ مقدارها محاسبه‌شده‌اند (بدون فرمول) و دوباره قابل درون‌ریزی‌اند */
+/** خروجی با نام و جای ستون‌های همان ۱۱ شیت + شیت جدای «۱۲-معوق‌ها» (درون‌ریزی آن را نمی‌خواند)؛ مقدارها محاسبه‌شده‌اند (بدون فرمول) و دوباره قابل درون‌ریزی‌اند */
 export function buildFundWorkbook(source: AppData, today: ISODate): XlsxOutSheet[] {
   const data = withReceiptPaidCounts(withStoredPaidCounts(source));
   const j = isoToJalali(today);
@@ -789,5 +790,19 @@ export function buildFundWorkbook(source: AppData, today: ISODate): XlsxOutSheet
       ['این فایل اطلاعات شخصی اعضا را دارد؛ آن را فقط برای افراد مجاز بفرستید.'],
     ],
   };
-  return [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11];
+  const overdue = overdueList(report, today);
+  const s12: XlsxOutSheet = {
+    name: '12-معوق‌ها',
+    headerRows: [4],
+    rows: [
+      title('اقساط معوق'),
+      ['تاریخ گزارش', shortDate(today), 'تعداد قسط معوق', overdue.length, 'جمع معوق (ریال)', report.overdueTotal],
+      [],
+      ['ردیف', 'نام وام‌گیرنده', 'کد وام', 'شمارهٔ قسط', 'سررسید', 'روز تأخیر', 'مبلغ قسط (ریال)', 'وصول (ریال)', 'مانده (ریال)'],
+      ...overdue.map(({ loan, installment: o, daysLate }, i): XlsxValue[] => [
+        i + 1, loan.borrowerName, loan.id, o.n, o.due ? `${o.due.jy}/${String(o.due.jm).padStart(2, '0')}/${String(o.due.jd).padStart(2, '0')}` : null, daysLate, o.amount, o.received, o.remaining,
+      ]),
+    ],
+  };
+  return [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12];
 }
