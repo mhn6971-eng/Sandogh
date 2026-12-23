@@ -19,7 +19,7 @@ import {
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { ThemedView } from '@/shared/components/themed-view';
-import { formatNumber, formatTomanHuman, normalizeDigits, parseAmount, toFaDigits } from '@/shared/utils/format';
+import { formatNumber, formatTomanHuman, hasMinus, normalizeDigits, parseSignedAmount, toFaDigits } from '@/shared/utils/format';
 import { Radius, Spacing } from '@/theme/theme';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
@@ -353,6 +353,7 @@ export function AmountField({
   value,
   onChangeText,
   unit = 'money',
+  allowNegative = false,
   ...rest
 }: TextInputProps & {
   label: string;
@@ -363,16 +364,19 @@ export function AmountField({
   onChangeText: (t: string) => void;
   /** واحد فیلد: پول (ریال + معادل تومان)، درصد (٪)، یا عدد ساده — فقط برای پول معادل تومان نشان داده می‌شود */
   unit?: 'money' | 'percent' | 'count';
+  /** علامت منفی هم پذیرفته شود (ماندهٔ بانک) */
+  allowNegative?: boolean;
 }) {
-  const raw = normalizeDigits(value).replace(/[^\d]/g, '');
-  const amount = parseAmount(raw);
-  const display = raw === '' ? '' : toFaDigits(formatNumber(Number(raw)));
+  const clean = (t: string) => (allowNegative && hasMinus(t) ? '-' : '') + normalizeDigits(t).replace(/[^\d]/g, '');
+  const raw = clean(value);
+  const amount = parseSignedAmount(raw);
+  const display = amount === null ? raw.replace('-', '−') : `${raw.startsWith('-') ? '−' : ''}${toFaDigits(formatNumber(Math.abs(amount)))}`;
   return (
     <View style={{ gap: 2 }}>
       <TextField
         label={label}
         value={display}
-        onChangeText={(t) => onChangeText(normalizeDigits(t).replace(/[^\d]/g, ''))}
+        onChangeText={(t) => onChangeText(clean(t))}
         keyboardType="numeric"
         {...rest}
         suffix={unit === 'money' ? 'ریال' : undefined}
@@ -382,7 +386,7 @@ export function AmountField({
           {`${formatNumber(Number(raw))} ٪`}
         </ThemedText>
       ) : null}
-      {unit === 'money' && raw !== '' && amount !== null ? (
+      {unit === 'money' && amount !== null && amount !== 0 ? (
         <ThemedText style={{ textAlign: 'right', fontSize: 10.5, lineHeight: 13, opacity: 0.5 }}>
           {formatTomanHuman(amount)}
         </ThemedText>

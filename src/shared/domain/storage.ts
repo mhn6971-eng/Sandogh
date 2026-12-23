@@ -351,7 +351,8 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       bankReconciled: saved.bankReconciled === true,
       basePerShareUntilAban1405: num(saved.basePerShareUntilAban1405, SETTINGS.basePerShareUntilAban1405),
       totalContractualProfit: num(saved.totalContractualProfit, SETTINGS.totalContractualProfit),
-      announcedAccountBalance: num(saved.announcedAccountBalance, SETTINGS.announcedAccountBalance),
+      // حساب می‌تواند منفی باشد
+      announcedAccountBalance: Number.isFinite(Number(saved.announcedAccountBalance ?? NaN)) ? Number(saved.announcedAccountBalance) : SETTINGS.announcedAccountBalance,
       plannedExpenseNextMonth: num(saved.plannedExpenseNextMonth, SETTINGS.plannedExpenseNextMonth),
       // طبق قرار (دستهٔ ۵۳): پیش‌فرض درصد سود همهٔ وام‌ها ۲۰٪ — مقدار قدیمیِ ۳۰ به ۲۰ مهاجرت می‌کند
       defaultLoanProfitRate:

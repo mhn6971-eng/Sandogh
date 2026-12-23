@@ -10,7 +10,7 @@ import { ThemedText } from '@/shared/components/themed-text';
 import { AmountField, AppButton } from '@/shared/components/ui';
 import { useApp } from '@/shared/domain/store';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
-import { formatRial, normalizeDigits, parseAmount } from '@/shared/utils/format';
+import { formatRial, hasMinus, parseSignedAmount } from '@/shared/utils/format';
 import { formatJalaliShort, todayISO, type ISODate } from '@/shared/utils/jalali';
 
 export function BankBalanceForm({ onSaved }: { onSaved?: () => void }) {
@@ -20,8 +20,8 @@ export function BankBalanceForm({ onSaved }: { onSaved?: () => void }) {
   const [reconciled, setReconciled] = useState(data.settings.bankReconciled === true);
 
   const save = () => {
-    const amount = parseAmount(normalizeDigits(text));
-    if (amount === null || amount < 0) return alertDialog('مبلغ نامعتبر', 'یک مبلغ ریالی معتبر وارد کنید.');
+    const amount = parseSignedAmount(text);
+    if (amount === null) return alertDialog('مبلغ نامعتبر', 'یک مبلغ ریالی معتبر وارد کنید.');
     if (!date) return alertDialog('تاریخ مبنا لازم است', 'تاریخ همان مانده را از صورت‌حساب بانک وارد کنید.');
     if (date > todayISO()) return alertDialog('تاریخ نامعتبر', 'تاریخ ماندهٔ بانک نمی‌تواند در آینده باشد.');
     confirmDialog(
@@ -37,7 +37,13 @@ export function BankBalanceForm({ onSaved }: { onSaved?: () => void }) {
 
   return (
     <>
-      <AmountField label="ماندهٔ بانک در تاریخ مبنا (ریال)" value={text} onChangeText={setText} keyboardType="number-pad" />
+      <AmountField label="ماندهٔ بانک در تاریخ مبنا (ریال)" value={text} onChangeText={setText} keyboardType="number-pad" allowNegative />
+      {/* صفحه‌کلید عددی گوشی علامت منفی ندارد */}
+      <AppButton
+        label={hasMinus(text) ? '☑ مانده منفی است' : '☐ مانده منفی است'}
+        variant="ghost"
+        onPress={() => setText((v) => (hasMinus(v) ? v.replace(/[-−–]/g, '') : `-${v}`))}
+      />
       <JalaliDatePicker label="تاریخ مبنای مانده (شمسی)" value={date} onChange={setDate} />
       <AppButton
         label={reconciled ? '☑ با صورت‌حساب بانک تطبیق شده' : '☐ هنوز با صورت‌حساب بانک تطبیق نشده'}

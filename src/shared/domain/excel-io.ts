@@ -145,12 +145,12 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
       warn: (col: string, message: string) => issues.push({ level: 'warning', where: `${sheet.name} · ${col}${row}`, text: message }),
       ok: () => ok,
       source: { sheet: sheet.name, row } as SourceRef,
-      /** عدد صحیح نامنفی؛ خالی = fallback */
-      int: (col: string, label: string, fallback: number | null = null): number => {
+      /** عدد صحیح نامنفی (مگر signed)؛ خالی = fallback */
+      int: (col: string, label: string, fallback: number | null = null, signed = false): number => {
         const raw = str(col);
         if (!raw && fallback !== null) return fallback;
-        const n = Number(raw.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[,٬\s]/g, ''));
-        if (!raw || !Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+        const n = Number(raw.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[,٬\s]/g, '').replace('−', '-'));
+        if (!raw || !Number.isFinite(n) || (n < 0 && !signed) || !Number.isInteger(n)) {
           fail(col, `${label} نامعتبر است («${raw}»).`);
           return 0;
         }
@@ -323,7 +323,7 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
   const s9 = open('09', 'A3', 'بانک');
   if (s9) {
     const row = rowReader(s9, 3);
-    const amount = row.int('C', 'ماندهٔ بانک');
+    const amount = row.int('C', 'ماندهٔ بانک', null, true);
     const date = row.date('E', 'تاریخ ماندهٔ بانک');
     if (row.ok() && date) draft.bank = { amount, date };
     else if (row.ok()) row.fail('E', 'تاریخ ماندهٔ بانک خالی است.');

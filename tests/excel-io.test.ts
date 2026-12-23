@@ -143,6 +143,13 @@ test('پشتیبان و بارگذاری: شمار اقساط دوباره شم�
 
 const roundTrip = (d: AppData) => parseFundWorkbook(readXlsx(writeXlsx(buildFundWorkbook(d, TODAY), '1405/10/02')));
 
+test('ماندهٔ منفی بانک از اکسل خوانده می‌شود', () => {
+  const d = fund();
+  const draft = roundTrip({ ...d, settings: { ...d.settings, announcedAccountBalance: -2120 * M } });
+  assert.deepEqual(draft.issues, []);
+  assert.deepEqual(draft.bank, { amount: -2120 * M, date: iso(1405, 9, 25) });
+});
+
 test('خروجی اکسل دوباره خوانده می‌شود: بدون اختلاف با برنامه و با همان عددها در دادهٔ خالی', () => {
   const d = fund();
   d.members[0] = { ...d.members[0], accountNumber: '0012', cardNumber: '6037000000000001' };

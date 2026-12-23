@@ -9,10 +9,13 @@ import { Alert, Platform, View } from 'react-native';
 
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, SectionTitle } from '@/shared/components/ui';
+import { SITE_ADDRESSES } from '@/shared/domain/mirror';
 import { Spacing } from '@/theme/theme';
 
 export const PUBLISHED_LINKS = [
-  { label: 'نسخهٔ آنلاین (سایت)', url: 'https://mhn6971-eng.github.io/Sandogh/' },
+  { label: 'سایت اصلی', url: SITE_ADDRESSES[0] },
+  { label: 'سایت پشتیبان اول', url: SITE_ADDRESSES[1] },
+  { label: 'سایت پشتیبان دوم', url: SITE_ADDRESSES[2] },
   { label: 'مخزن برنامه (GitHub)', url: 'https://github.com/mhn6971-eng/Sandogh' },
 ];
 
@@ -63,8 +66,8 @@ export function UpdateCard() {
       const linkStates = await Promise.all(
         PUBLISHED_LINKS.map(async (l) => {
           try {
-            const r = await fetch(l.url, { method: 'HEAD', cache: 'no-store' });
-            return `${r.ok ? '✅' : '⚠️'} ${l.label}`;
+            const r = await fetch(l.url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store' });
+            return `${r.ok || r.type === 'opaque' ? '✅' : '⚠️'} ${l.label}`;
           } catch {
             return `⚠️ ${l.label}`;
           }

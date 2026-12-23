@@ -63,6 +63,19 @@ export function parseAmount(value: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** علامت منفی در متن مبلغ — هر شکل خط تیره، در هر جای متن (در متن راست‌به‌چپ ممکن است آخر بیفتد) */
+export function hasMinus(value: string): boolean {
+  return /[-−–]/.test(value);
+}
+
+/** خواندن مبلغی که صفر یا منفی هم می‌شود (ماندهٔ بانک)؛ در صورت نامعتبر بودن null */
+export function parseSignedAmount(value: string): number | null {
+  const digits = normalizeDigits(value).replace(/[-−–,،٬\s]/g, '');
+  if (!/^\d+$/.test(digits)) return null;
+  const n = Number(digits);
+  return hasMinus(value) && n !== 0 ? -n : n;
+}
+
 /** خواندن عدد صحیح مثبت (تعداد سهم) */
 export function parsePositiveInt(value: string): number | null {
   const cleaned = normalizeDigits(value).replace(/[,,\s]/g, '');
