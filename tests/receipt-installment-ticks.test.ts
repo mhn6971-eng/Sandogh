@@ -12,7 +12,7 @@ const loan = {
   installments: 10,
   paidInstallments: 2,
   disbursedAt: '2026-09-16',
-  borrowerName: 'سید جواد شکرالهی',
+  borrowerName: 'وام‌گیرنده نمونه ۰۴',
   borrowerType: 'other',
   memberUsername: null,
   notes: '',

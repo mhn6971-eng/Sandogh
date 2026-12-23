@@ -6,7 +6,7 @@ import { installmentSchedule } from '../src/shared/domain/calc';
 import type { AppData, Loan } from '../src/shared/domain/types';
 
 const loan: Loan = {
-  id: 'وام-10', borrowerName: 'بهنام بیگی', borrowerType: 'member', memberUsername: 'behnam',
+  id: 'وام-10', borrowerName: 'عضو نمونه ۰۸', borrowerType: 'member', memberUsername: 'N008',
   principal: 12_000_000, profit: 0, installments: 12, disbursedAt: '2026-11-01', paidInstallments: 0, notes: '', status: 'active',
 } as never;
 

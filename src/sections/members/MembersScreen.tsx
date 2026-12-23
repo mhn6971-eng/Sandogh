@@ -179,7 +179,7 @@ export default function MembersScreen() {
                 setForm((f) => ({ ...f, fullName: t }));
                 if (formError) setFormError(null);
               }}
-              placeholder="مثلاً رضا اکبری"
+              placeholder="مثلاً علی رضایی"
             />
             <TextField
               label="نام پدر"

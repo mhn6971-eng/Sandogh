@@ -62,27 +62,27 @@ checkStr('ردیف N008 — وضعیت (واریز نکرده)', n008?.status ==
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-console.log('شیت ۰۶ «گزارش اعضا» — محمد صافی (N014) تا آذر ۱۴۰۵');
+console.log('شیت ۰۶ «گزارش اعضا» — عضو نمونه ۱۴ (N014) تا آذر ۱۴۰۵');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-const safavi = memberReport(data, 'N014', 1405, 9, '2026-12-21');
-if (!safavi) {
+const n014 = memberReport(data, 'N014', 1405, 9, '2026-12-21');
+if (!n014) {
   console.log('  ❌ عضو N014 پیدا نشد');
   failures += 1;
 } else {
-  check('H4: تعداد سهم', safavi.shareCount, 2);
-  check('B4: کل واریزی‌ها تا ماه انتخابی = H4×915M + SUMIFS', safavi.totalContributions, 1_910_000_000);
-  check('D4: سود قراردادی هر سهم = 9,438M ÷ 22', safavi.profitPerShare, 429_000_000);
-  check('F4: سود همهٔ سهم‌های عضو = D4×H4', safavi.memberProfit, 858_000_000);
-  check('B5: جمع واریزی + سود = B4+F4', safavi.combinedCalc, 2_768_000_000);
+  check('H4: تعداد سهم', n014.shareCount, 2);
+  check('B4: کل واریزی‌ها تا ماه انتخابی = H4×915M + SUMIFS', n014.totalContributions, 1_910_000_000);
+  check('D4: سود قراردادی هر سهم = 9,438M ÷ 22', n014.profitPerShare, 429_000_000);
+  check('F4: سود همهٔ سهم‌های عضو = D4×H4', n014.memberProfit, 858_000_000);
+  check('B5: جمع واریزی + سود = B4+F4', n014.combinedCalc, 2_768_000_000);
 }
-const safaviLoans = memberLoans(data, 'N014');
-check('D5: تعداد وام‌های عضو', safaviLoans.length, 4);
+const n014Loans = memberLoans(data, 'N014');
+check('D5: تعداد وام‌های عضو', n014Loans.length, 4);
 // پایان آذر = امروز ۱ دی (قاعدهٔ «معوق از روز بعد سررسید»)
 const s9 = '2026-12-22';
-const debt = safaviLoans.reduce((s, l) => s + loanSchedule(l, 1405, 9, s9).remainingTotal, 0);
-const overdue = safaviLoans.reduce((s, l) => s + loanSchedule(l, 1405, 9, s9).overdueAmount, 0);
-const future = safaviLoans.reduce((s, l) => s + Math.max(0, loanSchedule(l, 1405, 9, s9).remainingTotal - loanSchedule(l, 1405, 9, s9).overdueAmount), 0);
-const principalSum = safaviLoans.reduce((s, l) => s + l.principal, 0);
+const debt = n014Loans.reduce((s, l) => s + loanSchedule(l, 1405, 9, s9).remainingTotal, 0);
+const overdue = n014Loans.reduce((s, l) => s + loanSchedule(l, 1405, 9, s9).overdueAmount, 0);
+const future = n014Loans.reduce((s, l) => s + Math.max(0, loanSchedule(l, 1405, 9, s9).remainingTotal - loanSchedule(l, 1405, 9, s9).overdueAmount), 0);
+const principalSum = n014Loans.reduce((s, l) => s + l.principal, 0);
 check('F5: ماندهٔ بدهی وام‌ها = SUM(S)', debt, 6_524_000_000);
 check('B6: اقساط عقب‌افتاده تا روز بررسی = SUM(Q)', overdue, 504_000_000);
 check('D6: اقساط آینده = SUM(R)', future, 6_020_000_000);
@@ -220,10 +220,10 @@ const oldPay: Payment = {
   reviewedAt: null,
 };
 dataS.payments.push(oldPay);
-const safaviS = memberReport(dataS, 'N014', 1405, 9, '2026-12-21');
-check('SUMIFS: واریز آبان هم در «کل واریزی‌ها تا آذر» می‌نشیند', safaviS?.totalContributions ?? -1, 2_010_000_000);
-const safaviSDey = memberReport(dataS, 'N014', 1405, 8, '2026-12-21');
-check('SUMIFS تا ماه انتخابی = آبان: پایه + همان 100M', safaviSDey?.totalContributions ?? -1, 1_930_000_000);
+const n014S = memberReport(dataS, 'N014', 1405, 9, '2026-12-21');
+check('SUMIFS: واریز آبان هم در «کل واریزی‌ها تا آذر» می‌نشیند', n014S?.totalContributions ?? -1, 2_010_000_000);
+const n014SDey = memberReport(dataS, 'N014', 1405, 8, '2026-12-21');
+check('SUMIFS تا ماه انتخابی = آبان: پایه + همان 100M', n014SDey?.totalContributions ?? -1, 1_930_000_000);
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');

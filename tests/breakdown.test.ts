@@ -72,8 +72,8 @@ const byId = (id: string) => {
 
 // ————— پیام بله —————
 {
-  const msg = baleMessage({ memberName: 'رضا اکبری', username: 'N008', year: 1405, month: 9, amount: 880_000_000, notes: 'کارت به کارت' });
-  assert.ok(msg.includes('رضا اکبری'));
+  const msg = baleMessage({ memberName: 'عضو نمونه ۰۱', username: 'N008', year: 1405, month: 9, amount: 880_000_000, notes: 'کارت به کارت' });
+  assert.ok(msg.includes('عضو نمونه ۰۱'));
   assert.ok(msg.includes('N008'));
   assert.ok(msg.includes(formatRial(880_000_000)));
   assert.ok(msg.includes(toFaDigits(1405)));

@@ -53,13 +53,13 @@ test('گزارش: قسط ۳ روز آینده جدا می‌آید و قسط م�
 });
 
 test('گزارش: قالب جدید — شماره وام، جمع معوق در خط دوم، جداکنندهٔ بین موارد', () => {
-  const loan = { id: 'وام-03', borrowerName: 'عباس براتی', borrowerType: 'member', memberUsername: 'ali', principal: 10000000, profit: 0, installments: 12, disbursedAt: '2026-11-01', paidInstallments: 0, notes: '', status: 'active' };
-  const loan2 = { ...loan, id: 'وام-04', borrowerName: 'مسعود چاوشی' };
+  const loan = { id: 'وام-03', borrowerName: 'عضو نمونه ۰۴', borrowerType: 'member', memberUsername: 'ali', principal: 10000000, profit: 0, installments: 12, disbursedAt: '2026-11-01', paidInstallments: 0, notes: '', status: 'active' };
+  const loan2 = { ...loan, id: 'وام-04', borrowerName: 'وام‌گیرنده نمونه ۰۱' };
   const data = { members: [], payments: [], loans: [loan, loan2], installmentReceipts: [], settings: { monthlyRatePerShare: 1000, lockedMonths: [] } } as never;
   const text = buildDailyReport(data, '2026-12-28');
   assert.match(text, /🏦 اقساط معوق وام‌ها: ۲ قسط\n— جمع اقساط معوق : /);
-  assert.match(text, /۱\. عباس براتی \(شماره وام-03\)/);
-  assert.match(text, /۲\. مسعود چاوشی \(شماره وام-04\)/);
+  assert.match(text, /۱\. عضو نمونه ۰۴ \(شماره وام-03\)/);
+  assert.match(text, /۲\. وام‌گیرنده نمونه ۰۱ \(شماره وام-04\)/);
   assert.match(text, /━━━━━━━━━━━/);
   assert.match(text, /💰 واریزهای مقرر ماهیانه\nعقب‌افتاده: ۰ نفر\n— جمع کسری ۰ ریال/);
   assert.match(text, /همه واریزهای مقرر ماهیانه به‌موقع است/);

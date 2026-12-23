@@ -48,7 +48,7 @@ src/sections/             # هر صفحه یک پوشه: payments/ loans/ member
 tests/                    # ۱۹ فایل تست tsx (با tsx اجرا می‌شوند)
 scripts/                  # build-web.mjs (تزریق base و نشان نسخه به HTMLها)
 docs/                     # خروجی وب ساخته‌شده (GitHub Pages) + MASTER-PROMPT.md
-release/                  # نسخهٔ محلی حسابدار (zip) + یادداشت نسخه‌های قبلی
+release/                  # یادداشت نسخه‌های قبلی (بدون zip و بدون نام اعضا)
 ```
 
 ## ۴) توکن‌های طراحی (theme)

@@ -1,7 +1,7 @@
 /**
  * آزمون‌های محاسباتی صندوق — طبق مشخصات:
- * ۱) آذر ۱۴۰۵: ۲۲ سهم، مقرر ۸۸۰,۰۰۰,۰۰۰، واریزی ۸۴۰,۰۰۰,۰۰۰، کسری ۴۰,۰۰۰,۰۰۰ (بهنام بیگی)
- * ۲) محمد صافی: ۲ سهم، کل واریزی ۱,۹۱۰,۰۰۰,۰۰۰، سود قراردادی ۸۵۸,۰۰۰,۰۰۰، جمع ۲,۷۶۸,۰۰۰,۰۰۰
+ * ۱) آذر ۱۴۰۵: ۲۲ سهم، مقرر ۸۸۰,۰۰۰,۰۰۰، واریزی ۸۴۰,۰۰۰,۰۰۰، کسری ۴۰,۰۰۰,۰۰۰ (عضو نمونه ۰۸)
+ * ۲) عضو نمونه ۱۴: ۲ سهم، کل واریزی ۱,۹۱۰,۰۰۰,۰۰۰، سود قراردادی ۸۵۸,۰۰۰,۰۰۰، جمع ۲,۷۶۸,۰۰۰,۰۰۰
  * ۳) چرخهٔ تأیید واریز و وضعیت‌های رنگی (پرداخت/در انتظار/معوق/در حال بررسی)
  * ۴) بردارهای پذیرش تطبیق با اکسل: تعهد کل ۲۱٬۰۱۰٬۰۰۰٬۰۰۰ و پرداخت اعلامی ۲۰٬۹۷۰٬۰۰۰٬۰۰۰
  *
@@ -42,8 +42,8 @@ const shortageRows = azar.rows.filter((r) => r.shortage > 0);
 console.log(`  ${shortageRows.length === 1 ? '✅' : '❌'} اعضای دارای کسری فقط یک نفر: ${shortageRows.map((r) => r.member.fullName).join('، ') || '—'}`);
 if (shortageRows.length !== 1) failures += 1;
 if (shortageRows[0]) {
-  check('کسری بهنام بیگی', shortageRows[0].shortage, 40_000_000);
-  const okStatus = shortageRows[0].member.fullName === 'بهنام بیگی' && shortageRows[0].status === 'awaiting';
+  check('کسری عضو نمونه ۰۸', shortageRows[0].shortage, 40_000_000);
+  const okStatus = shortageRows[0].member.fullName === 'عضو نمونه ۰۸' && shortageRows[0].status === 'awaiting';
   console.log(`  ${okStatus ? '✅' : '❌'} نام و وضعیت: ${shortageRows[0].member.fullName} — ${shortageRows[0].status} (در ماه جاری: «در انتظار پرداخت»)`);
   if (!okStatus) failures += 1;
 }
@@ -58,25 +58,25 @@ if (!okLate) failures += 1;
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-console.log('آزمون ۲ — گزارش محمد صافی (N014) تا آذر ۱۴۰۵');
+console.log('آزمون ۲ — گزارش عضو نمونه ۱۴ (N014) تا آذر ۱۴۰۵');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-const safavi = memberReport(data, 'N014', 1405, 9, '2026-12-06');
-if (!safavi) {
+const n014 = memberReport(data, 'N014', 1405, 9, '2026-12-06');
+if (!n014) {
   console.log('  ❌ عضو N014 پیدا نشد');
   failures += 1;
 } else {
-  check('تعداد سهم', safavi.shareCount, 2);
-  check('ماندهٔ پایه تا پایان آبان (۲ × ۹۱۵,۰۰۰,۰۰۰)', safavi.baseUntilAban, 1_830_000_000);
-  check('جمع واریزی‌های ماهانه (آذر)', safavi.monthlyPaidTotal, 80_000_000);
-  check('کل واریزی تا آذر', safavi.totalContributions, 1_910_000_000);
-  check('سود قراردادی هر سهم', safavi.profitPerShare, 429_000_000);
-  check('سود قراردادی ۲ سهم', safavi.memberProfit, 858_000_000);
-  check('جمع محاسباتی (کل واریزی + سود قراردادی)', safavi.combinedCalc, 2_768_000_000);
+  check('تعداد سهم', n014.shareCount, 2);
+  check('ماندهٔ پایه تا پایان آبان (۲ × ۹۱۵,۰۰۰,۰۰۰)', n014.baseUntilAban, 1_830_000_000);
+  check('جمع واریزی‌های ماهانه (آذر)', n014.monthlyPaidTotal, 80_000_000);
+  check('کل واریزی تا آذر', n014.totalContributions, 1_910_000_000);
+  check('سود قراردادی هر سهم', n014.profitPerShare, 429_000_000);
+  check('سود قراردادی ۲ سهم', n014.memberProfit, 858_000_000);
+  check('جمع محاسباتی (کل واریزی + سود قراردادی)', n014.combinedCalc, 2_768_000_000);
 }
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-console.log('آزمون ۳ — بهنام بیگی (N008) تا آذر ۱۴۰۵');
+console.log('آزمون ۳ — عضو نمونه ۰۸ (N008) تا آذر ۱۴۰۵');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 const bahman = memberReport(data, 'N008', 1405, 9, '2026-12-06');
 if (!bahman) {
@@ -191,13 +191,13 @@ console.log(`  ${okPartial ? '✅' : '❌'} واریز کمتر از مبلغ م
 if (!okPartial) failures += 1;
 
 // ریز ماه‌های گزارش عضو: «جمع از پایه» + ماه آینده
-const azarRow = safavi?.rows.find((r) => r.year === 1405 && r.month === 9);
+const azarRow = n014?.rows.find((r) => r.year === 1405 && r.month === 9);
 const okCum = azarRow?.cumulative === 1_910_000_000;
-console.log(`  ${okCum ? '✅' : '❌'} «جمع از پایه» ردیف آذر محمد صافی: ${fmt(azarRow?.cumulative ?? -1)} (۱٬۹۱۰٬۰۰۰٬۰۰۰)`);
+console.log(`  ${okCum ? '✅' : '❌'} «جمع از پایه» ردیف آذر عضو نمونه ۱۴: ${fmt(azarRow?.cumulative ?? -1)} (۱٬۹۱۰٬۰۰۰٬۰۰۰)`);
 if (!okCum) failures += 1;
 
-const safaviWithFuture = memberReport(data, 'N014', 1405, 10, '2026-12-06'); // تا دی (ماه آینده)
-const deyRow = safaviWithFuture?.rows.find((r) => r.year === 1405 && r.month === 10);
+const n014WithFuture = memberReport(data, 'N014', 1405, 10, '2026-12-06'); // تا دی (ماه آینده)
+const deyRow = n014WithFuture?.rows.find((r) => r.year === 1405 && r.month === 10);
 const okFuture = deyRow?.status === 'future' && deyRow.shortage === null && deyRow.cumulative === 1_910_000_000;
 console.log(`  ${okFuture ? '✅' : '❌'} ماه آینده (دی): وضعیت «آینده» + کسری «—» + جمع از پایه بدون تغییر`);
 if (!okFuture) failures += 1;
@@ -250,10 +250,10 @@ check('پول همین ماه: واریزی ثبت‌شدهٔ اعضا', cash.de
 check('پول همین ماه: اقساط سررسید ماه', cash.installmentsDueThisMonth, 5_523_800_000);
 check('پول همین ماه: وام‌های پرداختی ماه', cash.loansDisbursedThisMonth, 0);
 
-// بدهی محمد صافی (N014) — ۴ وام، جدا از موجودی شخصی
-const safaviLoans = memberLoans(data, 'N014');
-const safaviDebt = safaviLoans.reduce((s, l) => s + (l.principal + l.profit) * (1 - l.paidInstallments / l.installments), 0);
-check('ماندهٔ بدهی وام‌های محمد صافی (۴ وام)', safaviDebt, 6_524_000_000);
+// بدهی عضو نمونه ۱۴ (N014) — ۴ وام، جدا از موجودی شخصی
+const n014Loans = memberLoans(data, 'N014');
+const n014Debt = n014Loans.reduce((s, l) => s + (l.principal + l.profit) * (1 - l.paidInstallments / l.installments), 0);
+check('ماندهٔ بدهی وام‌های عضو نمونه ۱۴ (۴ وام)', n014Debt, 6_524_000_000);
 
 console.log('');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
