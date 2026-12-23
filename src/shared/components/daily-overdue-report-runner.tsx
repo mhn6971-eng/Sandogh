@@ -40,7 +40,7 @@ export function DailyOverdueReportRunner() {
   });
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || user?.role !== 'accountant') return;
+    if (Platform.OS !== 'web' || user?.role !== 'accountant' || user.standbyAt) return;
     // در همین نشست: اگر ارسالی در حال انجام یا ثبت‌شده برای امروز است، دوباره نمی‌فرستیم
     let claimedDay = '';
     let sending = false;
@@ -80,7 +80,7 @@ export function DailyOverdueReportRunner() {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [user?.role]);
+  }, [user?.role, user?.standbyAt]);
 
   return null;
 }

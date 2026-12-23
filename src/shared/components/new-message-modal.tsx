@@ -34,8 +34,9 @@ export function NewMessageModal() {
   const pending = useInboxMessages();
   const current = pending[0] ?? null;
 
+  // با سرور یدک «دیدم» ذخیره نمی‌شود و پنجره بسته نمی‌ماند؛ پیام در صندوق پیام‌ها دیده می‌شود
   return (
-    <Modal visible={!!current} transparent animationType="fade" statusBarTranslucent>
+    <Modal visible={!!current && !user?.standbyAt} transparent animationType="fade" statusBarTranslucent>
       <View style={styles.backdrop}>
         <Card style={styles.sheet}>
           <ThemedText type="subtitle">📩 پیام جدید</ThemedText>

@@ -21,7 +21,7 @@ export function LocalAutoBackupRunner() {
   });
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || user?.role !== 'accountant') return;
+    if (Platform.OS !== 'web' || user?.role !== 'accountant' || user.standbyAt) return;
     const tick = async () => {
       const folder = await currentBackupFolder();
       if (!folder) return;
@@ -36,7 +36,7 @@ export function LocalAutoBackupRunner() {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [user?.role]);
+  }, [user?.role, user?.standbyAt]);
 
   return null;
 }

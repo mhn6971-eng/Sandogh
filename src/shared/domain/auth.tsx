@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { setStoreReadOnly, setSyncAccessProvider, useApp } from './store';
+import { setStoreReadOnly, setStoreStandby, setSyncAccessProvider, useApp } from './store';
 import { FEATURES } from '@/shared/config/features';
 import { cloudGetV2 } from '@/shared/utils/cloud';
 import {
@@ -21,6 +21,7 @@ import {
   saveSbSession,
   type SbSession,
 } from '@/shared/utils/supabase-auth';
+import { STANDBY_ERRORS, standbyLogin } from '@/shared/utils/standby';
 import { hashPassword, isValidPassword } from '@/shared/utils/password';
 import { isBackgroundLocked, isSessionExpired } from '@/shared/utils/session';
 import type { UserRole } from './types';
@@ -41,6 +42,8 @@ export interface AuthUser {
   mustChangePassword: boolean;
   /** «مرا به خاطر بسپار» روشن است — بدون خروج یا قفل خودکار */
   remember: boolean;
+  /** ورود با سرور یدک (سرور اصلی قطع بود): فقط مشاهده؛ مقدار = زمان آخرین نسخه */
+  standbyAt?: number;
   /** آخرین فعالیت (میلی‌ثانیه) — مبنای مهلت ۲ ساعت بی‌فعالیتی */
   lastActiveAt: number;
 }
@@ -73,7 +76,7 @@ function saveSession(user: AuthUser) {
 const ACTIVITY_SAVE_MS = 60_000;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { data, setAccountPassword, syncData, prepareForUser } = useApp();
+  const { data, setAccountPassword, syncData, prepareForUser, applyStandbySnapshot } = useApp();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [locked, setLocked] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -118,6 +121,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setSyncAccessProvider(null);
   }, []);
 
+  /** سرور اصلی جواب نداد ← ورود با سرور یدک، فقط برای مشاهده */
+  const loginWithStandby = async (u: string, password: string, remember: boolean): Promise<LoginResult> => {
+    const got = await standbyLogin(u, password);
+    if (!got.ok) return { ok: false, error: STANDBY_ERRORS[got.error] };
+    const { role, data: snapshot, revision, checkedAt } = got.value;
+    const members = (snapshot as { members?: { id?: unknown }[] } | null)?.members;
+    const memberId = role === 'member' && typeof members?.[0]?.id === 'string' ? (members[0].id as string) : null;
+    if ((role !== 'accountant' && role !== 'manager' && role !== 'member') || (role === 'member' && !memberId)) {
+      return { ok: false, error: STANDBY_ERRORS.server };
+    }
+    const next: AuthUser = {
+      username: u.toUpperCase(),
+      role,
+      memberId,
+      mustChangePassword: false,
+      remember,
+      standbyAt: checkedAt || Date.now(),
+      lastActiveAt: Date.now(),
+    };
+    forgetSession();
+    await prepareForUser(next.username).catch(() => {});
+    if (!(await applyStandbySnapshot(snapshot, revision))) return { ok: false, error: STANDBY_ERRORS.server };
+    setUser(next);
+    setLocked(false);
+    saveSession(next);
+    lastSavedRef.current = Date.now();
+    return { ok: true, role: next.role };
+  };
+
   const loginWithSupabase = async (username: string, password: string, remember: boolean): Promise<LoginResult> => {
     const u = username.trim();
     const url = cloudUrlRef.current;
@@ -126,10 +158,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const signedIn = await passwordSignIn(url, u, password);
     if (!signedIn.ok) {
+      if (signedIn.error === 'network' || signedIn.error === 'server') return loginWithStandby(u, password, remember);
       return {
         ok: false,
-        error: signedIn.error === 'network'
-          ? 'اینترنت قطع است؛ برای ورود اتصال لازم است.'
+        error: signedIn.error === 'limited'
+          ? 'تلاش برای ورود زیاد بوده است؛ چند دقیقه بعد دوباره امتحان کنید.'
           : 'نام کاربری یا رمز عبور اشتباه است.',
       };
     }
@@ -139,6 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const got = await cloudGetV2(url, signedIn.value.accessToken);
     if (!got.ok) {
       forgetSession();
+      if (got.error === 'network' || got.error === 'server' || /^5\d\d$/.test(got.error)) return loginWithStandby(u, password, remember);
       return { ok: false, error: 'ورود انجام نشد؛ دوباره تلاش کنید.' };
     }
     const role = got.snapshot.role;
@@ -173,6 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const changePasswordWithSupabase = async (newPassword: string): Promise<LoginResult> => {
     if (!user) return { ok: false, error: 'وارد نشده‌اید.' };
+    if (user.standbyAt) return { ok: false, error: 'سرور اصلی موقتاً قطع است؛ تغییر رمز بعد از وصل شدن آن ممکن است.' };
     if (!/^\d{6,8}$/.test(newPassword)) return { ok: false, error: 'رمز باید فقط عدد و ۶ تا ۸ رقم باشد.' };
     const url = cloudUrlRef.current;
     const token = await accessToken();
@@ -188,7 +223,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // مدیر فقط‌خواندنی است: نوشتن‌های داده برای او در store مسدود می‌شود
   useEffect(() => {
     setStoreReadOnly(user?.role === 'manager');
-  }, [user?.role]);
+    setStoreStandby(!!user?.standbyAt);
+  }, [user?.role, user?.standbyAt]);
 
   // بازیابی نشست ذخیره‌شده (بعد از بستن و باز کردن برنامه)
   useEffect(() => {
@@ -207,6 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               memberId: typeof parsed.memberId === 'string' ? parsed.memberId : null,
               mustChangePassword: parsed.mustChangePassword === true,
               remember,
+              ...(typeof parsed.standbyAt === 'number' ? { standbyAt: parsed.standbyAt } : {}),
               // باز کردن برنامه خودش فعالیت است
               lastActiveAt: Date.now(),
             };

@@ -5,6 +5,8 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { timeoutFetch } from '@/shared/utils/timeout-fetch';
+
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_HaMAch91GoIvHa7q4hHO8A_34e92a0R';
 const MEMBER_EMAIL_DOMAIN = 'members.shabzendeh.invalid';
 const SESSION_KEY = 'sandogh-shab:sb-session:v1';
@@ -16,7 +18,7 @@ export interface SbSession {
   expiresAt: number;
 }
 
-export type SbResult<T> = { ok: true; value: T } | { ok: false; error: 'invalid' | 'network' | 'server' };
+export type SbResult<T> = { ok: true; value: T } | { ok: false; error: 'invalid' | 'network' | 'server' | 'limited' };
 
 export function baseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
@@ -29,14 +31,20 @@ export function authEmail(username: string): string {
 
 async function tokenRequest(url: string, grant: 'password' | 'refresh_token', body: Record<string, string>): Promise<SbResult<SbSession>> {
   try {
-    const res = await fetch(`${baseUrl(url)}/auth/v1/token?grant_type=${grant}`, {
-      method: 'POST',
-      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const res = await timeoutFetch(
+      `${baseUrl(url)}/auth/v1/token?grant_type=${grant}`,
+      {
+        method: 'POST',
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      15_000,
+    );
     const json = await res.json().catch(() => null);
     if (!res.ok || !json?.access_token || !json?.refresh_token) {
-      return { ok: false, error: res.status === 400 || res.status === 401 || res.status === 403 ? 'invalid' : 'server' };
+      // فقط خطای خود سرور (۵xx) یعنی «سرور اصلی قطع است»؛ بقیه پاسخ معتبر سرورند
+      if (res.ok || res.status >= 500) return { ok: false, error: 'server' };
+      return { ok: false, error: res.status === 429 ? 'limited' : 'invalid' };
     }
     return {
       ok: true,

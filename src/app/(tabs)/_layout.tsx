@@ -30,7 +30,8 @@ export default function TabsLayout() {
   // اولین ورود عضو: تا تکمیل شماره تماس/کد ملی/نام پدر، ورود به برنامه ممکن نیست.
   if (user.role === 'member' && user.memberId) {
     const me = data.members.find((m) => m.id === user.memberId);
-    if (me && !me.profileCompletedAt) {
+    // با سرور یدک چیزی ذخیره نمی‌شود؛ تکمیل پروفایل می‌ماند برای ورود بعدی
+    if (me && !me.profileCompletedAt && !user.standbyAt) {
       return <Redirect href="/complete-profile" />;
     }
   }

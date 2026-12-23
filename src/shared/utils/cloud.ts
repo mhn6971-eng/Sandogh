@@ -4,6 +4,8 @@
  * دسترسی فقط با نشست Supabase کاربر (sync-v2) — جدول مستقیم در دسترس نیست.
  */
 
+import { timeoutFetch } from '@/shared/utils/timeout-fetch';
+
 const SUPABASE_KEY_PUBLIC = 'sb_publishable_HaMAch91GoIvHa7q4hHO8A_34e92a0R';
 
 export interface CloudSnapshot {
@@ -130,7 +132,7 @@ export async function cloudHistoryV2(url: string, accessToken: string): Promise<
 
 export async function cloudGetV2(url: string, accessToken: string): Promise<{ ok: true; snapshot: CloudSnapshotV2 } | { ok: false; error: string }> {
   try {
-    const res = await fetch(syncV2Url(url), { method: 'GET', headers: headersV2(accessToken) });
+    const res = await timeoutFetch(syncV2Url(url), { method: 'GET', headers: headersV2(accessToken) }, 30_000);
     const body = await res.json();
     if (!res.ok || !body?.ok) return { ok: false, error: String(body?.error ?? res.status) };
     return {
