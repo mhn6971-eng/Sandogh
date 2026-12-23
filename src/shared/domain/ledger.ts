@@ -1,7 +1,8 @@
 /**
  * کیف پول و تاریخچهٔ تراکنش‌های عضو — دفتر یکپارچه با رعایت قوانین مالی:
  * - هر واریز = یک ردیف (واریزهای چندنوبتی جدا می‌مانند).
- * - واریزی / سود / وام / کسری «هرگز ادغام نمی‌شوند»؛ هر ردیف برچسب دستهٔ خودش را دارد.
+ * - واریزی / وام / کسری «هرگز ادغام نمی‌شوند»؛ هر ردیف برچسب دستهٔ خودش را دارد.
+ * - سود ردیف ندارد: در اکسل سود ماهانه نیست و سهم سود عضو فقط در کارت «سهم سود قراردادی» (شیت ۰۷) می‌آید.
  * - «ماندهٔ تراکمی» فقط از واریزهای تأییدشده + ماندهٔ پایه جمع می‌شود؛ وام «بدهی» است و روی مانده اثر ندارد.
  * - همهٔ تاریخ‌ها شمسی؛ ردیف‌های ماهانه با «سال/ماه شمسی» برچسب می‌خورند (بدون تاریخ ساختگی میلادی).
  */
@@ -14,16 +15,14 @@ import {
   ERA_START,
   isLoanPlanned,
   isMonthOverdue,
-  isProfitForfeited,
   loanInstallment,
   memberLoans,
-  monthlyProfitPool,
   recordedShortage,
 } from './calc';
 import { isoToJalali } from '@/shared/utils/jalali';
 import { toFaDigits } from '@/shared/utils/format';
 
-export type LedgerKind = 'base' | 'deposit' | 'pending' | 'rejected' | 'shortage' | 'profit' | 'loan_received' | 'loan_installment';
+export type LedgerKind = 'base' | 'deposit' | 'pending' | 'rejected' | 'shortage' | 'loan_received' | 'loan_installment';
 
 export interface LedgerRow {
   /** تاریخ شمسی برای نمایش — مثال «۱۴۰۵/۰۹/۱۵» یا «۱۴۰۵/۱۰» برای ردیف‌های ماهانه */
@@ -47,7 +46,6 @@ export interface LedgerReport {
     deposits: number;
     pending: number;
     shortages: number;
-    profit: number;
     loanReceived: number;
     loanInstallments: number;
   };
@@ -61,7 +59,6 @@ const KIND_LABELS: Record<LedgerKind, string> = {
   pending: 'واریز ماهانه (در انتظار بررسی)',
   rejected: 'واریز ماهانه (برگشت‌خورده)',
   shortage: 'کسری ماه (پرداخت‌نشده)',
-  profit: 'سود تقسیمی ماهانهٔ سهم‌ها',
   loan_received: 'دریافت وام (بدهی — بدون اثر در مانده)',
   loan_installment: 'پرداخت قسط وام',
 };
@@ -141,14 +138,13 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
     });
   }
 
-  // کسری و سود ماهانه (از آذر ۱۴۰۵ تا ماه جاری شمسی — فقط ماه‌های واقعی)
+  // کسری ماهانه (از آذر ۱۴۰۵ تا ماه جاری شمسی — فقط ماه‌های واقعی)
   let y: number = ERA_START.year;
   let m: number = ERA_START.month;
-  // موتور سود: سود تقسیمی ماهانه = استخر ماه (خالصِ قسط‌های چرخه) ÷ کل سهم‌های فعالِ همان ماه
   let guard = 0;
   while (y * 12 + m <= todayKey && guard < 1200) {
     guard += 1;
-    // بعد از ماه «اتمام عضویت و تسویه» نه مقرری هست نه سود
+    // بعد از ماه «اتمام عضویت و تسویه» مقرری نیست
     const active = memberActiveInMonth(member, y, m);
     // نبودِ ردیف واریز به‌تنهایی کسری نمی‌سازد (قاعدهٔ اکسل)
     const shortage = active ? recordedShortage(data.settings, data.payments, member, y, m) : 0;
@@ -163,25 +159,6 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
         amount: shortage,
         delta: 0,
         status: isMonthOverdue(today, y, m) ? 'عقب‌افتاده' : 'جاری',
-      });
-    }
-    // فرمول دقیقاً مطابق calc.ts: سود ماهانهٔ هر سهم = (سود قراردادی ÷ کل سهم‌ها) ÷ profitMonths
-    const activeShares = data.members.filter((mm) => memberActiveInMonth(mm, y, m)).reduce((s2, mm) => s2 + mm.shares, 0);
-    const profit =
-      !active || isProfitForfeited(data, member, y, m, today)
-        ? 0
-        : Math.round((monthlyProfitPool(data.settings, y, m) * member.shares) / (activeShares || 1));
-    if (profit > 0) {
-      raws.push({
-        dateLabel: jalaliMonthLabel(y, m),
-        year: y,
-        month: m,
-        day: 30,
-        kind: 'profit',
-        label: `${KIND_LABELS.profit} — ${y}/${m}`,
-        amount: profit,
-        delta: 0,
-        status: 'تعلق‌گرفته',
       });
     }
     m += 1;
@@ -270,7 +247,6 @@ export function memberLedger(data: AppData, member: Member, today: ISODate): Led
       deposits: sum('deposit'),
       pending: sum('pending'),
       shortages: sum('shortage'),
-      profit: sum('profit'),
       loanReceived: sum('loan_received'),
       loanInstallments: sum('loan_installment'),
     },
