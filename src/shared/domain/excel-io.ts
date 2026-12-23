@@ -7,6 +7,7 @@
 import {
   confirmedPreviousCount,
   contractualProfitOf,
+  defaultShareMonth,
   fundPosition,
   installmentStates,
   isLoanPlanned,
@@ -620,6 +621,7 @@ export function buildFundWorkbook(source: AppData, today: ISODate): XlsxOutSheet
   const data = withReceiptPaidCounts(withStoredPaidCounts(source));
   const j = isoToJalali(today);
   const pos = fundPosition(data, today);
+  const shareMonth = defaultShareMonth(data, today);
   const report = loanReport(data, j.jy, j.jm, today);
   const members = [...data.members].filter((m) => m.status === 'active').sort((a, b) => a.code.localeCompare(b.code));
   const reserved = reservedMemberCodes(data.members);
@@ -765,7 +767,7 @@ export function buildFundWorkbook(source: AppData, today: ISODate): XlsxOutSheet
       [],
       ['کل اصل وام‌های پرداخت‌شده', report.principalTotal, 'کل سود قراردادی وام‌ها', report.contractsTotal - report.principalTotal, 'ماندهٔ اقساط نزد وام‌گیرندگان', pos.receivables, 'تعداد وام‌های پرداختی', report.rows.length],
       [],
-      ['سود محاسباتی هر سهم', pos.profitPerShare, `مبلغ مقرر هر سهم تا ${JALALI_MONTHS[j.jm - 1]} ${j.jy}`, scheduledPerShareThrough(data.settings, j.jy, j.jm), 'کل محاسباتی هر سهم (مقرر + سود)', scheduledPerShareThrough(data.settings, j.jy, j.jm) + pos.profitPerShare],
+      ['سود محاسباتی هر سهم', pos.profitPerShare, `مبلغ مقرر هر سهم تا ${JALALI_MONTHS[shareMonth.m - 1]} ${shareMonth.y}`, scheduledPerShareThrough(data.settings, shareMonth.y, shareMonth.m), 'کل محاسباتی هر سهم (مقرر + سود)', scheduledPerShareThrough(data.settings, shareMonth.y, shareMonth.m) + pos.profitPerShare],
       ['وام‌های برنامه‌ریزی‌شده (بیرون از نقد و طلب)', pos.plannedLoanPrincipal],
     ],
   };
