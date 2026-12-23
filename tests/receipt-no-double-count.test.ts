@@ -7,7 +7,7 @@ import type { AppData, InstallmentReceipt, Loan } from '../src/shared/domain/typ
 // وام-۱۸: قسط ۶۰۰ میلیون، شمار دستی ۰، یک فیش ۶۰۰ میلیونی → فقط ۱ قسط پرداخت‌شده
 const loan = {
   id: 'وام-18',
-  borrowerName: 'بهنام بیگی',
+  borrowerName: 'عضو نمونه ۰۸',
   borrowerType: 'member',
   memberUsername: 'N008',
   principal: 5_000_000_000,
