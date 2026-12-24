@@ -21,12 +21,12 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { useAuth } from '@/shared/domain/auth';
 import { useToday } from '@/shared/utils/clock';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
-import { contractualProfitOf, ERA_START, perSharePosition, perSharePositionFromSummary, isLoanPlanned, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberTotalDeposits, profitOfShares, type MemberMonthRow } from '@/shared/domain/calc';
+import { contractualProfitOf, ERA_START, perSharePosition, perSharePositionFromSummary, isLoanPlanned, loanInstallment, loanPenalty, loanSchedule, memberLoanHistory, memberLoans, memberReport, memberTotalDeposits, profitOfShares, profitPercent, type MemberMonthRow } from '@/shared/domain/calc';
 import { overdueLabel, overdueText } from '@/shared/components/overdue-text';
 import { groupLedgerByMonth, memberLedger, type LedgerReport } from '@/shared/domain/ledger';
 import { useApp } from '@/shared/domain/store';
 import { useTheme } from '@/theme/use-theme';
-import { formatRialOnly, toFaDigits } from '@/shared/utils/format';
+import { formatPercent, formatRialOnly, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, JALALI_MONTHS, todayISO } from '@/shared/utils/jalali';
 
 function InfoRow({ label, value, strong, tone }: { label: string; value: ReactNode; strong?: boolean; tone?: string }) {
@@ -138,6 +138,12 @@ export default function MemberReportScreen() {
     { label: 'سود محاسباتی', value: memberProfit },
     { label: 'جمع کل (واریزی + سود)', value: memberProfit === null ? null : totalDeposits + memberProfit, strong: true },
   ];
+  /** درصد سود روی پولی که خود عضو واریز کرده */
+  const percent = memberProfit === null ? null : profitPercent(memberProfit, totalDeposits);
+  const percentText =
+    percent === null
+      ? null
+      : `تا الان ${formatPercent(Math.abs(percent))} روی ${isMember ? 'واریزی‌تان' : 'واریزی‌اش'} ${percent < 0 ? 'زیان' : 'سود'} ${isMember ? 'کرده‌اید' : 'کرده است'}.`;
   // صورت‌حساب پایان عضویت — شیت ۰۷: کل سود قراردادی وام‌ها × سهم عضو ÷ کل سهم‌ها. عضو، کل سود را از خلاصهٔ صندوق می‌گیرد (فقط وام‌های خودش را دارد)
   const contractualProfit = user?.role === 'member' ? data.fundSummary?.contractualProfit : contractualProfitOf(data);
   const closureProfit = contractualProfit === undefined || !report ? null : profitOfShares(contractualProfit, perShare.totalShares, report.member.shares);
@@ -199,6 +205,11 @@ export default function MemberReportScreen() {
               {fileCards.map((c) => (
                 <InfoRow key={c.label} label={c.label} value={c.value === null ? WAITING : moneyBoth(c.value)} strong={c.strong} tone={c.strong ? theme.primary : undefined} />
               ))}
+              {percentText ? (
+                <ThemedText type="smallBold" style={{ color: percent! < 0 ? theme.danger : theme.success }}>
+                  {percentText}
+                </ThemedText>
+              ) : null}
               <InfoRow label="ماندهٔ بدهی وام‌ها" value=<Money value={loanTotals.debt} /> />
               {loanTotals.overdue > 0 ? <InfoRow label="معوق تا امروز" value=<Money value={loanTotals.overdue} /> tone={theme.danger} /> : null}
               {memberPenalty > 0 ? <InfoRow label="جریمهٔ دیرکرد" value=<Money value={memberPenalty} /> tone={theme.warning} /> : null}
@@ -264,6 +275,7 @@ export default function MemberReportScreen() {
               <SummaryTable
                 rows={[
                   ...fileCards.map((c) => ({ label: c.label, value: c.value === null ? WAITING : moneyBoth(c.value), strong: c.strong })),
+                  ...(percent === null ? [] : [{ label: 'درصد سود روی واریزی', value: formatPercent(percent) }]),
                   { label: 'ماندهٔ بدهی وام‌ها', value: moneyBoth(loanTotals.debt) },
                   { label: 'معوق تا امروز', value: moneyBoth(loanTotals.overdue) },
                 ]}

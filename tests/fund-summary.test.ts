@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { formatPercent } from '../src/shared/utils/format';
 import { seedData } from './fixtures/demo-seed';
-import { defaultShareMonth, fundPosition, fundSummaryOf, profitOfShares, perSharePosition, perSharePositionFromSummary } from '../src/shared/domain/calc';
+import { defaultShareMonth, fundPosition, fundSummaryOf, profitOfShares, profitPercent, perSharePosition, perSharePositionFromSummary } from '../src/shared/domain/calc';
 
 // اعضا فقط «هر سهم» می‌بینند: باید با محاسبهٔ کامل صندوق یکی باشد
 test('member per-share numbers match the full-fund calculation', () => {
@@ -24,6 +25,15 @@ test('سود محاسباتی عضو با خانهٔ B9 شیت ۰۹ یکی اس�
   assert.equal(profitOfShares(surplus, 22, 1), 1_197_390_455);
   assert.equal(955_000_000 + profitOfShares(surplus, 22, 1), 2_152_390_455); // F9
   assert.equal(profitOfShares(surplus, 22, 2), 2_394_780_909);
+});
+
+test('درصد سود = سود ÷ واریزی', () => {
+  assert.equal(formatPercent(profitPercent(1_197_390_455, 955_000_000)!), '۱۲۵٫۴٪');
+  assert.equal(formatPercent(profitPercent(2_394_780_909, 1_910_000_000)!), '۱۲۵٫۴٪'); // دوسهمی: همان درصد
+  assert.equal(formatPercent(profitPercent(1_197_390_455, 995_000_000)!), '۱۲۰٫۳٪');
+  assert.equal(formatPercent(100), '۱۰۰٪');
+  assert.equal(formatPercent(-0.01), '۰٪');
+  assert.equal(profitPercent(5, 0), null);
 });
 
 test('جمع سود همهٔ اعضا از خلاصهٔ صندوق = مازاد صندوق', () => {
