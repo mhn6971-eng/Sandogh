@@ -33,6 +33,7 @@ test('درصد سود = سود ÷ واریزی', () => {
   assert.equal(formatPercent(profitPercent(1_197_390_455, 995_000_000)!), '۱۲۰٫۳٪');
   assert.equal(formatPercent(100), '۱۰۰٪');
   assert.equal(formatPercent(-0.01), '۰٪');
+  assert.equal(formatPercent(profitPercent(47_392_590_000 - 21_050_000_000, 21_050_000_000)!), '۱۲۵٫۱٪'); // سود کل صندوق
   assert.equal(profitPercent(5, 0), null);
 });
 
