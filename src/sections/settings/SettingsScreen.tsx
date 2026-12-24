@@ -27,9 +27,7 @@ import { useApp } from '@/shared/domain/store';
 import type { Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup, parseBackup, pickBackupFile } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
-import { sendOverdueReport } from '@/shared/utils/overdue-send';
 import { createBackupFolder, runBaleBackup } from '@/shared/utils/drive-backup';
-import { overdueSendWindow } from '@/shared/domain/daily-report';
 import { alertDialog, confirmDialog } from '@/shared/utils/dialog';
 import { formatRial, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
 import { isoToJalali, todayISO } from '@/shared/utils/jalali';
@@ -737,7 +735,7 @@ function BackupCard() {
 }
 
 function BaleCard() {
-  const { data, setBaleSettings, updateSettings } = useApp();
+  const { data, setBaleSettings } = useApp();
   const theme = useTheme();
 
   const [token, setToken] = useState(data.settings.baleBotToken);
@@ -745,20 +743,12 @@ function BaleCard() {
   const [backupChannel, setBackupChannel] = useState(data.settings.baleBackupChannel ?? '');
   const [overdueChannel, setOverdueChannel] = useState(data.settings.baleOverdueChannel ?? '');
   const [saved, setSaved] = useState(false);
-  const [testing, setTesting] = useState<'reports' | 'backup' | 'overdue' | null>(null);
+  const [testing, setTesting] = useState<'reports' | 'backup' | null>(null);
 
-  const testSend = async (kind: 'reports' | 'backup' | 'overdue') => {
+  const testSend = async (kind: 'reports' | 'backup') => {
     if (testing) return;
     setTesting(kind);
     try {
-      if (kind === 'overdue') {
-        const last = await sendOverdueReport(data, { token, channelId: overdueChannel }, todayISO());
-        // ارسال دستی گزارش امروز حساب می‌شود؛ ارسال خودکار همان روز تکرار نمی‌شود
-        if (last.ok || last.uncertain) updateSettings({ overdueReportSentDay: overdueSendWindow(todayISO()) });
-        const outcome = baleSendOutcome(last);
-        alertDialog(outcome.title, outcome.message);
-        return;
-      }
       const target = { token, channelId: kind === 'reports' ? channelId : backupChannel };
       const result = await sendBaleText(
         target,
@@ -776,7 +766,7 @@ function BaleCard() {
       <SectionTitle>🔗 بله (Bale) — سه کانال</SectionTitle>
       <ThemedText type="small" themeColor="textSecondary">
         توکن ربات و شناسهٔ کانال‌ها را از «@BotBale» بگیرید. «گزارشات»: فیش‌ها و خروجی هر صفحه. «بک‌آپ»: فقط نسخهٔ پشتیبان. «معوقات»: فقط
-        قسط‌های معوق و کسری واریز؛ خودکار در روزهای ۱، ۱۱ و ۲۱ هر ماه، اگر برنامه آن روز باز شود.
+        قسط‌های معوق و کسری واریز؛ خودکار در روزهای ۱، ۱۱ و ۲۱ هر ماه، اگر برنامه آن روز باز شود. ارسال دستی در «وام‌ها» ← «معوق‌ها» است.
       </ThemedText>
       <TextField label="توکن ربات بله" value={token} onChangeText={(t) => { setToken(t); setSaved(false); }} placeholder="مثال: 123456789:ABCdef…" />
       <TextField label="کانال گزارشات (فیش‌ها و PDF)" value={channelId} onChangeText={(t) => { setChannelId(t); setSaved(false); }} placeholder="@channel یا شناسهٔ عددی" />
@@ -798,17 +788,6 @@ function BaleCard() {
           disabled={testing !== null}
           onPress={() => {
             void testSend('reports');
-          }}
-          style={{ flex: 1 }}
-        />
-        <AppButton
-          label={testing === 'overdue' ? 'در حال ارسال…' : '📣 گزارش اقساط معوق الان'}
-          variant="secondary"
-          disabled={testing !== null}
-          onPress={() => {
-            confirmDialog('ارسال گزارش', 'گزارش اقساط معوق و واریزهای عقب‌افتاده الان به کانال معوقات فرستاده شود؟', () => {
-              void testSend('overdue');
-            });
           }}
           style={{ flex: 1 }}
         />

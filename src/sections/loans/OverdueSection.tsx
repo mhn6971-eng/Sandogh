@@ -84,6 +84,17 @@ export function OverdueSection({ rows, today }: { rows: OverdueRow[]; today: ISO
   return (
     <Card style={{ gap: Spacing.two, borderWidth: 1, borderColor: rows.length > 0 ? theme.danger : theme.border }}>
       <SectionTitle>معوق‌ها</SectionTitle>
+      <View style={styles.actions}>
+        {user?.role === 'accountant' ? (
+          <AppButton label={sending ? 'در حال ارسال…' : 'ارسال پیام معوقات'} variant="primary" disabled={sending} onPress={sendMessage} />
+        ) : null}
+        {rows.length > 0 ? (
+          <>
+            <PdfButton captureRef={exportRef} label="چاپ معوق‌ها" filename="sandogh-overdue.pdf" />
+            <SendPdfButton captureRef={exportRef} channel="overdue" label="ارسال PDF به کانال معوقات" filename="sandogh-overdue.pdf" caption={`صندوق شب‌زنده‌داران — اقساط معوق تا ${formatJalaliShort(today)}`} />
+          </>
+        ) : null}
+      </View>
       {rows.length === 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
           قسط معوقی نیست.
@@ -113,17 +124,6 @@ export function OverdueSection({ rows, today }: { rows: OverdueRow[]; today: ISO
           </View>
         </>
       )}
-      <View style={styles.actions}>
-        {rows.length > 0 ? (
-          <>
-            <PdfButton captureRef={exportRef} label="چاپ معوق‌ها" filename="sandogh-overdue.pdf" />
-            <SendPdfButton captureRef={exportRef} channel="overdue" label="ارسال PDF به کانال معوقات" filename="sandogh-overdue.pdf" caption={`صندوق شب‌زنده‌داران — اقساط معوق تا ${formatJalaliShort(today)}`} />
-          </>
-        ) : null}
-        {user?.role === 'accountant' ? (
-          <AppButton label={sending ? 'در حال ارسال…' : 'ارسال پیام معوقات'} variant="secondary" disabled={sending} onPress={sendMessage} />
-        ) : null}
-      </View>
 
       <View ref={exportRef} style={exportAreaStyle.area} collapsable={false}>
         <ExportHeader title={`اقساط معوق وام‌ها — تا ${formatJalaliShort(today)}`} facts={[{ label: `جمع معوق (${toFaDigits(rows.length)} قسط)`, value: total, wide: true }]} />
