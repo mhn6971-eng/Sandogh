@@ -1,5 +1,20 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Before you start
+
+- The user is not technical and speaks Persian: answer in short, simple Persian.
+- Read `MASTER-PROMPT.md` first. It holds the financial rules, access rules, screens and the things the user rejected. The user's Excel file is the reference for every number.
+
+## After every new version (standing user instruction)
+
+1. Update `MASTER-PROMPT.md` (rules, screens, date at the top) and add a dated section to `CHANGELOG.md`.
+2. Update the folder «Sandogh-App-Archive» in the user's Google Drive (find it by name; never write its link or ID in this public repository). It has three subfolders and each holds only the current version:
+   - `۱- پرامپت برنامه`: one Google Doc made from `MASTER-PROMPT.md`. Convert the Markdown to right-to-left HTML and update the same document in place.
+   - `۲- نسخهٔ برنامه`: one zip named `sandogh-<Jalali date>.zip`. Build it with `scripts/pack-release.sh`, upload it, check it, then move the previous zip to the trash.
+   - `۳- راهنما و لینک‌ها`: the links document and tutorial videos. Change it only when a link or guide changes.
+3. Never touch other files in the user's Drive, especially the folder «صندوق» with the accountant's Excel files.
+4. Never upload fund data (backups, Excel files, receipts, member names) to this folder while it is shared by link.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
