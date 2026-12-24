@@ -16,6 +16,7 @@ import { JalaliDatePicker } from '@/shared/components/jalali-date-picker';
 import { ExportHeader, PdfButton, SendPdfButton, exportAreaStyle, useExportRef } from '@/shared/components/pdf-button';
 import { SyncButton } from '@/shared/components/sync-button';
 import { reservedMemberCodes } from '@/shared/domain/excel-io';
+import { defaultMemberBase } from '@/shared/domain/calc';
 import { nextMemberCode, useApp, type MemberInput } from '@/shared/domain/store';
 import { confirmDialog } from '@/shared/utils/dialog';
 import { formatNumber, normalizeDigits, parseAmount, parsePositiveInt, toFaDigits } from '@/shared/utils/format';
@@ -122,9 +123,9 @@ export default function MembersScreen() {
       setFormError('کد ملی باید فقط عدد باشد.');
       return;
     }
-    // ماندهٔ پایه: اگر وارد نشده باشد، پیش‌فرض = سهم × مبلغ پایه
+    // ماندهٔ پایه: اگر وارد نشده باشد، مثل شیت ۰۳: ۱۸ عضو اولیه سهم × مبلغ پایه، عضو تازه صفر
     const baseInput = parseAmount(baseText);
-    const base = baseText.trim() === '' ? shares * data.settings.basePerShareUntilAban1405 : baseInput;
+    const base = baseText.trim() === '' ? defaultMemberBase(editingId ?? nextMemberCode(data.members), shares, data.settings.basePerShareUntilAban1405) : baseInput;
     if (base === null) {
       setFormError('ماندهٔ پایه باید مبلغی معتبر باشد (یا خالی بگذارید).');
       return;
@@ -225,7 +226,7 @@ export default function MembersScreen() {
               }}
               keyboardType="numeric"
               placeholder="خالی = پیش‌فرض"
-              hint={`پیش‌فرض: تعداد سهم × ${formatNumber(data.settings.basePerShareUntilAban1405)} ریال`}
+              hint={editingId ? `پیش‌فرض ۱۸ عضو اولیه: تعداد سهم × ${formatNumber(data.settings.basePerShareUntilAban1405)} ریال` : 'عضو تازه پایه ندارد (صفر)؛ واریزهایش از ماه ورود جمع می‌شود'}
             />
             {formError ? (
               <ThemedText type="small" style={{ color: theme.danger }}>

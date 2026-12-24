@@ -41,51 +41,71 @@ function textOf(xml: string): string {
   return [...clean.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => decodeXml(m[1])).join('');
 }
 
-export function readXlsx(bytes: Uint8Array): XlsxSheet[] {
+/** خطایی که متنش برای کاربر نوشته شده و همان‌طور نشان داده می‌شود */
+export class XlsxError extends Error {}
+
+const CELL = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+const CELL_REF = /(?:^|\s)r="([A-Z]+)(\d+)"/;
+const CELL_TYPE = /(?:^|\s)t="([^"]*)"/;
+const CELL_VALUE = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/;
+
+/**
+ * wanted = فقط شیت‌هایی که لازم‌اند باز و خوانده می‌شوند. شیت‌های گزارشیِ پرفرمول بیشترِ حجم فایل‌اند
+ * و باز کردنشان روی گوشی کند است.
+ */
+export function readXlsx(bytes: Uint8Array, wanted: (sheetName: string) => boolean = () => true): XlsxSheet[] {
+  if (bytes.length === 0) throw new XlsxError('فایل خالی است. اگر از گوگل‌درایو یا OneDrive انتخاب کرده‌اید، اول آن را روی دستگاه دانلود کنید.');
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new XlsxError('این فایل رمز دارد یا با قالب قدیمی xls است. در اکسل رمز را بردارید و با «Save As» به شکل xlsx ذخیره کنید.');
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new XlsxError('این فایل اکسل (xlsx) نیست. فایل را در اکسل باز و با «Save As» به شکل xlsx ذخیره کنید.');
+
   let total = 0;
-  const files = unzipSync(bytes, {
-    filter: (f) => {
-      if (!/\.(xml|rels)$/.test(f.name)) return false;
-      total += f.originalSize;
-      if (total > MAX_UNZIPPED_BYTES) throw new Error('حجم فایل بیش از حد مجاز است.');
-      return true;
-    },
-  });
-  const read = (path: string) => (files[path] ? strFromU8(files[path]) : '');
-  const workbook = read('xl/workbook.xml');
-  if (!workbook) throw new Error('این فایل، اکسل معتبر (xlsx) نیست.');
+  const unzip = (paths: ReadonlySet<string>) =>
+    unzipSync(bytes, {
+      filter: (f) => {
+        if (!paths.has(f.name)) return false;
+        total += f.originalSize;
+        if (total > MAX_UNZIPPED_BYTES) throw new XlsxError('حجم فایل بیش از حد مجاز است.');
+        return true;
+      },
+    });
+  const textFile = (files: Record<string, Uint8Array>, path: string) => (files[path] ? strFromU8(files[path]) : '');
+  const base = unzip(new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml']));
+  const workbook = textFile(base, 'xl/workbook.xml');
+  if (!workbook) throw new XlsxError('این فایل، اکسل معتبر (xlsx) نیست.');
 
   const targets = new Map<string, string>();
-  for (const m of read('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b([^>]*?)\/?>/g)) {
+  for (const m of textFile(base, 'xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b([^>]*?)\/?>/g)) {
     const id = attr(m[1], 'Id');
     const target = attr(m[1], 'Target');
     if (id && target) targets.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`);
   }
-  const strings = [...read('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)].map((m) => textOf(m[1] ?? ''));
+  const list = [...workbook.matchAll(/<sheet\b([^>]*?)\/?>/g)]
+    .map((m) => ({ name: attr(m[1], 'name') ?? '', path: targets.get(attr(m[1], 'r:id') ?? '') ?? '' }))
+    .filter((s) => wanted(s.name));
+  const files = unzip(new Set(list.map((s) => s.path)));
+  const strings = [...textFile(base, 'xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)].map((m) => textOf(m[1] ?? ''));
 
-  const sheets: XlsxSheet[] = [];
-  for (const m of workbook.matchAll(/<sheet\b([^>]*?)\/?>/g)) {
-    const xml = read(targets.get(attr(m[1], 'r:id') ?? '') ?? '');
-    const sheet: XlsxSheet = { name: attr(m[1], 'name') ?? '', cells: new Map(), errors: [], maxRow: 0 };
-    for (const c of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const ref = attr(c[1], 'r');
-      if (!ref || c[2] === undefined) continue;
-      const type = attr(c[1], 't');
-      const raw = /<v>([\s\S]*?)<\/v>/.exec(c[2])?.[1];
+  return list.map(({ name, path }) => {
+    const sheet: XlsxSheet = { name, cells: new Map(), errors: [], maxRow: 0 };
+    for (const c of textFile(files, path).matchAll(CELL)) {
+      const ref = c[2] === undefined ? null : CELL_REF.exec(c[1]);
+      if (!ref) continue;
+      const address = ref[1] + ref[2];
+      const type = CELL_TYPE.exec(c[1])?.[1];
+      const raw = CELL_VALUE.exec(c[2])?.[1];
       let value: XlsxValue = null;
       if (type === 'inlineStr') value = textOf(c[2]);
       else if (raw === undefined) value = null;
       else if (type === 's') value = strings[Number(raw)] ?? '';
-      else if (type === 'e') sheet.errors.push({ cell: ref, error: decodeXml(raw) });
+      else if (type === 'e') sheet.errors.push({ cell: address, error: decodeXml(raw) });
       else if (type === 'str') value = decodeXml(raw);
       else value = Number(raw);
       if (value === null || value === '') continue;
-      sheet.cells.set(ref, value);
-      sheet.maxRow = Math.max(sheet.maxRow, Number(ref.replace(/^[A-Z]+/, '')));
+      sheet.cells.set(address, value);
+      sheet.maxRow = Math.max(sheet.maxRow, Number(ref[2]));
     }
-    sheets.push(sheet);
-  }
-  return sheets;
+    return sheet;
+  });
 }
 
 export interface XlsxOutSheet {

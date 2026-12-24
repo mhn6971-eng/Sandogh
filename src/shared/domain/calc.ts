@@ -312,8 +312,7 @@ export function memberReport(
 
   const rows: MemberMonthRow[] = [];
 
-  const baseUntilAban =
-    member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
+  const baseUntilAban = memberBase(data.settings, member);
 
   let distributedProfit = 0;
   let monthProfit = 0;
@@ -1094,9 +1093,20 @@ export interface FundBalanceReport {
   nextMonthExpectedEnd: number;
 }
 
+/** شیت ۰۳ اکسل: فقط ۱۸ عضو اولیه پایهٔ آبان ۱۴۰۵ دارند؛ واریز عضو تازه (N019 به بعد) از صفر جمع می‌شود */
+const FOUNDING_MEMBERS = 18;
+export function defaultMemberBase(code: string, shares: number, perShare: number): number {
+  return Number(code.replace(/\D/g, '')) <= FOUNDING_MEMBERS ? shares * perShare : 0;
+}
+
+/** ماندهٔ پایهٔ عضو؛ صفر یعنی عضو تازهٔ بدون پایه */
+export function memberBase(settings: AppData['settings'], member: Member): number {
+  return member.baseUntilAban >= 0 ? member.baseUntilAban : defaultMemberBase(member.code, member.shares, settings.basePerShareUntilAban1405);
+}
+
 /** جمع واریزی واقعی یک عضو = پایه + همهٔ واریزهای تأییدشده، بدون محدودیت تاریخ */
 export function memberTotalDeposits(data: AppData, member: Member): number {
-  const base = member.baseUntilAban > 0 ? member.baseUntilAban : member.shares * data.settings.basePerShareUntilAban1405;
+  const base = memberBase(data.settings, member);
   return base + data.payments.reduce((s, p) => (p.memberId === member.id && p.review === 'confirmed' ? s + p.amount : s), 0);
 }
 
@@ -1398,8 +1408,7 @@ export interface CashReconciliation {
  */
 export function cashReconciliation(data: AppData, today: ISODate = todayISO()): CashReconciliation {
   const openingFromMembers = data.members.reduce((sum, m) => {
-    const base = m.baseUntilAban > 0 ? m.baseUntilAban : m.shares * data.settings.basePerShareUntilAban1405;
-    return sum + base;
+    return sum + memberBase(data.settings, m);
   }, 0);
   const depositsConfirmed = data.payments.filter((p) => (p.review ?? 'confirmed') === 'confirmed').reduce((sum, p) => sum + p.amount, 0);
   const collectedWithReceipt = data.installmentReceipts.reduce((sum, r) => sum + r.amount, 0);

@@ -3,6 +3,7 @@
  * برای نسخهٔ آینده فقط همین لایه با Supabase جایگزین می‌شود.
  */
 
+import { defaultMemberBase } from './calc';
 import { kvGet, kvSet } from './kv-store';
 
 import { jalaliToISO, isoToJalali } from '@/shared/utils/jalali';
@@ -61,7 +62,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
     if (!isRecord(m)) return null;
     if (typeof m.id !== 'string' || typeof m.fullName !== 'string') return null;
     const shares = Number(m.shares) > 0 ? Number(m.shares) : 1;
-    const base = Number(m.baseUntilAban);
+    const base = m.baseUntilAban === null || m.baseUntilAban === undefined || m.baseUntilAban === '' ? NaN : Number(m.baseUntilAban);
     members.push({
       id: m.id,
       code: str(m.code) || m.id,
@@ -75,7 +76,7 @@ export function sanitizeAppData(parsed: unknown): AppData | null {
       ...optionalText('cardNumber', m.cardNumber),
       ...optionalText('sheba', m.sheba),
       joinedAt: typeof m.joinedAt === 'string' && m.joinedAt ? m.joinedAt : null,
-      baseUntilAban: base > 0 ? base : shares * SETTINGS.basePerShareUntilAban1405,
+      baseUntilAban: base >= 0 ? base : defaultMemberBase(str(m.code) || m.id, shares, SETTINGS.basePerShareUntilAban1405),
       status: m.status === 'closed' ? 'closed' : 'active',
       closedAt: typeof m.closedAt === 'string' && m.closedAt ? m.closedAt : null,
       profileCompletedAt: typeof m.profileCompletedAt === 'string' && m.profileCompletedAt ? m.profileCompletedAt : null,

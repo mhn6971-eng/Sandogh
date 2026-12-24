@@ -21,9 +21,9 @@ import { ROLE_LABELS, useAuth } from '@/shared/domain/auth';
 import { showOnboarding } from '@/shared/components/onboarding';
 import { unreadMessageCount } from '@/shared/domain/unread';
 import { resolveReviewTargets } from '@/shared/domain/reviewers';
-import { memberSettlement } from '@/shared/domain/calc';
+import { defaultMemberBase, memberSettlement } from '@/shared/domain/calc';
 import { SETTINGS } from '@/shared/domain/seed';
-import { useApp } from '@/shared/domain/store';
+import { nextMemberCode, useApp } from '@/shared/domain/store';
 import type { Member } from '@/shared/domain/types';
 import { backupFilename, buildBackupJson, downloadBackup, parseBackup, pickBackupFile } from '@/shared/utils/backup';
 import { baleConfigured, baleSendOutcome, sendBaleText } from '@/shared/utils/bale';
@@ -546,7 +546,7 @@ function MembersManager() {
     if (shares === null || shares > 10) return setFormError('تعداد سهم باید عددی صحیح بین ۱ تا ۱۰ باشد.');
     const nid = nationalId.trim();
     if (nid && !/^\d{5,15}$/.test(normalizeDigits(nid))) return setFormError('کد ملی باید فقط عدد باشد.');
-    const base = baseText.trim() === '' ? shares * data.settings.basePerShareUntilAban1405 : parseAmount(baseText);
+    const base = baseText.trim() === '' ? defaultMemberBase(editingId ?? nextMemberCode(data.members), shares, data.settings.basePerShareUntilAban1405) : parseAmount(baseText);
     if (base === null) return setFormError('ماندهٔ پایه باید مبلغی معتبر باشد (یا خالی بگذارید).');
 
     const input = {
@@ -602,7 +602,7 @@ function MembersManager() {
             value={baseText}
             onChangeText={setBaseText}
             keyboardType="numeric"
-            hint="خالی = سهم × مبلغ پایه"
+            hint="خالی = سهم × مبلغ پایه (عضو تازه: صفر، مثل اکسل)"
           />
           {formError ? (
             <ThemedText type="small" style={{ color: theme.danger }}>
