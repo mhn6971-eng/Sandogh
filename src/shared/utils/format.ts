@@ -50,6 +50,12 @@ export function formatRial(value: number): string {
   return `${formatNumber(value)} ریال\n${formatTomanHuman(value)}`;
 }
 
+/** درصد با یک رقم اعشار — «۱۲۵٫۴٪»؛ اعشار صفر نوشته نمی‌شود */
+export function formatPercent(value: number): string {
+  const text = value.toFixed(1).replace(/\.0$/, '');
+  return `${toFaDigits(text === '-0' ? '0' : text).replace('.', '٫')}٪`;
+}
+
 /** فقط عدد ریالی (یک خط) — برای جاهایی که خط دوم جا ندارد */
 export function formatRialOnly(value: number): string {
   return `${formatNumber(value)} ریال`;

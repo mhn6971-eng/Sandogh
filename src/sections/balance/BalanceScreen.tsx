@@ -14,10 +14,10 @@ import { SyncButton } from '@/shared/components/sync-button';
 import { ThemedText } from '@/shared/components/themed-text';
 import { AppButton, Card, Money, SectionTitle } from '@/shared/components/ui';
 import { useAuth } from '@/shared/domain/auth';
-import { contractualProfitOf, defaultShareMonth, fundPosition, loanReport, scheduledPerShareThrough } from '@/shared/domain/calc';
+import { contractualProfitOf, defaultShareMonth, fundPosition, loanReport, profitOfShares, profitPercent, scheduledPerShareThrough } from '@/shared/domain/calc';
 import { useApp } from '@/shared/domain/store';
 import { useToday } from '@/shared/utils/clock';
-import { formatRial, toFaDigits } from '@/shared/utils/format';
+import { formatPercent, formatRial, toFaDigits } from '@/shared/utils/format';
 import { formatJalaliShort, isoToJalali, JALALI_MONTHS } from '@/shared/utils/jalali';
 import { MaxContentWidth, Spacing } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -68,10 +68,20 @@ export default function BalanceScreen() {
     { label: 'ماندهٔ اقساط نزد وام‌گیرندگان', value: money(position.receivables) },
     { label: 'موجودی کل صندوق', value: money(position.assets), strong: true, tone: theme.primary },
   ];
+  const percent = profitPercent(position.profitPerShare, scheduled);
+  const percentTone = percent !== null && percent < 0 ? theme.danger : theme.success;
+  /** عضو تک‌سهمی، دوسهمی و … هر کدام چقدر سود کرده‌اند */
+  const shareCounts = [...new Set(data.members.filter((m) => m.status === 'active' && m.shares > 0).map((m) => m.shares))].sort((a, b) => a - b);
+  const profitRows: Row[] = shareCounts.map((n) => ({
+    label: `سود عضو ${n === 1 ? 'تک‌سهمی' : n === 2 ? 'دوسهمی' : `${toFaDigits(n)} سهمی`}`,
+    value: money(profitOfShares(position.surplus, position.totalShares, n)),
+  }));
   const shareRows: Row[] = [
     { label: 'سود محاسباتی هر سهم', value: money(position.profitPerShare) },
+    ...(percent === null ? [] : [{ label: 'درصد سود روی واریزی', value: formatPercent(percent), tone: percentTone }]),
     { label: `مقرر هر سهم تا ${JALALI_MONTHS[selM - 1]} ${toFaDigits(selY)}`, value: money(scheduled) },
     { label: 'کل محاسباتی هر سهم', value: money(scheduled + position.profitPerShare), strong: true, tone: theme.primary },
+    ...profitRows,
   ];
   const detailRows: Row[] = [
     { label: position.bankBaseDate ? `ماندهٔ اعلامی بانک در ${formatJalaliShort(position.bankBaseDate)}` : 'ماندهٔ اعلامی بانک', value: money(position.bankBase) },

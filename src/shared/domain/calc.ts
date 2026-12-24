@@ -1238,6 +1238,11 @@ export function profitOfShares(surplus: number, totalShares: number, shares: num
   return totalShares > 0 ? Math.round((surplus * shares) / totalShares) : 0;
 }
 
+/** درصد سود روی پول واریزی = سود ÷ واریزی × ۱۰۰؛ بدون واریزی = null */
+export function profitPercent(profit: number, deposits: number): number | null {
+  return deposits > 0 ? (profit / deposits) * 100 : null;
+}
+
 /**
  * ماه پیش‌فرض «مقرر هر سهم» (خانهٔ H4 شیت ۰۹): آخرین ماهی که همهٔ اعضای فعال واریز تأییدشده دارند، و دست‌کم آذر ۱۴۰۵.
  * ماهی که هنوز همه واریز نکرده‌اند به «کل محاسباتی هر سهم» اضافه نمی‌شود.
