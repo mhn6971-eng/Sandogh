@@ -7,6 +7,7 @@
 import {
   confirmedPreviousCount,
   contractualProfitOf,
+  defaultMemberBase,
   defaultShareMonth,
   fundPosition,
   installmentStates,
@@ -14,6 +15,7 @@ import {
   loanInstallment,
   loanReport,
   overdueList,
+  memberBase,
   memberTotalDeposits,
   profitOfShares,
   rateOf,
@@ -27,7 +29,7 @@ import {
 } from './calc';
 import type { AppData, Expense, InstallmentReceipt, Loan, Member, MonthlyRateChange, Payment, SourceRef } from './types';
 import { isoToJalali, JALALI_MONTHS, parseJalaliInput, type ISODate } from '@/shared/utils/jalali';
-import type { XlsxOutSheet, XlsxSheet, XlsxValue } from '@/shared/utils/xlsx';
+import { readXlsx, type XlsxOutSheet, type XlsxSheet, type XlsxValue } from '@/shared/utils/xlsx';
 
 export type ImportSection = 'members' | 'deposits' | 'loans' | 'receipts' | 'expenses' | 'bank' | 'rates';
 
@@ -100,8 +102,11 @@ export interface FundTotals {
   profitPerShare: number;
 }
 
-const text = (v: XlsxValue | undefined): string => (v === null || v === undefined ? '' : String(v).trim());
+const text = (v: XlsxValue | undefined): string => (v === null || v === undefined ? '' : String(v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim());
 const fold = (s: string): string => s.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\u200c/g, ' ').replace(/\s+/g, ' ').trim();
+const latinDigits = (s: string): string => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+const MIN_YEAR = 1380;
+const MAX_YEAR = 1450;
 const money = (v: number): string => `${v.toLocaleString('en-US')} ریال`;
 const shortDate = (iso: ISODate | null): string => {
   if (!iso) return '—';
@@ -109,13 +114,46 @@ const shortDate = (iso: ISODate | null): string => {
   return `${j.jy}/${String(j.jm).padStart(2, '0')}/${String(j.jd).padStart(2, '0')}`;
 };
 
+/** شمارهٔ شیت از روی نام: «۰۲-واریز…»، «02 - …» و «2-…» همه ۰۲ هستند */
+const sheetNumber = (name: string): string | null => {
+  const m = /^\s*(\d{1,2})\s*[-–—_.]/.exec(latinDigits(name));
+  return m ? m[1].padStart(2, '0') : null;
+};
+
+/** فقط این شیت‌ها ورودی‌اند؛ بقیه گزارش یا راهنما هستند و باز نمی‌شوند (شیت ۰۶ به‌تنهایی بیشترِ حجم فایل است) */
+const INPUT_SHEETS = new Set(['01', '02', '04', '05', '08', '09', '10']);
+
+/** خواندن فایل اکسل صندوق؛ خطای باز شدن فایل XlsxError با متن فارسی است */
+export const readFundFile = (bytes: Uint8Array): FundDraft => parseFundWorkbook(readXlsx(bytes, (name) => INPUT_SHEETS.has(sheetNumber(name) ?? '')));
+
+/**
+ * تاریخ خانهٔ اکسل. قالب درست متن «۱۴۰۵/۰۹/۲۵» است؛ اگر اکسل یا گوگل‌شیت آن را به عدد تبدیل کرده باشد هم خوانده می‌شود:
+ * 14050925 · شمارهٔ روزِ تاریخ میلادی · شمارهٔ روزِ «سال ۱۴۰۵ میلادی» که گوگل‌شیت از تایپ ۱۴۰۵/۰۹/۲۵ می‌سازد.
+ */
+function cellDate(value: XlsxValue | undefined): { iso: ISODate | null; converted: boolean } {
+  if (typeof value !== 'number') {
+    const iso = parseJalaliInput(text(value));
+    const year = iso ? isoToJalali(iso).jy : 0;
+    return { iso: year >= MIN_YEAR && year <= MAX_YEAR ? iso : null, converted: false };
+  }
+  const day = Math.floor(value);
+  const compact = /^(1[34]\d\d)(\d\d)(\d\d)$/.exec(String(day));
+  if (compact) return { iso: parseJalaliInput(`${compact[1]}/${compact[2]}/${compact[3]}`), converted: true };
+  const date = new Date(Date.UTC(1899, 11, 30) + day * 86_400_000);
+  if (Number.isNaN(date.getTime())) return { iso: null, converted: true };
+  const [y, m, d] = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()];
+  if (y >= MIN_YEAR && y <= MAX_YEAR) return { iso: parseJalaliInput(`${y}/${m}/${d}`), converted: true };
+  const gregorian = date.toISOString().slice(0, 10);
+  return { iso: y >= 2015 && y <= 2040 ? gregorian : null, converted: true };
+}
+
 /** خواندن شیت‌های ورودی (۰۱، ۰۲، ۰۴، ۰۵، ۰۸، ۰۹، ۱۰)؛ شیت‌های گزارشی محاسبه‌ای‌اند و خوانده نمی‌شوند */
 export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
   const issues: ImportIssue[] = [];
   const draft: FundDraft = { members: [], reservedCodes: [], deposits: [], loans: [], receipts: [], expenses: [], bank: null, firstRate: null, rateChanges: [], sheets: [], totals: null, issues };
 
   const open = (prefix: string, headerCell: string, headerWord: string) => {
-    const sheet = sheets.find((s) => s.name.trim().startsWith(`${prefix}-`));
+    const sheet = sheets.find((s) => sheetNumber(s.name) === prefix);
     if (!sheet) {
       issues.push({ level: 'error', where: `شیت ${prefix}`, text: 'این شیت در فایل نیست.' });
       return null;
@@ -128,6 +166,7 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
     return sheet;
   };
   for (const s of sheets) {
+    if (!INPUT_SHEETS.has(sheetNumber(s.name) ?? '')) continue;
     for (const e of s.errors.slice(0, 20)) issues.push({ level: 'warning', where: `${s.name} · ${e.cell}`, text: `خطای فرمول در اکسل: ${e.error}` });
   }
 
@@ -150,7 +189,9 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
       int: (col: string, label: string, fallback: number | null = null, signed = false): number => {
         const raw = str(col);
         if (!raw && fallback !== null) return fallback;
-        const n = Number(raw.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[,٬\s]/g, '').replace('−', '-'));
+        const exact = Number(latinDigits(raw).replace(/[,٬\s]/g, '').replace(/(ریال)$/, '').replace('−', '-'));
+        // خطای اعشاریِ ناچیزِ حاصلِ فرمول (مثل 354000000.00000006) عدد را نامعتبر نمی‌کند
+        const n = Math.abs(exact - Math.round(exact)) < 0.001 ? Math.round(exact) : exact;
         if (!raw || !Number.isFinite(n) || (n < 0 && !signed) || !Number.isInteger(n)) {
           fail(col, `${label} نامعتبر است («${raw}»).`);
           return 0;
@@ -160,8 +201,11 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
       date: (col: string, label: string): ISODate | null => {
         const raw = str(col);
         if (!raw) return null;
-        const iso = parseJalaliInput(raw);
+        const { iso, converted } = cellDate(get(col));
         if (!iso) fail(col, `${label} تاریخ شمسی معتبر نیست («${raw}»).`);
+        else if (converted) issues.push({ level: 'warning', where: `${sheet.name} · ${col}${row}`, text: `${label} در اکسل به عدد تبدیل شده است؛ ${shortDate(iso)} خوانده شد. در اکسل آن را دوباره به‌صورت متن بنویسید تا جمع‌های اکسل هم درست شود.` });
+        // جمع‌های اکسل تاریخ را به‌صورت متن مقایسه می‌کنند؛ «1405/10/1» بعد از «1405/10/05» حساب می‌شود
+        else if (latinDigits(raw).length !== 10) issues.push({ level: 'warning', where: `${sheet.name} · ${col}${row}`, text: `${label} «${raw}» درست خوانده شد، ولی در اکسل آن را ${shortDate(iso)} بنویسید (ماه و روز دو رقمی)؛ وگرنه جمع خود اکسل ممکن است اشتباه شود.` });
         return iso;
       },
     };
@@ -192,8 +236,9 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
       code,
       fullName,
       shares,
-      phone: row.str('E'),
-      nationalId: row.str('F'),
+      // خانهٔ عددی صفر اول را می‌اندازد
+      phone: /^9\d{9}$/.test(row.str('E')) ? `0${row.str('E')}` : row.str('E'),
+      nationalId: /^\d{8,9}$/.test(row.str('F')) ? row.str('F').padStart(10, '0') : row.str('F'),
       accountNumber: row.str('G'),
       cardNumber: row.str('H'),
       sheba: row.str('I'),
@@ -208,7 +253,7 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
     codeByName.set(key, m.code);
   }
 
-  // ۰۲ — واریز ماهیانه (هر عضو/ماه یک ردیف)
+  // ۰۲ — واریز ماهیانه (چند ردیف برای یک عضو/ماه مثل اکسل جمع می‌شود)
   const s2 = open('02', 'H5', 'واریزی');
   const seenMonths = new Set<string>();
   for (let r = 6; s2 && r <= s2.maxRow; r += 1) {
@@ -227,13 +272,16 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
     const month = JALALI_MONTHS.findIndex((m) => m === fold(row.str('E'))) + 1;
     if (!month) row.fail('E', `ماه نامعتبر است («${row.str('E')}»).`);
     const year = row.int('F', 'سال');
-    const amount = row.int('H', 'مبلغ واریزی');
-    if (row.ok() && (year < 1300 || year > 1500)) row.fail('F', `سال نامعتبر است («${year}»).`);
-    if (row.ok() && amount === 0) row.fail('H', 'مبلغ واریزی صفر است.');
+    const amount = row.int('H', 'مبلغ واریزی', 0);
+    if (row.ok() && (year < MIN_YEAR || year > MAX_YEAR)) row.fail('F', `سال نامعتبر است («${year}»).`);
     const depositDate = row.date('J', 'تاریخ واریز');
-    const monthKey = `${code}-${year}-${month}`;
-    if (row.ok() && seenMonths.has(monthKey)) row.fail('C', `برای ${name} در ${JALALI_MONTHS[month - 1]} ${year} ردیف تکراری هست.`);
     if (!row.ok() || !code) continue;
+    if (amount === 0) {
+      row.warn('H', `مبلغ واریز ${name} در ${JALALI_MONTHS[month - 1]} ${year} خالی است؛ تا مبلغ ننویسید واریز حساب نمی‌شود.`);
+      continue;
+    }
+    const monthKey = `${code}-${year}-${month}`;
+    if (seenMonths.has(monthKey)) row.warn('C', `برای ${name} در ${JALALI_MONTHS[month - 1]} ${year} بیش از یک ردیف هست؛ مثل اکسل همه با هم جمع می‌شوند. اگر اشتباه است، یکی را پاک کنید.`);
     seenMonths.add(monthKey);
     draft.deposits.push({ code, year, month, amount, depositDate, receiptPath: row.str('L'), source: row.source });
   }
@@ -243,10 +291,16 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
   const loanIds = new Map<string, DraftLoan>();
   for (let r = 5; s4 && r <= s4.maxRow; r += 1) {
     const row = rowReader(s4, r);
-    const id = row.str('A');
-    if (!id || !row.str('C')) continue;
-    const isMember = fold(row.str('Q')) === 'عضو';
-    const name = isMember ? row.str('R') : row.str('S');
+    const type = fold(row.str('Q'));
+    const isMember = type ? type === 'عضو' : !!row.str('R');
+    const borrower = isMember ? row.str('R') : row.str('S');
+    if (!row.str('C')) {
+      if (borrower) row.warn('C', `اصل وام «${borrower}» خالی است؛ تا مبلغ ننویسید این وام حساب نمی‌شود.`);
+      continue;
+    }
+    // کد ردیف‌های تازه فرمولِ شمارهٔ ردیف است؛ اگر حاصلش در فایل ذخیره نشده باشد، همان قاعده به کار می‌رود
+    const id = row.str('A') || `وام-${String(r - 4).padStart(2, '0')}`;
+    const name = borrower;
     if (!name) row.fail(isMember ? 'R' : 'S', 'نام وام‌گیرنده خالی است.');
     const memberCode = isMember ? (codeByName.get(fold(name)) ?? null) : null;
     if (isMember && name && !memberCode) row.fail('R', `عضوی با نام «${name}» در شیت ۰۱ نیست.`);
@@ -288,6 +342,10 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
     const row = rowReader(s5, r);
     const loanId = row.str('A');
     if (!loanId && !row.str('E')) continue;
+    if (!row.str('E')) {
+      row.warn('E', `مبلغ وصول ${loanId} خالی است؛ تا مبلغ ننویسید این ردیف حساب نمی‌شود.`);
+      continue;
+    }
     const loan = loanIds.get(loanId);
     if (!loan) row.fail('A', `کد وام «${loanId}» در شیت ۰۴ نیست.`);
     const installmentNo = row.int('C', 'شمارهٔ قسط');
@@ -299,7 +357,10 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
     const picked = fold(row.str('B').replace(/\s*\(غیرعضو\)\s*$/, ''));
     if (picked && picked !== fold(loan.borrowerName)) row.warn('B', `نام و کد ناسازگارند: ${loanId} به نام «${loan.borrowerName}» است.`);
     if (installmentNo <= loan.paidInstallments) row.warn('C', `قسط ${installmentNo} ${loanId} جزو اقساط قبلی تأییدشده است و دوباره شمرده نمی‌شود.`);
-    if (!date) row.warn('D', 'تاریخ پرداخت خالی است؛ در نقد حساب نمی‌آید.');
+    if (!date) {
+      row.warn('D', `تاریخ پرداخت قسط ${installmentNo} ${loanId} خالی است؛ مثل اکسل، تا تاریخ ننویسید این وصول حساب نمی‌شود.`);
+      continue;
+    }
     const key = `${loanId}#${installmentNo}`;
     const sum = (perInstallment.get(key) ?? 0) + amount;
     perInstallment.set(key, sum);
@@ -313,9 +374,13 @@ export function parseFundWorkbook(sheets: XlsxSheet[]): FundDraft {
   for (let r = 5; s8 && r <= s8.maxRow; r += 1) {
     const row = rowReader(s8, r);
     if (!row.str('B') && !row.str('C')) continue;
-    const amount = row.int('C', 'مبلغ هزینه');
+    const amount = row.int('C', 'مبلغ هزینه', 0);
     const date = row.date('D', 'تاریخ هزینه');
-    if (!row.ok() || amount < 1) continue;
+    if (!row.ok()) continue;
+    if (amount < 1) {
+      row.warn('C', `مبلغ هزینهٔ «${row.str('B')}» خالی است؛ حساب نمی‌شود.`);
+      continue;
+    }
     if (!date) row.warn('D', 'هزینه تاریخ ندارد؛ از نقد حساب کم نمی‌شود.');
     draft.expenses.push({ title: row.str('B') || 'هزینه', amount, date, notes: row.str('E'), source: row.source });
   }
@@ -356,6 +421,13 @@ export interface ImportPlan {
   next: AppData;
 }
 
+/** شناسهٔ بی‌تکرار؛ دو ردیف مشابه نباید یک شناسه بگیرند */
+function freeId(base: string, rows: readonly { id: string }[]): string {
+  let id = base;
+  for (let n = 2; rows.some((r) => r.id === id); n += 1) id = `${base}-${n}`;
+  return id;
+}
+
 /**
  * مقایسهٔ فایل با دادهٔ فعلی. exact = اکسل مرجع است: واریزِ تأییدشده، وصول و هزینه‌ای که در اکسل نیست از برنامه برداشته می‌شود
  * (اعضا، وام‌ها و واریزهای «در انتظار تأیید» هرگز حذف نمی‌شوند).
@@ -389,7 +461,7 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
           ...(d.cardNumber ? { cardNumber: d.cardNumber } : {}),
           ...(d.sheba ? { sheba: d.sheba } : {}),
           joinedAt: null,
-          baseUntilAban: d.shares * settings.basePerShareUntilAban1405,
+          baseUntilAban: defaultMemberBase(d.code, d.shares, settings.basePerShareUntilAban1405),
           status: 'active',
           closedAt: null,
           profileCompletedAt: null,
@@ -405,8 +477,13 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
     }
     if (old.shares !== d.shares) {
       patch.shares = d.shares;
-      patch.baseUntilAban = d.shares * settings.basePerShareUntilAban1405;
-      details.push(`سهم: ${old.shares} ← ${d.shares} (ماندهٔ پایه هم متناسب می‌شود)`);
+      details.push(`سهم: ${old.shares} ← ${d.shares}`);
+    }
+    // شیت ۰۳: پایه = سهم × مبلغ پایه (عضو تازه: صفر)
+    const base = defaultMemberBase(d.code, d.shares, settings.basePerShareUntilAban1405);
+    if (memberBase(settings, old) !== base) {
+      patch.baseUntilAban = base;
+      details.push(`ماندهٔ پایه: ${money(memberBase(settings, old))} ← ${money(base)}`);
     }
     // فیلدهای محرمانه فقط با نامشان گزارش می‌شوند، نه مقدار
     for (const [key, label] of [['phone', 'تلفن'], ['nationalId', 'کد ملی'], ['accountNumber', 'شماره حساب'], ['cardNumber', 'شماره کارت'], ['sheba', 'شبا']] as const) {
@@ -425,54 +502,71 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
   // واریزها
   let payments = [...current.payments];
   const matchedPayments = new Set<string>();
+  const groups = new Map<string, DraftDeposit[]>();
   for (const d of draft.deposits) {
-    const member = idByCode.get(d.code);
-    const title = `${d.code} · ${JALALI_MONTHS[d.month - 1]} ${d.year}`;
+    const key = `${d.code}-${d.year}-${d.month}`;
+    groups.set(key, [...(groups.get(key) ?? []), d]);
+  }
+  for (const group of groups.values()) {
+    const first = group[0];
+    const member = idByCode.get(first.code);
+    const title = `${first.code} · ${JALALI_MONTHS[first.month - 1]} ${first.year}`;
     if (!member) {
-      issues.push({ level: 'error', where: `${d.source.sheet} · ردیف ${d.source.row}`, text: `عضو ${d.code} در برنامه نیست؛ اول بخش «اعضا» را هم انتخاب کنید.` });
+      issues.push({ level: 'error', where: `${first.source.sheet} · ردیف ${first.source.row}`, text: `عضو ${first.code} در برنامه نیست؛ اول بخش «اعضا» را هم انتخاب کنید.` });
       continue;
     }
-    const olds = current.payments.filter((p) => p.memberId === member.id && p.year === d.year && p.month === d.month && p.review !== 'rejected');
+    const olds = current.payments.filter((p) => p.memberId === member.id && p.year === first.year && p.month === first.month && p.review !== 'rejected');
     olds.forEach((p) => matchedPayments.add(p.id));
-    if (olds.length > 1 && !exact) {
+    if (olds.length > group.length && !exact) {
       const sum = olds.reduce((s, p) => s + p.amount, 0);
-      issues.push({ level: 'warning', where: title, text: `در برنامه ${olds.length} ردیف با جمع ${money(sum)} هست و در اکسل یک ردیف ${money(d.amount)}؛ دست نخورد و باید دستی بررسی شود.` });
+      const fileSum = group.reduce((s, d) => s + d.amount, 0);
+      issues.push({ level: 'warning', where: title, text: `در برنامه ${olds.length} ردیف با جمع ${money(sum)} هست و در اکسل ${group.length} ردیف با جمع ${money(fileSum)}؛ دست نخورد و باید دستی بررسی شود.` });
       continue;
     }
-    const old = olds[0];
-    if (olds.length > 1 && on('deposits')) {
-      const extra = new Set(olds.slice(1).map((p) => p.id));
+    // هر ردیف اکسل اول به ردیفِ کاملاً یکسانِ برنامه می‌رسد، بعد به ردیف‌های مانده
+    const free = [...olds];
+    const pairs = new Map<DraftDeposit, Payment>();
+    const take = (d: DraftDeposit, i: number) => {
+      if (i >= 0 && !pairs.has(d)) pairs.set(d, free.splice(i, 1)[0]);
+    };
+    for (const d of group) take(d, free.findIndex((p) => p.amount === d.amount && p.depositDate === d.depositDate));
+    for (const d of group) if (!pairs.has(d)) take(d, free.length > 0 ? 0 : -1);
+    if (free.length > 0 && on('deposits')) {
+      const extra = new Set(free.map((p) => p.id));
       payments = payments.filter((p) => !extra.has(p.id));
     }
-    if (!old) {
-      diffs.push({ section: 'deposits', kind: 'add', title, details: [money(d.amount), `تاریخ: ${shortDate(d.depositDate)}`] });
-      if (on('deposits')) {
-        payments.push({
-          id: `xl-dep-${member.id}-${d.year}-${d.month}`,
-          memberId: member.id,
-          year: d.year,
-          month: d.month,
-          amount: d.amount,
-          depositDate: d.depositDate,
-          method: null,
-          trackingNumber: null,
-          receiptImage: null,
-          notes: d.receiptPath ? `مسیر فیش: ${d.receiptPath}` : '',
-          review: 'confirmed',
-          reviewedAt: today,
-          source: d.source,
-        });
+    for (const d of group) {
+      const old = pairs.get(d);
+      if (!old) {
+        diffs.push({ section: 'deposits', kind: 'add', title, details: [money(d.amount), `تاریخ: ${shortDate(d.depositDate)}`] });
+        if (on('deposits')) {
+          payments.push({
+            id: freeId(`xl-dep-${member.id}-${d.year}-${d.month}`, payments),
+            memberId: member.id,
+            year: d.year,
+            month: d.month,
+            amount: d.amount,
+            depositDate: d.depositDate,
+            method: null,
+            trackingNumber: null,
+            receiptImage: null,
+            notes: d.receiptPath ? `مسیر فیش: ${d.receiptPath}` : '',
+            review: 'confirmed',
+            reviewedAt: today,
+            source: d.source,
+          });
+        }
+        continue;
       }
-      continue;
-    }
-    const details: string[] = [];
-    if (old.amount !== d.amount) details.push(`مبلغ: ${money(old.amount)} ← ${money(d.amount)}`);
-    if (d.depositDate && old.depositDate !== d.depositDate) details.push(`تاریخ: ${shortDate(old.depositDate)} ← ${shortDate(d.depositDate)}`);
-    if (olds.length > 1) details.push(`${olds.length} ردیف برنامه یکی می‌شود`);
-    if (old.review === 'pending') details.push('وضعیت: در انتظار تأیید ← تأییدشده (در اکسل ثبت شده)');
-    diffs.push({ section: 'deposits', kind: details.length ? 'change' : 'same', title, details });
-    if (on('deposits') && details.length) {
-      payments = payments.map((p) => (p.id === old.id ? { ...p, amount: d.amount, depositDate: d.depositDate ?? p.depositDate, ...(p.review === 'confirmed' ? {} : { review: 'confirmed' as const, reviewedAt: today }), source: d.source } : p));
+      const details: string[] = [];
+      if (old.amount !== d.amount) details.push(`مبلغ: ${money(old.amount)} ← ${money(d.amount)}`);
+      if (d.depositDate && old.depositDate !== d.depositDate) details.push(`تاریخ: ${shortDate(old.depositDate)} ← ${shortDate(d.depositDate)}`);
+      if (free.length > 0 && d === first) details.push(`${olds.length} ردیف برنامه ${group.length > 1 ? `${group.length} ردیف` : 'یکی'} می‌شود`);
+      if (old.review === 'pending') details.push('وضعیت: در انتظار تأیید ← تأییدشده (در اکسل ثبت شده)');
+      diffs.push({ section: 'deposits', kind: details.length ? 'change' : 'same', title, details });
+      if (on('deposits') && details.length) {
+        payments = payments.map((p) => (p.id === old.id ? { ...p, amount: d.amount, depositDate: d.depositDate ?? p.depositDate, ...(p.review === 'confirmed' ? {} : { review: 'confirmed' as const, reviewedAt: today }), source: d.source } : p));
+      }
     }
   }
   for (const p of current.payments) {
@@ -509,6 +603,7 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
     cmp('سود', old.profit, d.profit);
     cmp('تعداد اقساط', old.installments, d.installments);
     cmp('اقساط قبلی تأییدشده', old.paidInstallments, d.paidInstallments);
+    if (d.notes && fold(old.notes) !== fold(d.notes)) details.push('توضیحات عوض می‌شود');
     if (d.disbursedAt) cmp('تاریخ', shortDate(old.disbursedAt), shortDate(d.disbursedAt));
     cmp('عضو', old.memberUsername, memberUsername);
     if (closedAt) cmp('تاریخ تسویه', shortDate(old.closedAt ?? null), shortDate(closedAt));
@@ -536,23 +631,47 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
   // وصول اقساط
   let receipts = [...current.installmentReceipts];
   const matchedReceipts = new Set<string>();
-  for (const d of draft.receipts) {
-    const title = `${d.loanId} · قسط ${d.installmentNo}`;
-    if (!loans.some((l) => l.id === d.loanId)) {
-      issues.push({ level: 'error', where: `${d.source.sheet} · ردیف ${d.source.row}`, text: `${d.loanId} در برنامه نیست؛ اول بخش «وام‌ها» را هم انتخاب کنید.` });
-      continue;
-    }
-    const free = current.installmentReceipts.filter((r) => r.loanId === d.loanId && r.amount === d.amount && !matchedReceipts.has(r.id));
-    const old = free.find((r) => r.installmentNo === d.installmentNo && r.date === d.date) ?? free.find((r) => !r.installmentNo && r.date === d.date);
-    if (old) {
+  const knownReceipts = draft.receipts.filter((d) => {
+    if (loans.some((l) => l.id === d.loanId)) return true;
+    issues.push({ level: 'error', where: `${d.source.sheet} · ردیف ${d.source.row}`, text: `${d.loanId} در برنامه نیست؛ اول بخش «وام‌ها» را هم انتخاب کنید.` });
+    return false;
+  });
+  // سه دور: ردیف کاملاً یکسان، بعد ردیف بی‌شمارهٔ برنامه، بعد ردیفی که قبلاً از اکسل آمده و حالا در اکسل اصلاح شده است
+  const receiptPairs = new Map<DraftReceipt, InstallmentReceipt>();
+  const rounds: ((r: InstallmentReceipt, d: DraftReceipt) => boolean)[] = [
+    (r, d) => r.installmentNo === d.installmentNo && r.amount === d.amount && r.date === d.date,
+    (r, d) => !r.installmentNo && r.amount === d.amount && r.date === d.date,
+    (r, d) => r.id.startsWith('xl-rc-') && r.installmentNo === d.installmentNo,
+  ];
+  for (const same of rounds) {
+    for (const d of knownReceipts) {
+      const old = receiptPairs.has(d) ? undefined : current.installmentReceipts.find((r) => r.loanId === d.loanId && !matchedReceipts.has(r.id) && same(r, d));
+      if (!old) continue;
       matchedReceipts.add(old.id);
-      const details = old.installmentNo ? [] : [`شمارهٔ قسط: — ← ${d.installmentNo}`];
-      diffs.push({ section: 'receipts', kind: details.length ? 'change' : 'same', title, details });
-      if (on('receipts') && details.length) receipts = receipts.map((r) => (r.id === old.id ? { ...r, installmentNo: d.installmentNo, source: d.source } : r));
+      receiptPairs.set(d, old);
+    }
+  }
+  for (const d of knownReceipts) {
+    const title = `${d.loanId} · قسط ${d.installmentNo}`;
+    const old = receiptPairs.get(d);
+    if (!old) {
+      diffs.push({ section: 'receipts', kind: 'add', title, details: [money(d.amount), `تاریخ: ${shortDate(d.date)}`] });
+      if (on('receipts')) receipts.push({ ...d, id: freeId(`xl-rc-${d.loanId}-${d.installmentNo}-${d.source.row}`, receipts) });
       continue;
     }
-    diffs.push({ section: 'receipts', kind: 'add', title, details: [money(d.amount), `تاریخ: ${shortDate(d.date)}`] });
-    if (on('receipts')) receipts.push({ id: `xl-rc-${d.loanId}-${d.installmentNo}-${d.source.row}`, ...d });
+    const details: string[] = [];
+    if (!old.installmentNo) details.push(`شمارهٔ قسط: — ← ${d.installmentNo}`);
+    if (old.amount !== d.amount) details.push(`مبلغ: ${money(old.amount)} ← ${money(d.amount)}`);
+    if (old.date !== d.date) details.push(`تاریخ: ${shortDate(old.date)} ← ${shortDate(d.date)}`);
+    if (d.trackingNumber && old.trackingNumber !== d.trackingNumber) details.push(`شمارهٔ رسید: ${old.trackingNumber ?? '—'} ← ${d.trackingNumber}`);
+    diffs.push({ section: 'receipts', kind: details.length ? 'change' : 'same', title, details });
+    if (on('receipts') && details.length) {
+      receipts = receipts.map((r) =>
+        r.id === old.id
+          ? { ...r, installmentNo: d.installmentNo, amount: d.amount, date: d.date, trackingNumber: d.trackingNumber ?? r.trackingNumber, notes: d.notes || r.notes, source: d.source }
+          : r,
+      );
+    }
   }
   for (const r of current.installmentReceipts) {
     if (draft.receipts.length === 0 || matchedReceipts.has(r.id)) continue;
@@ -567,11 +686,33 @@ export function planImport(current: AppData, draft: FundDraft, today: ISODate, e
   // هزینه‌ها
   let expenses = [...current.expenses];
   const matchedExpenses = new Set<string>();
+  const expensePairs = new Map<DraftExpense, Expense>();
+  // اول ردیف کاملاً یکسان، بعد هزینه‌ای که قبلاً از همین ردیف اکسل آمده و حالا اصلاح شده است
+  const expenseRounds: ((e: Expense, d: DraftExpense) => boolean)[] = [
+    (e, d) => e.amount === d.amount && e.date === d.date && fold(e.title) === fold(d.title),
+    (e, d) => e.id.startsWith('xl-exp-') && e.source?.row === d.source.row,
+  ];
+  for (const same of expenseRounds) {
+    for (const d of draft.expenses) {
+      const old = expensePairs.has(d) ? undefined : current.expenses.find((e) => !matchedExpenses.has(e.id) && same(e, d));
+      if (!old) continue;
+      matchedExpenses.add(old.id);
+      expensePairs.set(d, old);
+    }
+  }
   for (const d of draft.expenses) {
-    const old = current.expenses.find((e) => !matchedExpenses.has(e.id) && e.amount === d.amount && e.date === d.date && fold(e.title) === fold(d.title));
-    if (old) matchedExpenses.add(old.id);
-    diffs.push({ section: 'expenses', kind: old ? 'same' : 'add', title: d.title, details: old ? [] : [money(d.amount), `تاریخ: ${shortDate(d.date)}`] });
-    if (!old && on('expenses')) expenses.push({ id: `xl-exp-${d.source.row}-${d.amount}`, ...d, category: '', trackingNumber: null, receiptImage: null });
+    const old = expensePairs.get(d);
+    if (!old) {
+      diffs.push({ section: 'expenses', kind: 'add', title: d.title, details: [money(d.amount), `تاریخ: ${shortDate(d.date)}`] });
+      if (on('expenses')) expenses.push({ ...d, id: freeId(`xl-exp-${d.source.row}-${d.amount}`, expenses), category: '', trackingNumber: null, receiptImage: null });
+      continue;
+    }
+    const details: string[] = [];
+    if (fold(old.title) !== fold(d.title)) details.push(`بابت: «${old.title}» ← «${d.title}»`);
+    if (old.amount !== d.amount) details.push(`مبلغ: ${money(old.amount)} ← ${money(d.amount)}`);
+    if (d.date && old.date !== d.date) details.push(`تاریخ: ${shortDate(old.date)} ← ${shortDate(d.date)}`);
+    diffs.push({ section: 'expenses', kind: details.length ? 'change' : 'same', title: d.title, details });
+    if (on('expenses') && details.length) expenses = expenses.map((e) => (e.id === old.id ? { ...e, title: d.title, amount: d.amount, date: d.date ?? e.date, notes: d.notes || e.notes, source: d.source } : e));
   }
   // شیت ۰۸ هنوز خالی هم باشد، فهرست هزینه‌های برنامه نشان داده می‌شود (خالی بودن شیت یعنی هزینه‌ای ثبت نشده)
   for (const e of current.expenses) {

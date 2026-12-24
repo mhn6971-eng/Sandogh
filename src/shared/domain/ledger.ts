@@ -16,6 +16,7 @@ import {
   isLoanPlanned,
   isMonthOverdue,
   loanInstallment,
+  memberBase,
   memberLoans,
   recordedShortage,
 } from './calc';
@@ -323,8 +324,7 @@ export function fundLedger(data: AppData, today: ISODate): FundLedgerReport {
 
   // ۱) ماندهٔ اولیه = پایهٔ اعضا
   const opening = data.members.reduce((sum, mm) => {
-    const base = mm.baseUntilAban > 0 ? mm.baseUntilAban : mm.shares * data.settings.basePerShareUntilAban1405;
-    return sum + base;
+    return sum + memberBase(data.settings, mm);
   }, 0);
   if (opening > 0) {
     raws.push({

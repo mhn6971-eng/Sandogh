@@ -84,7 +84,7 @@ console.log('گزارش سالانه: ✓');
 {
   const member = {
     id: 'M1', code: 'M1', username: 'm1', fullName: 'عضو آزمون', fatherName: '—', shares: 2,
-    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 0,
+    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 200_000_000,
     status: 'active' as const, closedAt: null, profileCompletedAt: null,
   };
   const d: AppData = {
@@ -129,7 +129,7 @@ console.log('گزارش سالانه: ✓');
 {
   const member = {
     id: 'M1', code: 'M1', username: 'm1', fullName: 'عضو آزمون', fatherName: '—', shares: 2,
-    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 0,
+    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 200_000_000,
     status: 'active' as const, closedAt: null, profileCompletedAt: null,
   };
   const d: AppData = {
@@ -205,7 +205,7 @@ console.log('هندسهٔ نمودار (تیک‌ها + هموارسازی): ✓
 {
   const member = {
     id: 'M1', code: 'M1', username: 'm1', fullName: 'عضو آزمون', fatherName: '—', shares: 2,
-    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 0,
+    phone: '', nationalId: '', joinedAt: '2026-11-01', baseUntilAban: 200_000_000,
     status: 'active' as const, closedAt: null, profileCompletedAt: null,
   };
   const d: AppData = {

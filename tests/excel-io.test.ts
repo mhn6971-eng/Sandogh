@@ -16,13 +16,13 @@ import {
   scheduledPerShareThrough,
   withReceiptPaidCounts,
 } from '../src/shared/domain/calc';
-import { buildFundWorkbook, parseFundWorkbook, planImport, type ImportSection } from '../src/shared/domain/excel-io';
+import { buildFundWorkbook, parseFundWorkbook, planImport, readFundFile, type ImportSection } from '../src/shared/domain/excel-io';
 import { sanitizeAppData } from '../src/shared/domain/storage';
 import { seedData } from '../src/shared/domain/seed';
 import type { AppData, InstallmentReceipt, Loan, Member, Payment } from '../src/shared/domain/types';
 import { buildBackupJson } from '../src/shared/utils/backup';
 import { jalaliToISO } from '../src/shared/utils/jalali';
-import { readXlsx, writeXlsx } from '../src/shared/utils/xlsx';
+import { readXlsx, writeXlsx, XlsxError, type XlsxOutSheet, type XlsxValue } from '../src/shared/utils/xlsx';
 
 const TODAY = '2026-12-23'; // ۱۴۰۵/۱۰/۰۲
 const M = 1_000_000;
@@ -187,8 +187,8 @@ test('درون‌ریزی: ردیف خراب با نشانی دقیق رد می�
   deposits.rows[6][2] = 'نام ناشناس';
   deposits.rows.push([...deposits.rows[7]]);
   const draft = parseFundWorkbook(readXlsx(writeXlsx(sheets, '')));
-  assert.equal(draft.deposits.length, 1);
-  assert.deepEqual(draft.issues.map((i) => i.where.split(' · ')[1]), ['J6', 'C7', 'C9']);
+  assert.equal(draft.deposits.length, 2, 'ردیف دوم همان عضو/ماه مثل اکسل جمع می‌شود');
+  assert.deepEqual(draft.issues.map((i) => [i.level, i.where.split(' · ')[1]]), [['error', 'J6'], ['error', 'C7'], ['warning', 'C9']]);
   const broken = parseFundWorkbook(readXlsx(writeXlsx([{ name: 'شیت دیگر', rows: [['x']] }], '')));
   assert.equal(broken.issues.filter((i) => i.level === 'error').length, 7);
   assert.throws(() => readXlsx(new Uint8Array([1, 2, 3])));
@@ -239,4 +239,104 @@ test('معوق‌ها: فهرست جدا با قدیمی‌ترین سررسید
   const withSheet = parseFundWorkbook(readXlsx(writeXlsx(sheets, '')));
   const without = parseFundWorkbook(readXlsx(writeXlsx(sheets.slice(0, 11), '')));
   assert.deepEqual(withSheet, without);
+});
+
+/** فایل اکسل با خانه‌های دستکاری‌شده: { '02': { J6: 14050915 } } */
+const edited = (d: AppData, edits: Record<string, Record<string, XlsxValue>>, rename: (name: string) => string = (n) => n): Uint8Array => {
+  const sheets: XlsxOutSheet[] = buildFundWorkbook(d, TODAY);
+  for (const [prefix, cells] of Object.entries(edits)) {
+    const rows = sheets.find((s) => s.name.startsWith(`${prefix}-`))!.rows;
+    for (const [address, value] of Object.entries(cells)) {
+      const [, col, row] = /^([A-Z])(\d+)$/.exec(address)!;
+      while (rows.length < Number(row)) rows.push([]);
+      const target = rows[Number(row) - 1];
+      while (target.length <= col.charCodeAt(0) - 65) target.push(null);
+      target[col.charCodeAt(0) - 65] = value;
+    }
+  }
+  return writeXlsx(sheets.map((s) => ({ ...s, name: rename(s.name) })), '');
+};
+
+test('سرعت: شیت‌های گزارشی اصلاً باز نمی‌شوند و خطای فرمولشان مزاحم نیست', () => {
+  const seen: string[] = [];
+  readXlsx(edited(fund(), {}), (name) => (seen.push(name), false));
+  assert.equal(seen.length, 12);
+  const draft = readFundFile(edited(fund(), {}));
+  assert.deepEqual(draft, parseFundWorkbook(readXlsx(edited(fund(), {}))));
+  assert.deepEqual(draft.sheets, ['01', '02', '04', '05', '08', '09', '10']);
+});
+
+test('نام شیت با رقم فارسی، فاصله یا خط تیرهٔ دیگر هم شناخته می‌شود', () => {
+  const draft = readFundFile(edited(fund(), {}, (n) => n.replace(/^(\d\d)-/, (_, d: string) => `${d.replace(/\d/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[Number(x)])} – `)));
+  assert.deepEqual(draft.issues, []);
+  assert.equal(draft.sheets.length, 7);
+});
+
+test('فایل نادرست: پیام روشن به‌جای خطای کلی', () => {
+  const message = (bytes: number[]) => {
+    try {
+      readFundFile(new Uint8Array(bytes));
+    } catch (e) {
+      return e instanceof XlsxError ? e.message : 'خطای ناشناخته';
+    }
+    return '';
+  };
+  assert.match(message([]), /خالی است/);
+  assert.match(message([0xd0, 0xcf, 0x11, 0xe0]), /رمز دارد یا/);
+  assert.match(message([1, 2, 3]), /xlsx/);
+});
+
+test('تاریخی که اکسل یا گوگل‌شیت به عدد تبدیل کرده درست خوانده می‌شود', () => {
+  const serial = (g: string) => (Date.parse(`${g}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86_400_000;
+  // عدد فشرده · تاریخ میلادی · «سال ۱۴۰۵ میلادی» گوگل‌شیت · متن با رقم فارسی و نشانهٔ جهت
+  for (const [value, warns] of [[14050915, 1], [serial(iso(1405, 9, 15)), 1], [serial('1405-09-15'), 1], ['\u200f۱۴۰۵/۰۹/۱۵', 0], ['1405/9/15', 1]] as const) {
+    const draft = readFundFile(edited(fund(), { '02': { J6: value } }));
+    assert.equal(draft.deposits[0].depositDate, iso(1405, 9, 15), String(value));
+    assert.deepEqual(draft.issues.map((i) => i.level), Array<string>(warns).fill('warning'), String(value));
+  }
+  assert.equal(readFundFile(edited(fund(), { '02': { J6: '2026/12/06' } })).issues[0].level, 'error', 'سال میلادی، شمسی حساب نمی‌شود');
+});
+
+test('ردیف نیمه‌کاره خطا نیست: فقط هشدار می‌دهد و مثل اکسل حساب نمی‌شود', () => {
+  const draft = readFundFile(edited(fund(), {
+    '02': { C9: 'عضو N001', E9: 'دی', F9: 1405 },
+    '05': { A6: 'وام-02', A7: 'وام-02', C7: 1, E7: 120 * M },
+    '04': { Q8: 'خارج از عضو', S8: 'بی‌مبلغ' },
+    '08': { B5: 'بی‌مبلغ' },
+  }));
+  assert.deepEqual(draft.issues.map((i) => [i.level, i.where.split(' · ')[1]]), [['warning', 'H9'], ['warning', 'C8'], ['warning', 'E6'], ['warning', 'D7'], ['warning', 'C5']]);
+  assert.deepEqual([draft.deposits.length, draft.loans.length, draft.receipts.length, draft.expenses.length], [3, 3, 1, 0]);
+});
+
+test('خانهٔ عددی: خطای اعشاری فرمول و صفرِ افتادهٔ تلفن درست می‌شود؛ کد وامِ ذخیره‌نشده از شمارهٔ ردیف می‌آید', () => {
+  const draft = readFundFile(edited(fund(), { '01': { E4: 9123456789, F4: 12345678 }, '04': { A7: null, D5: 200_000_000.00000003 } }));
+  assert.deepEqual(draft.issues, []);
+  assert.deepEqual([draft.members[0].phone, draft.members[0].nationalId], ['09123456789', '0012345678']);
+  assert.deepEqual([draft.loans[2].id, draft.loans[0].profit], ['وام-03', 200 * M]);
+});
+
+test('ردیفِ اصلاح‌شده در اکسل، تغییر همان ردیف است نه ردیف تازه؛ شناسه‌ها تکراری نمی‌شوند', () => {
+  const rows = { '05': { A6: 'وام-02', C6: 1, D6: '1405/10/01', E6: 100 * M }, '08': { B5: 'کارمزد', C5: M, D5: '1405/10/01' } };
+  const app = planImport(fund(), readFundFile(edited(fund(), rows)), TODAY, ALL).next;
+  rows['05'].E6 = 120 * M;
+  rows['08'].D5 = '1405/10/02';
+  const draft = readFundFile(edited(fund(), { ...rows, '05': { ...rows['05'], F6: 'T9' }, '02': { C9: 'عضو N002', E9: 'دی', F9: 1405, H9: 5 * M, J9: '1405/10/02' } }));
+  const plan = planImport(app, draft, TODAY, ALL);
+  assert.deepEqual(plan.diffs.filter((d) => d.kind !== 'same').map((d) => [d.section, d.kind]), [['deposits', 'add'], ['receipts', 'change'], ['expenses', 'change']]);
+  assert.equal(plan.next.installmentReceipts.length, 2);
+  assert.equal(plan.next.installmentReceipts[1].trackingNumber, 'T9');
+  assert.equal(plan.next.expenses[0].date, iso(1405, 10, 2));
+  // ۵۰۰ بانک + ۴۰ و ۵ واریز + ۱۲۰ وصولِ رسیددار − ۱ هزینه
+  assert.equal(fundPosition(plan.next, TODAY).cash, 664 * M);
+  const all = [...plan.next.payments, ...plan.next.installmentReceipts, ...plan.next.expenses].map((x) => x.id);
+  assert.equal(new Set(all).size, all.length);
+  assert.deepEqual(planImport(plan.next, draft, TODAY, ALL).diffs.filter((d) => d.kind !== 'same'), []);
+});
+
+test('شیت ۰۳: عضو تازه (N019 به بعد) پایهٔ آبان ندارد و واریزش از صفر جمع می‌شود', () => {
+  const draft = readFundFile(edited(fund(), { '01': { B6: 'N019', C6: 'عضو تازه', D6: 2 }, '02': { C9: 'عضو تازه', E9: 'دی', F9: 1405, H9: 80 * M, J9: '1405/10/02' } }));
+  const next = sanitizeAppData(JSON.parse(JSON.stringify(planImport(fund(), draft, TODAY, ALL).next)))!;
+  assert.equal(next.members[2].baseUntilAban, 0);
+  assert.equal(memberTotalDeposits(next, next.members[2]), 80 * M);
+  assert.equal(memberTotalDeposits(next, next.members[0]), 2 * 915 * M + 80 * M);
 });
