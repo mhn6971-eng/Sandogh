@@ -63,10 +63,22 @@ export default function BalanceScreen() {
   const skipped = position.skipped.deposits + position.skipped.receipts + position.skipped.expenses;
   const money = (v: number) => <Money value={v} />;
 
+  // سود کل = موجودی کل − واریزی همهٔ اعضا (خانهٔ F5 منهای کل واریزی، شیت ۰۹)؛ فقط حسابدار می‌بیند
+  const fundPercent = profitPercent(position.surplus, position.totalDeposits);
+  const fundProfitTone = position.surplus < 0 ? theme.danger : theme.success;
+  const fundProfitRows: Row[] =
+    user?.role === 'accountant'
+      ? [
+          { label: 'سود کل صندوق', value: money(position.surplus), strong: true, tone: fundProfitTone },
+          ...(fundPercent === null ? [] : [{ label: 'درصد سود روی کل واریزی‌ها', value: formatPercent(fundPercent), tone: fundProfitTone }]),
+        ]
+      : [];
+
   const mainRows: Row[] = [
     { label: 'موجودی داخل حساب', value: money(position.cash), tone: position.cash < 0 ? theme.danger : undefined },
     { label: 'ماندهٔ اقساط نزد وام‌گیرندگان', value: money(position.receivables) },
     { label: 'موجودی کل صندوق', value: money(position.assets), strong: true, tone: theme.primary },
+    ...fundProfitRows,
   ];
   const percent = profitPercent(position.profitPerShare, scheduled);
   const percentTone = percent !== null && percent < 0 ? theme.danger : theme.success;
